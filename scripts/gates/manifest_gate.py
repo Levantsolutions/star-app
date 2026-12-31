@@ -1147,6 +1147,18 @@ def ios_store_problems(files: dict) -> list:
         if text is not None and IOS_STORE_NEVER.search(text):
             out.append(f"{name}: names {IOS_STORE_NEVER.search(text).group(0)}; the Keychain items have no access group "
                        f"and are never synchronised (D-324)")
+    # #269 review (W-L1): only the scene's pinned `init() { StarSecureStore.prepare() }` runs the launch wipe, and only the
+    # store names `wipe`, so no app file can write the set-up marker without wiping (`prepare(wipe: { true })`).
+    # A reference, a trailing closure or a backticked name counts too. Calling clearAll() elsewhere stays allowed.
+    for name, text in sorted(files.items()):
+        if text is None or not name.startswith("iosApp/StarApp/") or not name.endswith(".swift") or name == IOS_STORE_FILE:
+            continue
+        code = swift_code_text(text)  # a backtick is no word character, so `prepare` is read as prepare
+        uses = len(re.findall(r"(?<![\w$])prepare(?![\w$])", code))
+        if uses != (1 if name == IOS_APP else 0):
+            out.append(f"{name}: names prepare {uses} time(s); only StarApp's pinned init() runs the launch wipe (D-324)")
+        if re.search(r"(?<![\w$])wipe(?![\w$])", code):
+            out.append(f"{name}: names wipe; only the store chooses how the launch wipe runs (D-324)")
     if IOS_APP not in files and IOS_STORE_FILE not in files:
         return out
     store = _swift_collapsed(files.get(IOS_STORE_FILE) or "")

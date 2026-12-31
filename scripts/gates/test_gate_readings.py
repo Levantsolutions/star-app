@@ -5163,6 +5163,29 @@ class D324SecureStoreTest(unittest.TestCase):
         files = self.changed("iosApp/StarApp/StarApp.swift", "        StarSecureStore.prepare()\n", "")
         self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))  # the scene pin holds the wipe
 
+    def test_only_the_scene_runs_the_launch_wipe(self):
+        # #269 review (W-L1): R3's planted input, and every other form of reaching prepare or wipe from an app file.
+        self.assertEqual([], manifest_gate.ios_store_problems(self.files()))
+        shell = "iosApp/StarApp/ShellView.swift"
+        sample = '    private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""\n'
+        for new in ('    private let sample = { StarSecureStore.prepare(wipe: { true }); return (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? "" }()\n',
+                    sample + "    private let once: Void = StarSecureStore.prepare()\n",
+                    sample + "    private let p = StarSecureStore.prepare\n",
+                    sample + "    private let q: Void = StarSecureStore.`prepare` { true }\n",
+                    sample + "    private let wipe = { true }\n"):
+            with self.subTest(new=new):
+                found = manifest_gate.ios_store_problems(self.changed(shell, sample, new))
+                self.assertTrue(any(p.startswith(shell) and ("names prepare" in p or "names wipe" in p) for p in found), found)
+        app = "iosApp/StarApp/StarApp.swift"
+        for old, new in (("        StarSecureStore.prepare()\n", "        StarSecureStore.prepare(wipe: { true })\n"),
+                         ("        StarSecureStore.prepare()\n", "        StarSecureStore.prepare()\n        StarSecureStore.prepare()\n")):
+            with self.subTest(old=old, new=new):
+                found = manifest_gate.ios_store_problems(self.changed(app, old, new))
+                self.assertTrue(any(p.startswith(app) for p in found), found)
+        # clearAll() from another file stays allowed, and the words in a comment or a string are no call
+        kept = sample + '    // prepare, wipe\n    private let w = "prepare(wipe:)"\n    private let c = StarSecureStore.clearAll()\n'
+        self.assertEqual([], manifest_gate.ios_store_problems(self.changed(shell, sample, kept)))
+
     def test_the_gate_reads_the_store_terms(self):
         # #269 review (S-L1): manifest_gate's own run fails a planted access group in any iosApp file (mutant S7b).
         code, out = run_main(manifest_gate, {"iosApp/StarApp/Other.swift": "let a = kSecAttrAccessGroup\n"})
