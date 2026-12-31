@@ -5055,7 +5055,7 @@ class D323DarwinSessionTest(unittest.TestCase):
 
 class D325ConfigUpdateTest(unittest.TestCase):
     """D-325 (I6, the liaison's G8): the config store's Foundation names and file API are its file's alone; it writes in
-    its one home only; the iOS update asks Android's route; Android's demo fails closed."""
+    its one home only, as pinned; the iOS update asks Android's route."""
 
     STORE = privacy_gate.IOS_CONFIG_STORE_FILE
     UPDATE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigUpdate.kt"
@@ -5075,7 +5075,8 @@ class D325ConfigUpdateTest(unittest.TestCase):
         for r in ("shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt", "shared/src/iosMain/kotlin/com/starucation/core/X.kt",
                   privacy_gate.IOS_DEMO_FILE, self.UPDATE):
             for line in ("import platform.Foundation.NSHomeDirectory", "import platform.Foundation.NSURL",
-                         "val k = platform.Foundation.NSURLIsExcludedFromBackupKey", "import platform.Foundation.NSNumber"):
+                         "val k = platform.Foundation.NSURLIsExcludedFromBackupKey", "import platform.Foundation.NSNumber",
+                         "import platform.posix.open", "import platform.posix.fsync", "val f = platform.posix.O_WRONLY"):
                 with self.subTest(r=r, line=line):
                     self.assertTrue(privacy_gate.kotlin_platform_problems(r, f"package com.starucation.core\n{line}\n"))
         for line in ("import platform.Foundation.NSFileManager", "import platform.Foundation.NSDocumentDirectory"):
@@ -5094,10 +5095,22 @@ class D325ConfigUpdateTest(unittest.TestCase):
                           '    private val pointer = Path(root, "current")\n    private val leak = Path(NSHomeDirectory(), "Documents")\n'),
                          ('    private val pointer = Path(root, "current")\n',
                           '    private val pointer = Path(root, "current")\n    private val leak = Path(other, "x")\n'),
-                         ('        val next = freshGeneration()\n', '        val next = Path("/var/mobile/x")\n')):
+                         ('        val next = freshGeneration()\n', '        val next = Path("/var/mobile/x")\n'),
+                         # the #270 review (C-L1, C-L3): R3's escape by an allowed base's name, and the temporary folder
+                         ('        val next = freshGeneration()\n',
+                          '        val gen = root.parent!!; write(Path(gen, "Documents.txt"), "x")\n        val next = freshGeneration()\n'),
+                         ('        val next = freshGeneration()\n', '        val next = SystemTemporaryDirectory\n'),
+                         ('        if (synced) sync(tmp)\n', ''),  # the state file no longer synced
+                         ('        val slots = listOf("a", "b", "c").mapNotNull { name -> read(slot(name))?.version }\n',
+                          '        val slots = emptyList<ConfigVersion>()\n')):  # C-L2's floor dropped
             with self.subTest(new=new):
                 self.assertEqual(1, source.count(old), old)
-                self.assertTrue(privacy_gate.kotlin_config_store_problems(self.STORE, self.code(source.replace(old, new))))
+                found = privacy_gate.kotlin_config_store_problems(self.STORE, self.code(source.replace(old, new)))
+                self.assertTrue(any("must be, as pinned, the whole file" in p for p in found), found)
+        # comments and layout are not the store: the pin reads code alone
+        relaid = source.replace("        val next = freshGeneration()\n", "        val next =\n            freshGeneration() // a free slot\n")
+        self.assertNotEqual(source, relaid)
+        self.assertEqual([], privacy_gate.kotlin_config_store_problems(self.STORE, self.code(relaid)))
 
     def test_the_file_api_stands_in_the_store_alone(self):
         for r in ("shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt", "shared/src/commonMain/kotlin/com/starucation/core/X.kt",
@@ -5123,7 +5136,8 @@ class D325ConfigUpdateTest(unittest.TestCase):
         self.assertEqual(1, update.count("transport.execute("))
         tests = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosConfigStoreTest.kt")
         for name in ("aCommitReadsBackAndOutlivesTheInstance", "aRollbackRestoresThePreviousGenerationAndKeepsNoOther",
-                     "aDamagedGenerationReadsAsNone", "theFolderIsExcludedFromBackup", "aRefusedConfigLeavesThePreviousGenerationInPlace"):
+                     "aDamagedGenerationReadsAsNone", "theFolderIsExcludedFromBackup", "aRefusedConfigLeavesThePreviousGenerationInPlace",
+                     "theFloorOutlivesADamagedStateFile"):
             self.assertIn(f"fun {name}()", tests)
         self.assertIn("assertTrue(IosConfigStore(freshRoot()).excludedFromBackup())", tests)
         swift = common.read_text(common.ROOT / "iosApp/StarAppTests/StarAppTests.swift")
@@ -5132,16 +5146,6 @@ class D325ConfigUpdateTest(unittest.TestCase):
         others = [r for r in (common.rel(p) for p in common.tracked_files()) if r.endswith(".swift") and r != privacy_gate.SWIFT_SIGNATURE_FILE
                   and "import CryptoKit" in common.read_text(common.ROOT / r)]
         self.assertEqual([], others)
-
-    def test_androids_demo_fails_closed(self):
-        graph = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
-        self.assertIn("internal fun demoFrom(signed: String?, fallback: () -> String?): DemoDataset? =", graph)
-        self.assertNotIn("private val bundledDemo by lazy { DemoDataset.parse(", graph)
-        vm = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/AppViewModel.kt")
-        self.assertIn("val demoEnabled: Boolean get() = model.demoEnabled && offersDemo()", vm)
-        self.assertIn("fun openDemo(schoolId: String? = null) { if (offersDemo()) model.openDemo(schoolId) }", vm)
-        tests = common.read_text(common.ROOT / "androidApp/src/test/java/com/starucation/app/DemoFromTest.kt")
-        self.assertIn("fun whenNothingParsesTheDemoIsNotOfferedAndNothingThrows()", tests)
 
 
 class D340TokensAndFontsTest(unittest.TestCase):

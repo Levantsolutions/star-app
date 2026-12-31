@@ -31,6 +31,27 @@ class IosConfigStoreTest {
         val SLOTS = setOf("a", "b", "c")
     }
 
+    private val keys = PinnedKeys("dev", mapOf("k1" to PinnedKey(1, ByteArray(32) { 1 })))
+
+    /** The shape ConfigUpdaterTest signs with the JDK; here a verifier stands in for the signature. */
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun signed(seq: Long): String {
+        val payload = ("""{"v":1,"typ":"${AppConfig.TYP}","env":"dev","kid":"k1","epoch":1,"seq":$seq,""" +
+            """"issuedAt":"2026-12-01T00:00:00Z","expiresAt":"2026-12-30T00:00:00Z",""" +
+            """"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},"contractVersion":"1",""" +
+            """"strings":{"en":{"today.title":"Today"},"ar":{"today.title":"اليوم"}},""" +
+            """"brand":{"--star-brand-blue":"#1E3A8A"},"notices":[],"kill":{}}""").encodeToByteArray()
+        return """{"payload":"${Base64.UrlSafe.encode(payload)}","sig":"${Base64.UrlSafe.encode(ByteArray(64))}","kid":"k1"}"""
+    }
+
+    private fun updater(store: IosConfigStore, answer: () -> String, verifier: SignatureVerifier) = ConfigUpdater(
+        object : ConfigFetcher {
+            override suspend fun fetchConfig(etag: String?): FetchResult = FetchResult.Body(answer(), null)
+            override suspend fun fetchDemo(path: String): String? = null
+        },
+        ConfigChecker(keys, verifier), store, sha256Hex = { "" }, nowMillis = { isoInstantMillis("2026-12-04T00:00:00Z") },
+    )
+
     private fun freshRoot() = Path(SystemTemporaryDirectory, "config-test-" + Random.nextLong().toULong())
 
     private fun stored(epoch: Long, seq: Long, demo: String? = null) = StoredConfig(ConfigVersion(epoch, seq), "{\"seq\":$seq}", demo)
@@ -92,36 +113,37 @@ class IosConfigStoreTest {
     }
 
     /** The liaison's term for I6: a config whose signature is refused leaves the previous generation in place. */
-    @OptIn(ExperimentalEncodingApi::class)
     @Test
     fun aRefusedConfigLeavesThePreviousGenerationInPlace() = runSuspend {
         val root = freshRoot()
         val store = IosConfigStore(root)
-        val keys = PinnedKeys("dev", mapOf("k1" to PinnedKey(1, ByteArray(32) { 1 })))
-        fun signed(seq: Long): String {
-            // the shape ConfigUpdaterTest signs with the JDK; here the verifier stands in for the signature
-            val payload = ("""{"v":1,"typ":"${AppConfig.TYP}","env":"dev","kid":"k1","epoch":1,"seq":$seq,""" +
-                """"issuedAt":"2026-12-01T00:00:00Z","expiresAt":"2026-12-30T00:00:00Z",""" +
-                """"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},"contractVersion":"1",""" +
-                """"strings":{"en":{"today.title":"Today"},"ar":{"today.title":"اليوم"}},""" +
-                """"brand":{"--star-brand-blue":"#1E3A8A"},"notices":[],"kill":{}}""").encodeToByteArray()
-            return """{"payload":"${Base64.UrlSafe.encode(payload)}","sig":"${Base64.UrlSafe.encode(ByteArray(64))}","kid":"k1"}"""
-        }
         var answer = signed(1)
-        val fetcher = object : ConfigFetcher {
-            override suspend fun fetchConfig(etag: String?): FetchResult = FetchResult.Body(answer, null)
-            override suspend fun fetchDemo(path: String): String? = null
-        }
-        fun updater(verifier: SignatureVerifier) = ConfigUpdater(fetcher, ConfigChecker(keys, verifier), store,
-            sha256Hex = { "" }, nowMillis = { isoInstantMillis("2026-12-04T00:00:00Z") })
-        assertEquals(UpdateOutcome.UPDATED, updater { _, _, _ -> true }.run(metered = false).outcome)
+        assertEquals(UpdateOutcome.UPDATED, updater(store, { answer }) { _, _, _ -> true }.run(metered = false).outcome)
         val held = store.current()
         assertEquals(ConfigVersion(1, 1), held?.version)
         val generations = SystemFileSystem.list(root).filter { it.name in SLOTS }.map { it.name }.toSet()
         answer = signed(2)
-        assertEquals(UpdateOutcome.REJECTED, updater { _, _, _ -> false }.run(metered = false).outcome)
+        assertEquals(UpdateOutcome.REJECTED, updater(store, { answer }) { _, _, _ -> false }.run(metered = false).outcome)
         assertEquals(held, store.current())
         assertEquals(held, IosConfigStore(root).current())
         assertEquals(generations, SystemFileSystem.list(root).filter { it.name in SLOTS }.map { it.name }.toSet())
+    }
+
+    /**
+     * The #270 review's C-L2: with the state file and the pointer both lost (a power loss), the floor still comes from
+     * the generation left on disk, so an older signed config is refused.
+     */
+    @Test
+    fun theFloorOutlivesADamagedStateFile() = runSuspend {
+        val root = freshRoot()
+        val store = IosConfigStore(root)
+        assertEquals(UpdateOutcome.UPDATED, updater(store, { signed(5) }) { _, _, _ -> true }.run(metered = false).outcome)
+        SystemFileSystem.sink(Path(root, "state")).close()  // emptied: unreadable
+        SystemFileSystem.delete(Path(root, "current"))
+        val after = IosConfigStore(root)
+        assertNull(after.current())
+        assertEquals(ConfigVersion(1, 5), after.state.highest)
+        assertEquals(UpdateOutcome.REJECTED, updater(after, { signed(3) }) { _, _, _ -> true }.run(metered = false).outcome)
+        assertNull(after.current())
     }
 }

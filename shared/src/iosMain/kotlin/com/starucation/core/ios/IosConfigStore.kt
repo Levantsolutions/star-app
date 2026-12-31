@@ -15,14 +15,19 @@ import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLIsExcludedFromBackupKey
+import platform.posix.O_WRONLY
+import platform.posix.close
+import platform.posix.fsync
+import platform.posix.open
 
 /**
  * I6 (D-325): the signed config on disk, as Android's `FileConfigStore` keeps it. A commit writes a new generation
  * folder, then swaps a one-line pointer with an atomic rename, so a crash mid-update leaves the last good generation in
  * place; the previous generation is kept for rollback. A missing or damaged generation reads as none, so the bundled
  * copies are used instead of a crash. The config and the demo data are public (no school or personal data), so they
- * are not encrypted; the folder is excluded from backup, as the app's other files are. Writes are flushed, not
- * fsynced (kotlinx-io offers no fsync): after a power loss a generation may read as damaged, and so as none.
+ * are not encrypted; the folder is excluded from backup, as the app's other files are. Writes are flushed; only the
+ * state file is also synced (posix `fsync`, as kotlinx-io offers none): after a power loss a generation may read
+ * as damaged, and so as none, but the anti-rollback floor survives (see [readState]).
  */
 class IosConfigStore internal constructor(private val root: Path) : ConfigStore {
     private val pointer = Path(root, "current")
@@ -88,6 +93,7 @@ class IosConfigStore internal constructor(private val root: Path) : ConfigStore 
             stateFile,
             "${value.lastSuccessMillis ?: ""}\n${value.etag.orEmpty().replace("\n", "")}\n${value.awaitingCleanStart}\n" +
                 "${value.failedStarts}\n${value.blocked.joinToString(",")}\n${value.highest ?: ""}\n",
+            synced = true,
         )
     }
 
@@ -129,18 +135,28 @@ class IosConfigStore internal constructor(private val root: Path) : ConfigStore 
         null
     }
 
-    private fun readState(): UpdaterState = try {
-        val l = readText(stateFile).lines()
-        UpdaterState(
-            lastSuccessMillis = l[0].toLongOrNull(),
-            etag = l[1].ifEmpty { null },
-            awaitingCleanStart = l[2].toBoolean(),
-            failedStarts = l[3].toInt(),
-            blocked = l.getOrNull(4).orEmpty().split(',').filter { '.' in it }.map(::version).toSet(),
-            highest = l.getOrNull(5)?.takeIf { '.' in it }?.let(::version),
-        )
-    } catch (ignored: Exception) {
-        UpdaterState()
+    /**
+     * The state, with its anti-rollback floor kept through a power loss (the #270 review's C-L2): the highest version
+     * is the state file's or that of any generation still readable, whichever is higher, so a damaged state file never
+     * lets an older signed config back in. `blocked` has no such second copy: lost with the file, a version that kept
+     * the app from starting may be applied once more, and is then rolled back again (D-325).
+     */
+    private fun readState(): UpdaterState {
+        val kept = try {
+            val l = readText(stateFile).lines()
+            UpdaterState(
+                lastSuccessMillis = l[0].toLongOrNull(),
+                etag = l[1].ifEmpty { null },
+                awaitingCleanStart = l[2].toBoolean(),
+                failedStarts = l[3].toInt(),
+                blocked = l.getOrNull(4).orEmpty().split(',').filter { '.' in it }.map(::version).toSet(),
+                highest = l.getOrNull(5)?.takeIf { '.' in it }?.let(::version),
+            )
+        } catch (ignored: Exception) {
+            UpdaterState()
+        }
+        val slots = listOf("a", "b", "c").mapNotNull { name -> read(slot(name))?.version }
+        return kept.copy(highest = (slots + listOfNotNull(kept.highest)).maxOrNull())
     }
 
     private fun version(text: String) = ConfigVersion(text.substringBefore('.').toLong(), text.substringAfter('.').toLong())
@@ -183,10 +199,23 @@ class IosConfigStore internal constructor(private val root: Path) : ConfigStore 
         }
     }
 
-    /** Write a temporary file, flush it, then rename over the target in one step. */
-    private fun replace(target: Path, text: String) {
+    /** fsync [file] by its path, as kotlinx-io offers none; a file that cannot be opened is left as flushed. */
+    @OptIn(ExperimentalForeignApi::class)
+    private fun sync(file: Path) {
+        val fd = open(file.toString(), O_WRONLY)
+        if (fd < 0) return
+        fsync(fd)
+        close(fd)
+    }
+
+    /**
+     * Write a temporary file, flush it, then rename over the target in one step. The state file is also synced to the
+     * disk before the rename ([synced]), so its floor and its blocked versions outlive a power loss.
+     */
+    private fun replace(target: Path, text: String, synced: Boolean = false) {
         val tmp = Path(root, target.name + ".tmp")
         write(tmp, text)
+        if (synced) sync(tmp)
         SystemFileSystem.atomicMove(tmp, target)
     }
 
