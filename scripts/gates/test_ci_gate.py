@@ -217,17 +217,41 @@ class PinTest(unittest.TestCase):
 
 
 SCRIPT = ('set -euo pipefail\nxcodebuild -version\n'
-          'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "$D" \\\n  CODE_SIGNING_ALLOWED=NO | tee "$OUT/xcodebuild.log"\n'
+          'udid=$(xcrun simctl list devices available -j | python3 -c "pick an iPhone")\n'
+          'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "id=$udid" \\\n  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$OUT/xcodebuild.log"\n'
           'xcrun simctl io booted screenshot "$OUT/home.png"\n')
+PAIR = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
+# Another file of iosApp/ that runs xcodebuild keeps D-303's rule: no signing at all.
+OTHER_SCRIPT = 'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "$D" \\\n  CODE_SIGNING_ALLOWED=NO\n'
 
 
 class IosFilesTest(unittest.TestCase):
     def test_files(self):
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/tools/build.sh", OTHER_SCRIPT))
         for why, text in {
-            "no flag": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet"),
+            # owner 2026-12-31 (D-324): the approved pair only, only so, only here
+            "no flag": SCRIPT.replace(PAIR, "-quiet"),
+            "the old NO": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=NO"),
+            "YES without -": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES"),
+            "the pair twice": SCRIPT.replace(PAIR, PAIR + " " + PAIR),
+            "a real identity": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY="Apple Development"'),
+            "a quoted -": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY="-"'),
+            "a team id": SCRIPT.replace(PAIR, PAIR + " DEVELOPMENT_TEAM=ABCDE12345"),
+            "a profile": SCRIPT.replace(PAIR, PAIR + " PROVISIONING_PROFILE_SPECIFIER=Star"),
+            "an entitlements file": SCRIPT.replace(PAIR, PAIR + " CODE_SIGN_ENTITLEMENTS=iosApp/StarApp/StarApp.entitlements"),
+            "provisioning updates": SCRIPT.replace(PAIR, PAIR + " -allowProvisioningUpdates"),
+            "a device destination": SCRIPT.replace('-destination "id=$udid"', '-destination "generic/platform=iOS"'),
+            "another device id": SCRIPT.replace('-destination "id=$udid"', '-destination "id=$phone"'),
+            "two destinations": SCRIPT.replace('-destination "id=$udid"', '-destination "id=$udid" -destination "platform=iOS,id=X"'),
+            "the device chosen again": SCRIPT + "udid=00008110-000A\n",
+            "no simctl pick": SCRIPT.replace("udid=$(xcrun simctl list devices available -j |", "udid=$(cat id |"),
+            "the pair off an xcodebuild line": SCRIPT + "export FLAGS='" + PAIR + "'\n",
+            "codesign": SCRIPT + "codesign --force --sign - x.app\n",
+            "security": SCRIPT + "security import cert.p12\n",
+            "an archive": SCRIPT + "xcodebuild archive -scheme StarApp " + PAIR + ' -destination "id=$udid"\n',
             "YES": SCRIPT + "xcodebuild build CODE_SIGNING_ALLOWED=YES\n",
-            "NOPE": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_ALLOWED=NOPE"),
+            "NOPE": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=NOPE"),
             "required": SCRIPT + "CODE_SIGNING_REQUIRED=YES\n",
             "a team": SCRIPT + "DEVELOPMENT_TEAM=ABC\n",
             "an identity": SCRIPT + 'CODE_SIGN_IDENTITY="Apple Distribution"\n',
@@ -238,15 +262,24 @@ class IosFilesTest(unittest.TestCase):
             "a download": SCRIPT + "wget https://example.org/x\n",
             "a split download": SCRIPT + "c''url -o iosApp/x.sh URL\n",
             "an escaped download": SCRIPT + "c\\url URL\n",
-            "a quoted flag only": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet") + "# 'CODE_SIGNING_ALLOWED=YES'\n",
-            "a quoted xcodebuild": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet") .replace("xcodebuild test", "xcode''build test"),
+            "a quoted flag only": SCRIPT.replace(PAIR, "-quiet") + "# 'CODE_SIGNING_ALLOWED=YES'\n",
+            "a quoted xcodebuild": SCRIPT.replace(PAIR, "-quiet") .replace("xcodebuild test", "xcode''build test"),
         }.items():
             with self.subTest(why=why):
                 self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", text), why)
+        # the pair in another file of iosApp/, a signing file, or the old NO missing there, fail
+        for r, text in (("iosApp/tools/build.sh", OTHER_SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", PAIR)),
+                        ("iosApp/tools/build.sh", OTHER_SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet")),
+                        ("iosApp/StarApp/StarApp.entitlements", "<plist></plist>\n"),
+                        ("iosApp/StarApp.xcodeproj/project.pbxproj", "CODE_SIGN_ENTITLEMENTS = StarApp.entitlements;\n"),
+                        ("iosApp/StarApp.xcodeproj/project.pbxproj", "CODE_SIGN_IDENTITY = \"-\";\n"),
+                        ("iosApp/StarApp.xcodeproj/project.pbxproj", "DEVELOPMENT_TEAM = ABCDE12345;\n")):
+            with self.subTest(r=r, text=text):
+                self.assertTrue(ci_gate.ios_file_rules(r, text))
         self.assertTrue(ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "\\143url x";\n'))
         self.assertTrue(ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "\\U0063url x";\n'))
         # A quoted value is refused on the raw text (write it plainly): fail closed.
-        self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_ALLOWED='NO'")))
+        self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED='YES' CODE_SIGN_IDENTITY=-")))
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "echo\\n";\n'))
 
     def test_through_main(self):

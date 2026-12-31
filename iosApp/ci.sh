@@ -2,7 +2,8 @@
 # iOS build, tests and screenshots for the manual macOS job (.github/workflows/ios.yml; D-303, D-304, step I2b).
 # Run from the repository root: bash iosApp/ci.sh <output folder>. Every report and image goes into that folder.
 # The shared core's framework is linked for the simulator first; the app links it as a static framework.
-# Builds run on the simulator without code signing; nothing here leaves the runner but the job's own artifact.
+# Builds run on the simulator, signed ad hoc (owner, 2026-12-31; D-324): no certificate, team or entitlements file.
+# Nothing here leaves the runner but the job's own artifact.
 set -euo pipefail
 # Review reads this run through the API, which serves annotations but not logs or artifacts here (the liaison,
 # 29 Dec 2026), so what review needs is printed as `::notice::` lines too: test counts, versions, screenshot sizes.
@@ -61,11 +62,11 @@ print(f"{tests} tests, {failures} failed, {skipped} skipped" if tests else "no t
 ')"
 
 xcodebuild build-for-testing -project "$project" -scheme StarApp -destination "id=$udid" \
-  -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO | tee "$out/build.log"
+  -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$out/build.log"
 # The tests run in English and Arabic (the test plan); their counts go to review even when they fail.
 set +e
 xcodebuild test-without-building -project "$project" -scheme StarApp -destination "id=$udid" \
-  -derivedDataPath "$derived" -resultBundlePath "$out/tests.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$out/test.log"
+  -derivedDataPath "$derived" -resultBundlePath "$out/tests.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$out/test.log"
 tests_status=${PIPESTATUS[0]}
 set -e
 notice "App tests" "$(xcrun xcresulttool get test-results summary --path "$out/tests.xcresult" --compact 2>/dev/null | python3 -c '

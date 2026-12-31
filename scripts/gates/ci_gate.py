@@ -116,6 +116,7 @@ NO_SIGN_OR_UPLOAD = re.compile(
     r"\baltool\b|notarytool|iTMSTransporter|exportArchive|-archivePath|\barchive\b|fastlane|testflight|app[ \t_-]*store|"
     r"appstoreconnect|upload-app|\bpilot\b|security[ \t]+(?:import|create-keychain|unlock-keychain|set-key-partition-list)|"
     r"\.p12\b|\.p8\b|\.mobileprovision|provisioning|CODE_SIGN_IDENTITY|DEVELOPMENT_TEAM|PROVISIONING_PROFILE|"
+    r"CODE_SIGN_ENTITLEMENTS|\.entitlements\b|"  # owner 2026-12-31: ad-hoc signing takes no entitlements file
     r"CODE_SIGNING_ALLOWED=(?!NO(?![\w=]))|CODE_SIGNING_REQUIRED=(?!NO(?![\w=]))|apple-actions/|\bcodesign\b|\bcurl\b|"
     r"\bwget\b|github-script|cache-disabled|\binherit\b",
     re.I)
@@ -246,19 +247,68 @@ def dequoted(text: str) -> str:
     return re.sub(r"[\"'\\`]", "", text)
 
 
+# Owner, 2026-12-31: "Approve local signing" (ad-hoc, iPhone simulator test builds only; D-324). In iosApp/ci.sh alone,
+# each xcodebuild build or test command names exactly this pair, once, with the destination the script picks from
+# simctl's iPhone simulators; nothing else of signing passes anywhere: no other identity, team, profile, entitlements,
+# CODE_SIGNING_REQUIRED=YES, codesign, security, archive, export or upload (NO_SIGN_OR_UPLOAD still reads the rest).
+IOS_CI_SCRIPT = "iosApp/ci.sh"
+APPROVED_SIGNING = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
+SIMULATOR_DESTINATION = "-destination id=$udid"
+SIMULATOR_UDID = re.compile(r"(?m)^udid=\$\(xcrun simctl list devices available -j \|")
+
+
+def _xcodebuild_builds(text: str) -> tuple[list[str], list[str]]:
+    """[text]'s logical lines (continuations joined) and those that run an xcodebuild build or test (not `-version`)."""
+    lines = re.sub(r"\\\n", " ", text).split("\n")
+    builds = [line for line in lines if re.search(r"(?<![\w-])xcodebuild(?![\w-])", line)
+              and not re.search(r"xcodebuild\s+-version\b", line)]
+    return lines, builds
+
+
+def ci_signing_problems(r: str, text: str) -> list[str]:
+    """iosApp/ci.sh ([text] dequoted): each xcodebuild build or test command names the approved pair once, on the one
+    simulator destination, and the device is the one simctl picks, assigned once."""
+    if r != IOS_CI_SCRIPT:
+        return []
+    out = []
+    if len(SIMULATOR_UDID.findall(text)) != 1 or len(re.findall(r"(?m)^\s*(?:export\s+|local\s+|readonly\s+|declare\s+\S*\s*)?udid=", text)) != 1:
+        out.append(f"{r}: the device must be the one simctl picks, assigned once (owner 2026-12-31, D-324)")
+    for c in _xcodebuild_builds(text)[1]:
+        flat = " ".join(c.split())
+        if flat.count(APPROVED_SIGNING) != 1 or flat.count(SIMULATOR_DESTINATION) != 1 or len(re.findall(r"-destination\b", c)) != 1:
+            out.append(f"{r}: each xcodebuild command names {APPROVED_SIGNING} once, on the simulator destination "
+                       f"{SIMULATOR_DESTINATION} alone (owner 2026-12-31, D-324)")
+    return out
+
+
+def without_approved_signing(r: str, text: str) -> str:
+    """[text] with the approved pair taken out of ci.sh's xcodebuild build commands only, so NO_SIGN_OR_UPLOAD reads the
+    rest: the pair anywhere else, in another form or in another file still fails."""
+    if r != IOS_CI_SCRIPT:
+        return text
+    lines, builds = _xcodebuild_builds(text)
+    return "\n".join(" ".join(line.split()).replace(APPROVED_SIGNING, "", 1) if line in builds else line for line in lines)
+
+
 def ios_file_rules(r: str, text: str) -> list[str]:
     """A tracked text file under iosApp/ (D-303, D-304; a guardrail, not a reading of what a script does): no word that
     signs, reads a secret, uploads a build or downloads code, on its whole text as written and with quotes and
-    backslashes taken out; a file that names xcodebuild names `CODE_SIGNING_ALLOWED=NO` and no other value of it or of
+    backslashes taken out; iosApp/ci.sh's xcodebuild commands name the owner's approved ad-hoc pair (2026-12-31) and any
+    other file that names xcodebuild names `CODE_SIGNING_ALLOWED=NO`, and no other value of it or of
     `CODE_SIGNING_REQUIRED`; and the Xcode project holds no octal or Unicode escape, which could spell any word."""
-    out, seen = [], set()
-    for view in (text, dequoted(text)):
+    # continuation lines joined before quotes and backslashes are taken out, so a command reads as one line
+    plain = dequoted(re.sub(r"\\\n", " ", text))
+    out, seen = ci_signing_problems(r, plain), set()
+    # as written and dequoted; in ci.sh the approved pair is read out of its approved commands first (owner 2026-12-31)
+    for view in (without_approved_signing(r, text), without_approved_signing(r, plain)):
         for m in NO_SIGN_OR_UPLOAD.finditer(view):
             if m.group(0).lower() not in seen:
                 seen.add(m.group(0).lower())
                 out.append(f"{r}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)")
-    if re.search(r"xcodebuild", dequoted(text), re.I) and "CODE_SIGNING_ALLOWED=NO" not in dequoted(text):
+    if r != IOS_CI_SCRIPT and re.search(r"xcodebuild", dequoted(text), re.I) and "CODE_SIGNING_ALLOWED=NO" not in dequoted(text):
         out.append(f"{r}: names xcodebuild but never CODE_SIGNING_ALLOWED=NO (D-303)")
+    if r.lower().endswith(".entitlements"):
+        out.append(f"{r}: an entitlements file; ad-hoc simulator signing takes none (owner 2026-12-31, D-324)")
     if r.endswith("project.pbxproj") and re.search(r"\\(?:[0-7]|U)", text):
         out.append(f"{r}: an octal or Unicode escape in the Xcode project (D-304)")
     return out
