@@ -116,8 +116,13 @@ class MacosJobTest(unittest.TestCase):
         self.assertEqual(1, GOOD.count(step))
         gradle = "the macOS job runs Gradle twice only"
         last = "the Android unit tests are the macOS job's last step"
-        steps = "the macOS job holds its 11 approved steps and no other"
+        steps = "the macOS job holds its 12 approved steps and no other"
         trigger = "the macOS job must start by workflow_dispatch only"
+        before = "the Java 21 set-up comes immediately before the Android unit tests, once"
+        versions = "the macOS job sets Java 17 for the iOS steps and Java 21 for the Android step"
+        java21 = ("      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0\n        with:\n"
+                  "          distribution: temurin\n          java-version: \"21\"\n")
+        self.assertEqual(1, GOOD.count(java21 + step))
         for why, text, rule in (
                 ("a changed command", GOOD.replace(cmd, cmd + " :androidApp:connectedDebugAndroidTest"), gradle),
                 ("another task", GOOD.replace(cmd, "./gradlew --no-daemon :androidApp:testReleaseUnitTest"), gradle),
@@ -129,7 +134,23 @@ class MacosJobTest(unittest.TestCase):
                 ("the step moved first", GOOD.replace(step, "").replace("    steps:\n", "    steps:\n" + step), last),
                 ("the step taken out", GOOD.replace(step, ""), last),
                 ("a second trigger", GOOD.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n  push:\n"), trigger),
-                ("a pull request trigger", GOOD.replace("on:\n  workflow_dispatch:\n", "on:\n  pull_request:\n  workflow_dispatch:\n"), trigger)):
+                ("a pull request trigger", GOOD.replace("on:\n  workflow_dispatch:\n", "on:\n  pull_request:\n  workflow_dispatch:\n"), trigger),
+                # Robolectric's SDK 36 needs Java 21 (run 53052907025): the second set-up, right before the Android step
+                ("Java 21 taken out", GOOD.replace(java21, ""), before),
+                ("Java 21 moved first", GOOD.replace(java21, "").replace("    steps:\n", "    steps:\n" + java21), before),
+                ("a step between Java 21 and the tests", GOOD.replace(java21, java21 + "      - name: Between\n        run: echo between\n"), before),
+                ("Java 21 twice", GOOD.replace(java21, java21 + java21), before),
+                ("the iOS steps on Java 21", GOOD.replace('java-version: "17"', 'java-version: "21"'), versions),
+                ("the Android step on Java 22", GOOD.replace('java-version: "21"', 'java-version: "22"'), versions),
+                # R3: the second set-up holds distribution and java-version alone
+                ("Java 21 with a cache", GOOD.replace(java21, java21 + "          cache: gradle\n"), before),
+                ("Java 21 with a server id", GOOD.replace(java21, java21.replace("        with:\n", "        with:\n          server-id: github\n")), before),
+                ("Java 21 with credentials", GOOD.replace(java21, java21 + "          server-username: x\n          server-password: y\n"), before),
+                ("Java 21 overwriting settings", GOOD.replace(java21, java21 + "          overwrite-settings: true\n"), before),
+                ("Java 21 from another action", GOOD.replace(java21, java21.replace("actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880", "actions/setup-java@0000000000000000000000000000000000000000")), before),
+                ("Java 21 from another distribution", GOOD.replace(java21, java21.replace("temurin", "zulu")), before),
+                ("the two versions swapped", GOOD.replace('java-version: "17"', 'java-version: "X"').replace('java-version: "21"', 'java-version: "17"').replace('java-version: "X"', 'java-version: "21"'), versions),
+                ("a third Java version", GOOD.replace('          java-version: "17"\n', '          java-version: "17"\n          java-version: "11"\n'), versions)):
             with self.subTest(why=why):
                 self.assertNotEqual(GOOD, text, why)
                 found = ci_gate.macos_rules(text)

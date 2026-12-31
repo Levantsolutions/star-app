@@ -71,5 +71,11 @@ jobs:
       # The owner, 2026-12-31: "Approve Android tests" (D-303). Last, so the iOS steps' evidence is always produced
       # first; the runner's own Android SDK, no install step. It goes with this workflow before the repository goes
       # private.
+      # Robolectric runs the app's SDK 36 on Java 21 only (run 53052907025), so the Android step alone gets Java 21; the
+      # iOS steps above keep Java 17.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Android unit tests (owner, 2026-12-31)
         run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest

@@ -108,17 +108,26 @@ jobs:
           path: ${{ runner.temp }}/ios-out/
           if-no-files-found: warn
           retention-days: 1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Android unit tests (owner, 2026-12-31)
         run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
 """
 # The owner, 2026-12-31, "Approve Android tests" (D-303's amendment): the Android unit tests, as the job's last step, so
 # the iOS steps' evidence is always produced first. Gradle runs twice only, these two commands, and the job holds its
-# eleven steps, each held by its own rule beside the exact text.
+# twelve steps, each held by its own rule beside the exact text. Robolectric runs the app's SDK 36 on Java 21 only (run
+# 53052907025), so a second setup-java, the same pinned action, gives Java 21 to the Android step alone, immediately
+# before it; the iOS steps keep Java 17. The job's only Java versions are those two, in that order.
 MACOS_GRADLE = ["./gradlew --no-daemon :shared:iosSimulatorArm64Test",
                 "./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest"]
 MACOS_ANDROID_STEP = ("      - name: Android unit tests (owner, 2026-12-31)\n"
                       "        run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest")
-MACOS_STEPS = 11
+MACOS_JAVA_21 = ('      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880\n'
+                 '        with:\n          distribution: temurin\n          java-version: "21"\n')
+MACOS_JAVA_VERSIONS = ['"17"', '"21"']
+MACOS_STEPS = 12
 MACOS_RUNS_ON = re.compile(r"    runs-on: macos-\d+")
 PIN_NOTE = re.compile(r"^([ \t]*(?:-[ \t]+)?uses: \S+@[0-9a-f]{40}) # v\d+(?:\.\d+)*$")
 # Anything that signs, reads a secret or token, uploads a build or downloads code (D-303), without regard to case.
@@ -258,6 +267,12 @@ def macos_rules(text: str) -> list[str]:
     if not flat.rstrip("\n").endswith(MACOS_ANDROID_STEP):
         out.append("the Android unit tests are the macOS job's last step, as approved, so the iOS evidence is always "
                    "produced first (D-303, 2026-12-31)")
+    if MACOS_JAVA_21 + MACOS_ANDROID_STEP not in flat or flat.count(MACOS_JAVA_21) != 1:
+        out.append("the Java 21 set-up comes immediately before the Android unit tests, once, so the iOS steps keep "
+                   "Java 17 (D-303, run 53052907025)")
+    if [v.strip() for v in re.findall(r"java-version[ \t]*:[ \t]*(.*)", flat)] != MACOS_JAVA_VERSIONS:
+        out.append("the macOS job sets Java 17 for the iOS steps and Java 21 for the Android step, and no other "
+                   "version (D-303)")
     if len(re.findall(r"^[ \t]*- (?:name|uses|run)[ \t]*:", flat, re.M)) != MACOS_STEPS:
         out.append(f"the macOS job holds its {MACOS_STEPS} approved steps and no other (D-303)")
     return out
