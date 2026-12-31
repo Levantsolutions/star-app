@@ -257,6 +257,115 @@ IOS_CI_SCRIPT = "iosApp/ci.sh"
 APPROVED_SIGNING = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
 SIMULATOR_DESTINATION = "-destination id=$udid"
 SIMULATOR_UDID = re.compile(r"(?m)^udid=\$\(xcrun simctl list devices available -j \|")
+# The #269 review's G-L1 (R3, the liaison's G8): iosApp/ci.sh is pinned whole, as written, comments included, so no
+# command, name or form of signing can be added in any position; any change to ci.sh changes this pin, under review.
+IOS_CI_SCRIPT_SOURCE = (
+    '#!/usr/bin/env bash\n'
+    '# iOS build, tests and screenshots for the manual macOS job (.github/workflows/ios.yml; D-303, D-304, step I2b).\n'
+    '# Run from the repository root: bash iosApp/ci.sh <output folder>. Every report and image goes into that folder.\n'
+    "# The shared core's framework is linked for the simulator first; the app links it as a static framework.\n"
+    '# Builds run on the simulator, signed ad hoc (owner, 2026-12-31; D-324): no certificate, team or entitlements file.\n'
+    "# Nothing here leaves the runner but the job's own artifact.\n"
+    'set -euo pipefail\n'
+    '# Review reads this run through the API, which serves annotations but not logs or artifacts here (the liaison,\n'
+    '# 29 Dec 2026), so what review needs is printed as `::notice::` lines too: test counts, versions, screenshot sizes.\n'
+    'notice() { echo "::notice title=$1::$2"; }\n'
+    '\n'
+    'out="$1"\n'
+    'mkdir -p "$out"\n'
+    '# Derived data stays out of the uploaded folder (hundreds of MB; the test results are kept in tests.xcresult).\n'
+    'derived="${RUNNER_TEMP:-$(mktemp -d)}/ios-derived"\n'
+    'project="iosApp/StarApp.xcodeproj"\n'
+    'app_id="com.starucation.ios.preview"\n'
+    '\n'
+    'set +e\n'
+    './gradlew --no-daemon :shared:linkDebugFrameworkIosSimulatorArm64 2>&1 | tee "$out/gradle-link.log"\n'
+    'link_status=${PIPESTATUS[0]}\n'
+    'set -e\n'
+    '# Kotlin/Native 2.0.21 is built against one Xcode version; a warning about the one in use goes to review, also when\n'
+    '# the link failed (it may be why).\n'
+    'grep -iE "^w:.*xcode|warning:.*xcode" "$out/gradle-link.log" | head -3 | while IFS= read -r line; do\n'
+    '  echo "::warning title=Kotlin/Native and Xcode::$line"\n'
+    'done || true\n'
+    '[ "$link_status" -eq 0 ] || exit "$link_status"\n'
+    '\n'
+    "# The first iPhone of the newest iOS runtime the selected Xcode's simulator SDK supports (the runner may hold\n"
+    '# runtimes of other Xcode versions too).\n'
+    'sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)\n'
+    'udid=$(xcrun simctl list devices available -j | SDK="$sdk" python3 -c \'\n'
+    'import json, os, sys\n'
+    'ver = lambda s: [int(p) for p in s.replace("-", ".").split(".")]\n'
+    'sdk = ver(os.environ["SDK"])\n'
+    'devices = json.load(sys.stdin)["devices"]\n'
+    'runtimes = sorted((k for k in devices if ".iOS-" in k and ver(k.rsplit(".iOS-", 1)[1])[:2] <= sdk[:2]),\n'
+    '                  key=lambda k: ver(k.rsplit(".iOS-", 1)[1]))\n'
+    'udid = next((d["udid"] for k in reversed(runtimes) for d in devices[k] if d["name"].startswith("iPhone")), None)\n'
+    'if udid is None:\n'
+    '    sys.exit("no iPhone simulator for the iOS " + os.environ["SDK"] + " SDK on this runner")\n'
+    'print(udid)\n'
+    "')\n"
+    'echo "Simulator: $udid (simulator SDK $sdk)"\n'
+    'notice "Toolchain" "$(xcodebuild -version | tr \'\\n\' \' \')macOS $(sw_vers -productVersion), simulator SDK $sdk, device $(xcrun simctl list devices -j | UDID="$udid" python3 -c \'\n'
+    'import json, os, sys\n'
+    'for runtime, devices in json.load(sys.stdin)["devices"].items():\n'
+    '    for d in devices:\n'
+    '        if d["udid"] == os.environ["UDID"]:\n'
+    '            name = runtime.rsplit(".", 1)[1].replace("-", " ", 1).replace("-", ".")\n'
+    '            print(d["name"] + " on " + name)\n'
+    '\')"\n'
+    "# The shared core's tests, which ios.yml ran on the simulator before this script.\n"
+    'notice "Shared core tests" "$(python3 -c \'\n'
+    'import glob, xml.etree.ElementTree as ET\n'
+    'tests = failures = skipped = 0\n'
+    'for f in glob.glob("shared/build/test-results/iosSimulatorArm64Test/*.xml"):\n'
+    '    r = ET.parse(f).getroot()\n'
+    '    tests += int(r.get("tests", 0)); failures += int(r.get("failures", 0)) + int(r.get("errors", 0)); skipped += int(r.get("skipped", 0))\n'
+    'print(f"{tests} tests, {failures} failed, {skipped} skipped" if tests else "no test results found")\n'
+    '\')"\n'
+    '\n'
+    'xcodebuild build-for-testing -project "$project" -scheme StarApp -destination "id=$udid" \\\n'
+    '  -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$out/build.log"\n'
+    '# The tests run in English and Arabic (the test plan); their counts go to review even when they fail.\n'
+    'set +e\n'
+    'xcodebuild test-without-building -project "$project" -scheme StarApp -destination "id=$udid" \\\n'
+    '  -derivedDataPath "$derived" -resultBundlePath "$out/tests.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$out/test.log"\n'
+    'tests_status=${PIPESTATUS[0]}\n'
+    'set -e\n'
+    'notice "App tests" "$(xcrun xcresulttool get test-results summary --path "$out/tests.xcresult" --compact 2>/dev/null | python3 -c \'\n'
+    'import json, sys\n'
+    's = json.load(sys.stdin)\n'
+    'total, failed, skipped, result = (s.get(k) for k in ("totalTestCount", "failedTests", "skippedTests", "result"))\n'
+    'runs = []\n'
+    'for c in s.get("devicesAndConfigurations", []):\n'
+    '    if isinstance(c, dict):\n'
+    '        name = (c.get("testPlanConfiguration") or {}).get("configurationName", "?")\n'
+    '        passed, failing = c.get("passedTests"), c.get("failedTests")\n'
+    '        runs.append(f"{name}: {passed} passed, {failing} failed")\n'
+    'print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + ("; " + "; ".join(runs) if runs else ""))\n'
+    '\' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"\n'
+    '[ "$tests_status" -eq 0 ] || exit "$tests_status"\n'
+    '\n'
+    '# Screenshots of the shell: light and dark, English and Arabic (HANDOFF "Pull requests").\n'
+    'app="$derived/Build/Products/Debug-iphonesimulator/StarApp.app"\n'
+    'xcrun simctl boot "$udid" 2>/dev/null || true\n'
+    'xcrun simctl bootstatus "$udid" -b\n'
+    'xcrun simctl install "$udid" "$app"\n'
+    'for look in light dark; do\n'
+    '  xcrun simctl ui "$udid" appearance "$look"\n'
+    '  for lang in en ar; do\n'
+    '    xcrun simctl terminate "$udid" "$app_id" 2>/dev/null || true\n'
+    '    # The app ships en.lproj and ar.lproj, so the language alone sets the direction (no forcing; D-306).\n'
+    '    if [ "$lang" = ar ]; then locale=ar_QA; else locale=en_GB; fi\n'
+    '    xcrun simctl launch "$udid" "$app_id" -AppleLanguages "($lang)" -AppleLocale "$locale"\n'
+    '    sleep 4\n'
+    '    xcrun simctl io "$udid" screenshot "$out/shell_${look}_${lang}.png"\n'
+    '  done\n'
+    'done\n'
+    'xcrun simctl shutdown "$udid" || true\n'
+    'for shot in "$out"/shell_*.png; do\n'
+    '  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes"\n'
+    'done\n'
+)
 # The #269 review's G-L1 (R3): a variable set for child processes, an evaluated or sourced text, a command named by a
 # variable (`${XB}build`), and a device read or looped into `udid` all fail in ci.sh.
 RUNTIME_NAMES = re.compile(
@@ -291,6 +400,9 @@ def ci_signing_problems(r: str, text: str, raw: str = "") -> list[str]:
     if r != IOS_CI_SCRIPT:
         return []
     out = []
+    if raw != IOS_CI_SCRIPT_SOURCE:
+        at = next((k for k, (x, y) in enumerate(zip(raw, IOS_CI_SCRIPT_SOURCE)) if x != y), min(len(raw), len(IOS_CI_SCRIPT_SOURCE)))
+        out.append(f"{r}: must be, as pinned, the whole script; it differs at: {raw[max(0, at - 30):at + 40]!r} (D-324)")
     builds = _xcodebuild_builds(text)[1]
     # The #269 review's G-L1: names and commands built at run time. ci.sh sets no variable for its children, evaluates
     # nothing, reads no other script and runs no command whose name is a variable, and its device comes only from simctl.

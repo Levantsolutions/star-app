@@ -216,10 +216,8 @@ class PinTest(unittest.TestCase):
         self.assertEqual(1, len(ci_gate.pin_rules("      run: echo it uses nothing\n")))
 
 
-SCRIPT = ('set -euo pipefail\nxcodebuild -version\n'
-          'udid=$(xcrun simctl list devices available -j | python3 -c "pick an iPhone")\n'
-          + ci_gate.IOS_CI_BUILD_COMMANDS[0] + ci_gate.IOS_CI_BUILD_COMMANDS[1]
-          + 'xcrun simctl io booted screenshot "$OUT/home.png"\n')
+# The real iosApp/ci.sh: it is pinned whole (the #269 review's G-L1), so the planted forms below change it.
+SCRIPT = (ROOT / "iosApp/ci.sh").read_text(encoding="utf-8")
 PAIR = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
 # Another file of iosApp/ that runs xcodebuild keeps D-303's rule: no signing at all.
 OTHER_SCRIPT = 'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "$D" \\\n  CODE_SIGNING_ALLOWED=NO\n'
@@ -330,6 +328,34 @@ class IosFilesTest(unittest.TestCase):
         # the shebang's env, a quoted argument that opens with a parenthesis, and reading a plain line pass
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", real))
         self.assertTrue(real.startswith("#!/usr/bin/env bash\n") and '"($lang)"' in real and "read -r line" in real)
+
+    def test_the_script_is_pinned_whole(self):
+        # the #269 review's G-L1 (R3): twelve more command positions and names, and any one character anywhere
+        at = SCRIPT.index("xcodebuild build-for-testing")
+        for line in ('XB=xcode; if ${XB}build -sdk iphoneos build; then :; fi', '{ ${XB}build -sdk iphoneos build; }',
+                     '! ${XB}build -sdk iphoneos build', 'command "${XB}build" -sdk iphoneos build', 'exec "${XB}build"',
+                     'time ${XB}build -sdk iphoneos build', 'A=1 ${XB}build -sdk iphoneos build',
+                     'echo build | xargs ${XB}build', 'while ${XB}build -sdk iphoneos build; do break; done',
+                     'nohup ${XB}build -sdk iphoneos build', 'set -a; S=SIGN; read "CODE_${S}_STYLE" <<< Manual',
+                     'printf -v "CODE_${S}_STYLE" %s Manual'):
+            with self.subTest(line=line):
+                found = ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT[:at] + line + "\n" + SCRIPT[at:])
+                self.assertTrue(any("must be, as pinned, the whole script" in p for p in found), found)
+        for k in (0, SCRIPT.index("# Derived data"), len(SCRIPT) // 2, len(SCRIPT) - 2):
+            for changed in (SCRIPT[:k] + SCRIPT[k + 1:], SCRIPT[:k] + "x" + SCRIPT[k:]):
+                with self.subTest(k=k):
+                    self.assertTrue(any("must be, as pinned, the whole script" in p for p in ci_gate.ios_file_rules("iosApp/ci.sh", changed)))
+        # whitespace alone and a comment alone count too: the pin is the text as written
+        for why, changed in (("a trailing space", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail \n", 1)),
+                             ("a blank line", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail\n\n", 1)),
+                             ("a tab for spaces", SCRIPT.replace("\n  -derivedDataPath", "\n\t-derivedDataPath", 1)),
+                             ("a comment's word", SCRIPT.replace("# Derived data", "# Derived  data", 1)),
+                             ("a new comment", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail\n# a note\n", 1))):
+            with self.subTest(why=why):
+                self.assertNotEqual(SCRIPT, changed, why)
+                self.assertTrue(any("must be, as pinned, the whole script" in p for p in ci_gate.ios_file_rules("iosApp/ci.sh", changed)), why)
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
+        self.assertEqual(SCRIPT, "".join(ci_gate.IOS_CI_SCRIPT_SOURCE))
 
     def test_through_main(self):
         for path, text in {"iosApp/tools/release": "xcrun altool --upload-app -f a.ipa\n",
