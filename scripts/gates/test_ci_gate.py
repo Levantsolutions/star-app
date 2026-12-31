@@ -428,7 +428,10 @@ class IosFilesTest(unittest.TestCase):
                              ("a blank line", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail\n\n", 1)),
                              ("a tab for spaces", SCRIPT.replace("\n  -derivedDataPath", "\n\t-derivedDataPath", 1)),
                              ("a comment's word", SCRIPT.replace("# Derived data", "# Derived  data", 1)),
-                             ("a new comment", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail\n# a note\n", 1))):
+                             ("a new comment", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail\n# a note\n", 1)),
+                             # #269 R3 nit: a letter's case alone, which a case-blind compare would miss
+                             ("a recased letter", SCRIPT.replace("set -euo pipefail\n", "set -euo Pipefail\n", 1)),
+                             ("a recased comment", SCRIPT.replace("# Derived data", "# derived data", 1))):
             with self.subTest(why=why):
                 self.assertNotEqual(SCRIPT, changed, why)
                 self.assertTrue(any("must be, as pinned, the whole script" in p for p in ci_gate.ios_file_rules("iosApp/ci.sh", changed)), why)
