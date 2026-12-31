@@ -277,7 +277,7 @@ Failed (HANDOFF "Report for each PR").
 - **I5** Platform layer, one PR per part (the liaison's order): I5a the cover view (D-321); I5b the CryptoKit verifier
   with Tink's vectors (D-322); I5c the Darwin transport, its session keeping nothing (D-323); after the owner's answers, I5d the Keychain store, I5e encrypted
   files and I5f the app lock with LocalAuthentication (Q6).
-- **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes).
+- **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes). I6 is D-325: the store, the verifier through `SignatureVerifier` and the launch and foreground update, not wired yet (the step that first builds `IosAppGraph` from Swift wires them); no background run while Q5 is open.
 - **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML. I7a is D-340 (tokens, the type scale and the fonts); I7b is D-341 (the components); I7c is D-342 (the wording catalogue, generated from the Android XML).
 - **I8** Onboarding: welcome, sign-in, two-step, set-up, refusals, update required, demo picker. In parts (I2's chain since G8): I8a is D-345 (the app model and its iOS graph for the demo path); I8b the welcome and sign-in screens after I5d and I5e.
   Before the first modal screen holding a pupil's data, the cover (D-321) must reach presentations too: a sheet,
