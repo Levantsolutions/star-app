@@ -278,3 +278,28 @@ earlier `AppViewModel` methods and nothing of `core/state/AppModel`. Make them a
 baselineprofile module's generation and commit the two files it writes. Or, if the owner chooses, a manual `profile.yml`
 run (D-124), which only the owner starts, makes them on its emulator and commits them. Expected: the profiles name
 `com/starucation/core/state/AppModel` and its start path; a cold start is no slower than before I3i.
+
+## 7. iPhone and iPad: the app switcher's cover (D-327)
+
+These need an iPhone and an iPad on iOS 16 or later, with a build the owner asks for, and demo data only. The cover is
+the wordmark alone (ShellCover, D-321), drawn by ShellRoot's overlay and, above everything presented, by a cover window at
+the alert level plus one (D-327).
+
+### 7.1 A focused field's keyboard in the snapshot (#272 review Z-L1, Unverified)
+Phone: an iPhone. Open a screen with a text field, tap the field so the keyboard and its suggestions show, then swipe up
+to the app switcher. Expected: the app's card shows the wordmark only. As recorded, the keyboard's window may lie above
+the cover, so the keyboard and its suggestions may show; report what the card shows. A fix needs the app's own window,
+which the cover's rules refuse today, so this check decides it.
+
+### 7.2 The snapshot against will-deactivate (D-327)
+Phone: an iPhone. With a confirmation's alert shown (for example "Sign out?"), go to the app switcher, then to the home
+screen and back; also pull down Control Centre and take a call if one can be placed. Expected: in every case the
+app's card and the screen while inactive show the wordmark only, never the alert or the screen under it. The tests post
+the scene's notifications themselves, so iOS's own timing (that the cover is up before the snapshot) is checked only
+here.
+
+### 7.3 A scene disconnect on iPad (D-327)
+Phone: an iPad with Split View or Stage Manager. Open two windows of the app, send one to the background, then close it
+from the app switcher. Expected: the closed window's card goes; the other window works as before and is covered only
+when it is itself inactive. The tests run on an iPhone simulator, so one cover per scene and a real disconnect are
+checked only here.
