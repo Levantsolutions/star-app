@@ -1191,8 +1191,10 @@ IOS_COVER_WINDOW_SOURCE = (
     'UIWindowScene?) { guard let scene else { return } if covers[ObjectIdentifier(scene)] == nil { let '
     'window = UIWindow(windowScene: scene) window.windowLevel = UIWindow.Level.alert + 1 '
     'window.rootViewController = UIHostingController(rootView: ShellCover()) '
-    'covers[ObjectIdentifier(scene)] = window } covers[ObjectIdentifier(scene)]?.isHidden = false } '
-    '@MainActor private static func uncover(_ scene: UIWindowScene?) { guard let scene else { return } '
+    'covers[ObjectIdentifier(scene)] = window } covers[ObjectIdentifier(scene)]?.isHidden = false '
+    'covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden = false } @MainActor private static '
+    'func uncover(_ scene: UIWindowScene?) { guard let scene else { return } '
+    'covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden = true '
     'covers[ObjectIdentifier(scene)]?.isHidden = true } @MainActor private static func drop(_ scene: '
     'UIWindowScene?) { guard let scene else { return } covers[ObjectIdentifier(scene)]?.isHidden = true '
     'covers[ObjectIdentifier(scene)] = nil } }'
@@ -1230,6 +1232,14 @@ def ios_cover_window_problems(files: dict) -> list:
     if code.count("rootViewController") != 1 or code.count("rootView:") != 1 or code.count(IOS_COVER_WINDOW_ROOT) != 1:
         out.append(f"{IOS_COVER_WINDOW_FILE}: the cover's one root hosts ShellCover() alone, so it shows the wordmark and "
                    f"no pupil's data (D-327)")
+    # D-327: hidden from VoiceOver whenever the cover is hidden: true in uncover, false in cover, once each
+    at = {f: code.find(f"private static func {f}(") for f in ("cover", "uncover", "drop")}
+    hidden, shown = code.find("accessibilityElementsHidden = true"), code.find("accessibilityElementsHidden = false")
+    if (code.count("accessibilityElementsHidden") != 2 or code.count("accessibilityElementsHidden = true") != 1
+            or min(at.values()) < 0  # with two in all and one true, the one false follows
+            or not at["uncover"] < hidden < at["drop"] or not at["cover"] < shown < at["uncover"]):
+        out.append(f"{IOS_COVER_WINDOW_FILE}: the cover's elements are hidden from VoiceOver in uncover and shown in "
+                   f"cover, once each, so VoiceOver never stops on a hidden cover (D-327)")
     for m in IOS_COVER_WINDOW_KEY.finditer(code):
         out.append(f"{IOS_COVER_WINDOW_FILE}: names {m.group(1)}; the cover is never made key and looks up no window "
                    f"of the app's, so input and focus stay with the scene's own (D-327)")

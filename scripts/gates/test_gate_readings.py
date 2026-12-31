@@ -6565,6 +6565,29 @@ class D327CoverWindowTest(unittest.TestCase):
                            "        let scene = try scene()\n        scene.windows.first?.makeKeyAndVisible()\n        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)\n        let shown")
         self.assertIn("names makeKeyAndVisible; no window is made key here", found)
 
+    def test_hidden_from_voiceover_when_hidden(self):
+        hide = "        covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden = true\n"
+        show = "        covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden = false\n"
+        rule = "the cover's elements are hidden from VoiceOver in uncover and shown in cover, once each"
+        for why, old, new in (("dropped on uncover", hide, ""), ("dropped on cover", show, ""),
+                              ("flipped on uncover", hide, hide.replace("true", "false")),
+                              ("flipped on cover", show, show.replace("false", "true")),
+                              ("set twice", hide, hide + hide)):
+            with self.subTest(why=why):
+                found = self.found(self.WINDOW, old, new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+        # a third reference, and cover's false moved into uncover ahead of the true
+        found = self.found(self.WINDOW, "        covers[ObjectIdentifier(scene)] = nil\n",
+                           "        _ = covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden\n        covers[ObjectIdentifier(scene)] = nil\n")
+        self.assertIn(rule, found)
+        files = self.changed(self.WINDOW, show, "")
+        files[self.WINDOW] = files[self.WINDOW].replace(hide, show + hide, 1)
+        self.assertIn(rule, "\n".join(manifest_gate.ios_cover_window_problems(files)))
+        files = self.changed(self.WINDOW, hide, "")  # moved into drop
+        files[self.WINDOW] = files[self.WINDOW].replace("        covers[ObjectIdentifier(scene)] = nil\n", hide + "        covers[ObjectIdentifier(scene)] = nil\n", 1)
+        self.assertIn(rule, "\n".join(manifest_gate.ios_cover_window_problems(files)))
+
     def test_the_whole_file_is_pinned(self):
         window = self.files()[self.WINDOW]
         for why, old, new in (("shown no more", "        covers[ObjectIdentifier(scene)]?.isHidden = false\n", ""),

@@ -1520,7 +1520,7 @@ SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
         "UIScene", "willDeactivateNotification", "didActivateNotification", "didDisconnectNotification",
         "UIWindowScene", "UIWindow", "windowScene", "windowLevel", "Level", "rootViewController", "isHidden",
         "UIHostingController", "rootView", "NotificationCenter", "addObserver", "forName", "object", "queue",
-        "OperationQueue", "main", "MainActor", "assumeIsolated", "ObjectIdentifier"})}
+        "OperationQueue", "main", "MainActor", "assumeIsolated", "ObjectIdentifier", "accessibilityElementsHidden"})}
 
 
 # D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project

@@ -7,7 +7,8 @@ import UIKit
 /// the cover is hidden; a scene that closes drops its window. One window per scene, so on iPad only the window that
 /// went to the background is covered (#259 review Z2). The cover is never made key, so input and focus stay with the
 /// scene's own window, and it holds ShellCover alone: the wordmark, no pupil's data and no state. A hidden window is
-/// out of the view tree VoiceOver reads, so VoiceOver never stops on it once the scene is active.
+/// out of the view tree VoiceOver reads, and its elements are marked hidden from VoiceOver too when it is hidden
+/// (D-327), so VoiceOver never stops on it once the scene is active.
 enum StarCoverWindow {
     @MainActor private static var covers: [ObjectIdentifier: UIWindow] = [:]
 
@@ -39,10 +40,12 @@ enum StarCoverWindow {
             covers[ObjectIdentifier(scene)] = window
         }
         covers[ObjectIdentifier(scene)]?.isHidden = false
+        covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden = false
     }
 
     @MainActor private static func uncover(_ scene: UIWindowScene?) {
         guard let scene else { return }
+        covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden = true
         covers[ObjectIdentifier(scene)]?.isHidden = true
     }
 

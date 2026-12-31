@@ -39,11 +39,13 @@ final class StarCoverWindowTests: XCTestCase {
         XCTAssertEqual(1, shown.count, "one cover window in the scene")
         let cover = try XCTUnwrap(shown.first)
         XCTAssertFalse(cover.isHidden)
+        XCTAssertFalse(cover.accessibilityElementsHidden)
         XCTAssertGreaterThan(cover.windowLevel.rawValue, UIWindow.Level.alert.rawValue)
         XCTAssertTrue(cover.rootViewController is UIHostingController<ShellCover>, "the cover hosts ShellCover alone")
         XCTAssertFalse(cover.isKeyWindow, "the cover never becomes key")
         NotificationCenter.default.post(name: UIScene.didActivateNotification, object: scene)
         XCTAssertTrue(cover.isHidden, "hidden once the scene is active, so VoiceOver does not stop on it")
+        XCTAssertTrue(cover.accessibilityElementsHidden, "its elements are hidden from VoiceOver too")
         XCTAssertEqual(1, covers(scene).count, "the same window, kept for the next time")
     }
 
