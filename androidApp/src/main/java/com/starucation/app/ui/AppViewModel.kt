@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
  */
 class AppViewModel @VisibleForTesting constructor(
     app: Application,
-    graph: AppServices,
+    private val graph: AppServices,
     /** Where the saved session is opened and a sign-out is sent: the IO threads; tests run them in place (D-133). */
     io: CoroutineDispatcher = Dispatchers.IO,
 ) : AndroidViewModel(app) {
@@ -85,8 +85,10 @@ class AppViewModel @VisibleForTesting constructor(
     fun signOut(session: SchoolSession) = model.signOut(session)
     val account get() = model.account
 
-    val demoEnabled: Boolean get() = model.demoEnabled
-    fun openDemo(schoolId: String? = null) = model.openDemo(schoolId)
+    /** The build allows the demo and a dataset parses (D-325: a signed one that does not parse is never a crash). */
+    val demoEnabled: Boolean get() = model.demoEnabled && offersDemo()
+    fun openDemo(schoolId: String? = null) { if (offersDemo()) model.openDemo(schoolId) }
+    private fun offersDemo(): Boolean = (graph as? com.starucation.app.AppGraph)?.offersDemo != false
     fun startDemo(personaId: String) = model.startDemo(personaId)
     fun switchDemoRole() = model.switchDemoRole()
     fun endDemo() = model.endDemo()

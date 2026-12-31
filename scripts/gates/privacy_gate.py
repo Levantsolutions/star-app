@@ -1101,8 +1101,16 @@ IOS_PLATFORM_NAMES = frozenset({
 # DemoBundle.kt, by its one fixed name: these Foundation names pass there and nowhere else, and that file's look-up
 # must be exactly IOS_DEMO_LOOKUP, once, with exactly one read (IOS_DEMO_READ) of the path it gives.
 IOS_DEMO_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/DemoBundle.kt"
+# I6 (D-325, the liaison's G8): the config store's home and its backup exclusion, in IosConfigStore.kt alone. The store
+# keeps public config only (no school or personal data), as Android's does. Its one home is IOS_CONFIG_HOME, once, and
+# every path it builds starts from that root (IOS_CONFIG_PATH_BASES), so it writes nowhere else.
+IOS_CONFIG_STORE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigStore.kt"
 IOS_PLATFORM_FILE_NAMES = {IOS_DEMO_FILE: frozenset({
-    "Foundation.NSBundle", "Foundation.NSString", "Foundation.NSUTF8StringEncoding", "Foundation.stringWithContentsOfFile"})}
+    "Foundation.NSBundle", "Foundation.NSString", "Foundation.NSUTF8StringEncoding", "Foundation.stringWithContentsOfFile"}),
+    IOS_CONFIG_STORE_FILE: frozenset({"Foundation.NSHomeDirectory", "Foundation.NSURL", "Foundation.NSURLIsExcludedFromBackupKey",
+                                      "Foundation.NSNumber"})}
+IOS_CONFIG_HOME = 'IosConfigStore(Path(NSHomeDirectory(), "Library", "Application Support", "config"))'
+IOS_CONFIG_PATH_BASES = frozenset({"root", "next", "gen"})
 IOS_DEMO_LOOKUP = 'NSBundle.mainBundle.pathForResource("demo-v1", ofType = "json")'
 IOS_DEMO_READ = "NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)"
 
@@ -1145,6 +1153,34 @@ def kotlin_demo_read_problems(r: str, code: str) -> list:
     if re.search(r"/src/(?:ios|apple|native|darwin|macos|watchos|tvos)\w*/", r):
         return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: the app's bundle or a file read outside DemoBundle.kt: "
                 f"{m.group(1)} (D-345)" for m in IOS_BUNDLE_NAMES.finditer(code)]
+    return []
+
+
+# I6 (D-325): kotlinx-io's file API, by any name, in the shared and Apple main code only in the config store (the
+# tests, which never ship, may use it); in the store, one home (IOS_CONFIG_HOME, the one NSHomeDirectory) and every
+# Path from its root. Android's own Kotlin (Compose's drawing Path among it) is read by its own rules.
+KOTLIN_FILE_API = re.compile(r"(?<![\w$])(SystemFileSystem|SystemTemporaryDirectory|FileSystem|Path)(?![\w$])|"
+                             r"kotlinx\s*\.\s*io\s*\.\s*files")
+
+
+def kotlin_config_store_problems(r: str, code: str) -> list:
+    """D-325: [r]'s Kotlin ([code]: comments blanked, strings kept, backticks unwrapped)."""
+    if r == IOS_CONFIG_STORE_FILE:
+        out = []
+        flat = _kotlin_flat(code)
+        body = re.sub(r"(?m)^\s*import\s.*$", "", code)
+        if flat.count(IOS_CONFIG_HOME) != 1 or len(re.findall(r"(?<![\w$])NSHomeDirectory(?![\w$])", body)) != 1:
+            out.append(f"{r}: the config store's one home is {IOS_CONFIG_HOME}, once (D-325)")
+        if "SystemTemporaryDirectory" in code:
+            out.append(f"{r}: the config store writes in its home alone, never the temporary folder (D-325)")
+        for m in re.finditer(r"(?<![\w$.])Path\s*\(\s*([^,()]*(?:\(\))?)\s*[,)]", code):
+            base = m.group(1).strip()
+            if base not in IOS_CONFIG_PATH_BASES and base != "NSHomeDirectory()":
+                out.append(f"{r}:{code.count(chr(10), 0, m.start()) + 1}: a path not from the store's root: Path({base}, ...) (D-325)")
+        return out
+    if re.search(r"/src/(?:common|ios|apple|native|darwin|macos|watchos|tvos)\w*Main/", r):  # shared and Apple code
+        return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: a file API outside the config store: {m.group(0)} (D-325)"
+                for m in KOTLIN_FILE_API.finditer(code)]
     return []
 
 
@@ -2301,6 +2337,7 @@ def main() -> None:
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
                 problems += kotlin_demo_read_problems(r, code_only(source))
+                problems += kotlin_config_store_problems(r, unwrap_names(code_only(source))[0])
                 if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":

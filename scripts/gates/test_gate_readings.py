@@ -5053,6 +5053,97 @@ class D323DarwinSessionTest(unittest.TestCase):
         return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
 
 
+class D325ConfigUpdateTest(unittest.TestCase):
+    """D-325 (I6, the liaison's G8): the config store's Foundation names and file API are its file's alone; it writes in
+    its one home only; the iOS update asks Android's route; Android's demo fails closed."""
+
+    STORE = privacy_gate.IOS_CONFIG_STORE_FILE
+    UPDATE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigUpdate.kt"
+
+    @staticmethod
+    def code(source: str) -> str:
+        return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[0]
+
+    def test_the_real_store_and_update_pass(self):
+        for r in (self.STORE, self.UPDATE):
+            source = common.read_text(common.ROOT / r)
+            self.assertEqual([], privacy_gate.kotlin_config_store_problems(r, self.code(source)), r)
+            plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
+            self.assertEqual([], privacy_gate.kotlin_platform_problems(r, plain), r)
+
+    def test_the_stores_names_pass_in_its_file_alone(self):
+        for r in ("shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt", "shared/src/iosMain/kotlin/com/starucation/core/X.kt",
+                  privacy_gate.IOS_DEMO_FILE, self.UPDATE):
+            for line in ("import platform.Foundation.NSHomeDirectory", "import platform.Foundation.NSURL",
+                         "val k = platform.Foundation.NSURLIsExcludedFromBackupKey", "import platform.Foundation.NSNumber"):
+                with self.subTest(r=r, line=line):
+                    self.assertTrue(privacy_gate.kotlin_platform_problems(r, f"package com.starucation.core\n{line}\n"))
+        for line in ("import platform.Foundation.NSFileManager", "import platform.Foundation.NSDocumentDirectory"):
+            with self.subTest(line=line):  # the store holds exactly its four names, no other
+                self.assertTrue(privacy_gate.kotlin_platform_problems(self.STORE, f"package com.starucation.core.ios\n{line}\n"))
+
+    def test_a_store_that_writes_outside_its_home_fails(self):
+        source = common.read_text(common.ROOT / self.STORE)
+        home = '"Library", "Application Support", "config"'
+        for old, new in ((home, '"Documents", "config"'), (home, '"Library", "Caches", "config"'),
+                         ('    private val pointer = Path(root, "current")\n',
+                          '    private val pointer = Path(root, "current")\n    private val leak = Path("/tmp/x")\n'),
+                         ('    private val pointer = Path(root, "current")\n',
+                          '    private val pointer = Path(root, "current")\n    private val leak = Path(kotlinx.io.files.SystemTemporaryDirectory, "x")\n'),
+                         ('    private val pointer = Path(root, "current")\n',
+                          '    private val pointer = Path(root, "current")\n    private val leak = Path(NSHomeDirectory(), "Documents")\n'),
+                         ('    private val pointer = Path(root, "current")\n',
+                          '    private val pointer = Path(root, "current")\n    private val leak = Path(other, "x")\n'),
+                         ('        val next = freshGeneration()\n', '        val next = Path("/var/mobile/x")\n')):
+            with self.subTest(new=new):
+                self.assertEqual(1, source.count(old), old)
+                self.assertTrue(privacy_gate.kotlin_config_store_problems(self.STORE, self.code(source.replace(old, new))))
+
+    def test_the_file_api_stands_in_the_store_alone(self):
+        for r in ("shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt", "shared/src/commonMain/kotlin/com/starucation/core/X.kt",
+                  "shared/src/appleMain/kotlin/X.kt", self.UPDATE):
+            for body in ("import kotlinx.io.files.SystemFileSystem", "val p = kotlinx.io.files.Path(\"/tmp\")",
+                         "import kotlinx.io.files.*", "val t = SystemTemporaryDirectory", "fun f(fs: FileSystem) = fs"):
+                with self.subTest(r=r, body=body):
+                    self.assertTrue(privacy_gate.kotlin_config_store_problems(r, self.code(f"package com.starucation.core\n{body}\n")))
+        for r in ("shared/src/iosTest/kotlin/X.kt", "androidApp/src/main/java/X.kt"):  # tests, and Android's own rules
+            self.assertEqual([], privacy_gate.kotlin_config_store_problems(r, "import kotlinx.io.files.Path\n"))
+        code, out = run_main(privacy_gate, {"shared/src/iosMain/kotlin/com/starucation/core/ios/Z.kt":
+                                            "package com.starucation.core.ios\nval f = kotlinx.io.files.SystemFileSystem\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("Z.kt:2: a file API outside the config store", out)
+
+    def test_the_update_asks_androids_route_and_the_tests_hold_the_terms(self):
+        android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
+        update = common.read_text(common.ROOT / self.UPDATE)
+        route = re.search(r'const val CONFIG_PATH = "([^"]+)"', android).group(1)
+        self.assertIn(f'const val CONFIG_PATH = "{route}"', update)
+        for header in ('put("Accept", "application/json")', 'put("X-App-Version", appVersion)', 'if (etag != null) put("If-None-Match", etag)'):
+            self.assertIn(header, update)
+        self.assertEqual(1, update.count("transport.execute("))
+        tests = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosConfigStoreTest.kt")
+        for name in ("aCommitReadsBackAndOutlivesTheInstance", "aRollbackRestoresThePreviousGenerationAndKeepsNoOther",
+                     "aDamagedGenerationReadsAsNone", "theFolderIsExcludedFromBackup", "aRefusedConfigLeavesThePreviousGenerationInPlace"):
+            self.assertIn(f"fun {name}()", tests)
+        self.assertIn("assertTrue(IosConfigStore(freshRoot()).excludedFromBackup())", tests)
+        swift = common.read_text(common.ROOT / "iosApp/StarAppTests/StarAppTests.swift")
+        self.assertIn("let verifier: SignatureVerifier = StarSignatureCheck()", swift)
+        # CryptoKit stays the D-322 file's alone: no other Swift file imports it
+        others = [r for r in (common.rel(p) for p in common.tracked_files()) if r.endswith(".swift") and r != privacy_gate.SWIFT_SIGNATURE_FILE
+                  and "import CryptoKit" in common.read_text(common.ROOT / r)]
+        self.assertEqual([], others)
+
+    def test_androids_demo_fails_closed(self):
+        graph = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
+        self.assertIn("internal fun demoFrom(signed: String?, fallback: () -> String?): DemoDataset? =", graph)
+        self.assertNotIn("private val bundledDemo by lazy { DemoDataset.parse(", graph)
+        vm = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/AppViewModel.kt")
+        self.assertIn("val demoEnabled: Boolean get() = model.demoEnabled && offersDemo()", vm)
+        self.assertIn("fun openDemo(schoolId: String? = null) { if (offersDemo()) model.openDemo(schoolId) }", vm)
+        tests = common.read_text(common.ROOT / "androidApp/src/test/java/com/starucation/app/DemoFromTest.kt")
+        self.assertIn("fun whenNothingParsesTheDemoIsNotOfferedAndNothingThrows()", tests)
+
+
 class D340TokensAndFontsTest(unittest.TestCase):
     """D-340 (I7a): the iOS tokens come from the same generator and token file as Android's and are checked with them;
     the app bundles the Android app's three fonts and their licences from the one copy, by exact paths; the font file
