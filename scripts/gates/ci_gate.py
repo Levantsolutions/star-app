@@ -16,8 +16,9 @@ GitHub Actions minutes are shared and paid. Every workflow under .github/workflo
 - ios.yml, the one job the owner approved (D-303), is MACOS_TEXT line for line (D-304), and is read again for
   D-303's conditions.
 - every tracked text file under iosApp/ names no word that signs, reads a secret, uploads a build or downloads code
-  (as written and with quotes and backslashes taken out), and one that names xcodebuild names
-  `CODE_SIGNING_ALLOWED=NO`. This is a guardrail: what a script does is left to review (D-304).
+  (as written and with quotes and backslashes taken out); iosApp/ci.sh's two pinned xcodebuild commands carry the
+  owner's ad-hoc pair (2026-12-31, D-324) and any other file that names xcodebuild names `CODE_SIGNING_ALLOWED=NO`.
+  This is a guardrail: what a script does is left to review (D-304).
 Plain text checks, standard library only.
 """
 import re
@@ -256,6 +257,15 @@ IOS_CI_SCRIPT = "iosApp/ci.sh"
 APPROVED_SIGNING = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
 SIMULATOR_DESTINATION = "-destination id=$udid"
 SIMULATOR_UDID = re.compile(r"(?m)^udid=\$\(xcrun simctl list devices available -j \|")
+# The #269 review's G-L1 (R3): a variable set for child processes, an evaluated or sourced text, a command named by a
+# variable (`${XB}build`), and a device read or looped into `udid` all fail in ci.sh.
+RUNTIME_NAMES = re.compile(
+    r"(?<![\w-])(?:export|declare|typeset|readonly|env|eval|source)(?![\w-])|"
+    r"(?m:(?:^|[;&|`]|\$\(|\b(?:then|do|else)\b)\s*\.\s+\S)|"
+    r"(?<![\w-])read\b[^\n;|&]*\budid\b|(?<![\w-])for\s+udid\b")
+# A command whose name is a variable, read on the text as written: at a command's start (a line, `;`, `&`, `|`, a
+# backtick, `$(`, a `(` outside quotes, then/do/else), a `$`, quoted or not; `"($lang)"`, an argument, is no command.
+VARIABLE_COMMAND = re.compile(r"(?m)(?:^|[;&|`]|\$\(|(?<![\"'$])\(|\b(?:then|do|else)\b)\s*[\"']?\$")
 # The #269 review's escapes (R3): the two commands are pinned as written, whole lines, continuation and spacing included,
 # so no flag, SDK, setting file or third call is added and the pair is written only so.
 IOS_CI_BUILD_COMMANDS = (
@@ -282,6 +292,13 @@ def ci_signing_problems(r: str, text: str, raw: str = "") -> list[str]:
         return []
     out = []
     builds = _xcodebuild_builds(text)[1]
+    # The #269 review's G-L1: names and commands built at run time. ci.sh sets no variable for its children, evaluates
+    # nothing, reads no other script and runs no command whose name is a variable, and its device comes only from simctl.
+    for view in (raw, text):
+        body = view.split("\n", 1)[1] if view.startswith("#!/usr/bin/env bash\n") else view
+        found = next(RUNTIME_NAMES.finditer(body), None) or (VARIABLE_COMMAND.search(body) if view is raw else None)
+        if found:
+            out.append(f"{r}: builds a name or command at run time: {found.group(0).strip()!r} (the #269 review, D-324)")
     if len(builds) != len(IOS_CI_BUILD_COMMANDS) or any(("\n" + raw).count("\n" + c) != 1 for c in IOS_CI_BUILD_COMMANDS):
         out.append(f"{r}: the xcodebuild commands are exactly the two pinned ones, as written (owner 2026-12-31, D-324)")
     if len(SIMULATOR_UDID.findall(text)) != 1 or len(re.findall(r"(?m)^\s*(?:export\s+|local\s+|readonly\s+|declare\s+\S*\s*)?udid=", text)) != 1:

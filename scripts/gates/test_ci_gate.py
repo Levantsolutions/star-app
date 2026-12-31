@@ -315,6 +315,22 @@ class IosFilesTest(unittest.TestCase):
             with self.subTest(r=r):
                 self.assertTrue(ci_gate.ios_file_rules(r, 'xcodebuild test -destination "id=$udid" ' + PAIR + "\n"))
 
+    def test_no_name_or_command_built_at_run_time(self):
+        # the #269 review's G-L1 (R3): each line, before the first xcodebuild of the real ci.sh, fails
+        real = (ci_gate.ROOT / "iosApp/ci.sh").read_text(encoding="utf-8")
+        at = real.index("xcodebuild build-for-testing")
+        for line in ('S=SIGN; export CODE_${S}_STYLE=Manual', 'D=DEVELOPMENT; export ${D}_TEAM=ABCDE12345',
+                     'declare -x "$(printf %s CODE_SIGN)_ENTITLEMENTS=/tmp/e.plist"', 'XB=xcode; ${XB}build -sdk iphoneos build',
+                     'read -r udid <<< "00008030-000000000000"',
+                     'XB=xcode; "${XB}build" build', 'eval "xcodebuild build"', '. ./sign.sh', 'source sign.sh',
+                     'for udid in 00008030; do :; done', 'env CODE_X=1 true', 'typeset -x A=1', 'readonly A=1',
+                     'if true; then $XB build; fi', 'x=$( $XB build )', '( $XB build )'):
+            with self.subTest(line=line):
+                self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", real[:at] + line + "\n" + real[at:]), line)
+        # the shebang's env, a quoted argument that opens with a parenthesis, and reading a plain line pass
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", real))
+        self.assertTrue(real.startswith("#!/usr/bin/env bash\n") and '"($lang)"' in real and "read -r line" in real)
+
     def test_through_main(self):
         for path, text in {"iosApp/tools/release": "xcrun altool --upload-app -f a.ipa\n",
                            "iosApp/tools/up.py": "import os\nos.system('xcrun altool --upload-app')\n",
