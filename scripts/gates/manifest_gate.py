@@ -1067,6 +1067,7 @@ def main() -> None:
         problems += check(text, paths) if check is xcode_project_problems else check(text)
     problems += ios_cover_problems({name: read_text(path) for name, path in files.items()
                                     if name.startswith("iosApp/StarApp/") and name.endswith(".swift")})
+    problems += ios_store_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     finish("Manifest gate", problems)
 
 
@@ -1076,7 +1077,8 @@ def main() -> None:
 # pinned as written (comments blanked, white space collapsed), so a change to either is a reviewed change here.
 IOS_APP = "iosApp/StarApp/StarApp.swift"
 IOS_COVER_FILE = "iosApp/StarApp/ShellView.swift"
-IOS_APP_SCENE = ("@main struct StarApp: App { var body: some Scene { WindowGroup { ShellRoot() } } } "
+IOS_APP_SCENE = ("@main struct StarApp: App { init() { StarSecureStore.prepare() } "
+                 "var body: some Scene { WindowGroup { ShellRoot() } } } "
                  "struct ShellRoot: View { @Environment(\\.scenePhase) private var phase var body: some View { "
                  "ShellView() .overlay { if phase != .active { ShellCover() } } } }")
 # #259 review (Z1): the pinned files hold no conditional compilation (an `#if false` branch could hold the pinned text
@@ -1085,6 +1087,85 @@ IOS_APP_SCENE = ("@main struct StarApp: App { var body: some Scene { WindowGroup
 IOS_PINNED_SWIFT_DIRECTIVE = re.compile(r"#\s*(?:if|elseif|else|endif|sourceLocation)\b")
 IOS_COVER = ('struct ShellCover: View { var body: some View { Text(verbatim: "STARUCATION") .font(.largeTitle.bold()) '
              ".frame(maxWidth: .infinity, maxHeight: .infinity) .background(.background) } }")
+
+
+# I5d (D-324): the Keychain store, pinned where it holds the owner's terms: Android's seven store files and twelve
+# entry names, the fixed service prefix (no bundle look-up), the query that is never synchronised, and the wipe at
+# launch that clears every store after a reinstall before anything reads (the app's init calls it, above). No access
+# group anywhere in iosApp/, comments and strings too, and no keychain-access-groups entitlement.
+IOS_STORE_FILE = "iosApp/StarApp/Platform/SecureStore.swift"
+# #269 review (S-M1): the whole store, as written (comments blanked, whitespace collapsed), as ShellCover and
+# KeepNothingDarwin are pinned: a write to a plain file, an item synchronised, a write that always succeeds or an
+# update that drops the accessibility class fails, wherever in the file it stands. A change to the store is a change
+# here, reviewed against the owner's terms (D-324).
+IOS_STORE_SOURCE = (
+    'import Foundation import Security enum StarStoreRead: Equatable { case found(String), absent, '
+    'unavailable } enum StarStoreName: String, CaseIterable { case session, demo, pending, pending2, '
+    'offline, checkout, lock } enum StarStoreEntry: String, CaseIterable { case sessions, sessionKey = '
+    '"session-key", held, checkoutHeld = "checkout:held", lockInfo = "lock-info" case appLock, '
+    'appLockOwner = "appLock.owner", appLockEarlierOwner = "appLock.earlierOwner", expiredTryAt, owner '
+    'case demoProgress = "demo-progress", pendingSignOut = "pending-sign-out" } final class '
+    'StarSecureStore { static let servicePrefix = "com.starucation.app.store." private let store: '
+    'StarStoreName init(store: StarStoreName) { self.store = store } private func query(_ entry: '
+    'StarStoreEntry?) -> [CFString: Any] { var base: [CFString: Any] = [kSecClass: '
+    'kSecClassGenericPassword, kSecAttrService: StarSecureStore.servicePrefix + store.rawValue, '
+    'kSecAttrSynchronizable: kCFBooleanFalse as Any] if let entry { base[kSecAttrAccount] = '
+    'entry.rawValue } return base } func read(_ entry: StarStoreEntry) -> StarStoreRead { var search = '
+    'query(entry) search[kSecReturnData] = true search[kSecMatchLimit] = kSecMatchLimitOne var found: '
+    'CFTypeRef? let status = SecItemCopyMatching(search as CFDictionary, &found) return '
+    'StarSecureStore.reading(status, found) } static func reading(_ status: OSStatus, _ found: '
+    'CFTypeRef?) -> StarStoreRead { if status == errSecItemNotFound { return StarStoreRead.absent } guard '
+    'status == errSecSuccess, let data = found as? Data, let kept = String(data: data, encoding: .utf8) '
+    'else { return StarStoreRead.unavailable } return StarStoreRead.found(kept) } @discardableResult func '
+    'put(_ entry: StarStoreEntry, _ secret: String) -> Bool { let data = Data(secret.utf8) var item = '
+    'query(entry) item[kSecValueData] = data item[kSecAttrAccessible] = '
+    'kSecAttrAccessibleWhenUnlockedThisDeviceOnly let added = SecItemAdd(item as CFDictionary, nil) guard '
+    'added == errSecDuplicateItem else { return added == errSecSuccess } let change: [CFString: Any] = '
+    '[kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly] return '
+    'SecItemUpdate(query(entry) as CFDictionary, change as CFDictionary) == errSecSuccess } '
+    '@discardableResult func delete(_ entry: StarStoreEntry) -> Bool { '
+    'StarSecureStore.gone(SecItemDelete(query(entry) as CFDictionary)) } @discardableResult func clear() '
+    '-> Bool { StarSecureStore.gone(SecItemDelete(query(nil) as CFDictionary)) } private static func '
+    'gone(_ status: OSStatus) -> Bool { status == errSecSuccess || status == errSecItemNotFound } static '
+    'func prepare(folder: URL? = try? FileManager.default.url(for: .applicationSupportDirectory, in: '
+    '.userDomainMask, appropriateFor: nil, create: true), wipe: () -> Bool = StarSecureStore.clearAll) { '
+    'let files = FileManager.default guard var marker = folder?.appendingPathComponent("set-up") else { _ '
+    '= wipe() return } if files.fileExists(atPath: marker.path) { return } guard wipe() else { return } '
+    'if files.createFile(atPath: marker.path, contents: Data()) { var values = URLResourceValues() '
+    'values.isExcludedFromBackup = true try? marker.setResourceValues(values) } } static func clearAll() '
+    '-> Bool { var cleared = true for kind in StarStoreName.allCases { cleared = StarSecureStore(store: '
+    'kind).clear() && cleared } return cleared } }'
+)
+IOS_STORE_NEVER = re.compile(r"kSecAttrAccessGroup|keychain-access-groups|kSecUseDataProtectionKeychain|kSecAttrSynchronizableAny|kCFBooleanTrue")
+
+
+def ios_store_problems(files: dict) -> list:
+    """The store holds the owner's terms as pinned, and no file of iosApp/ names an access group (D-324). [files]: path
+    to text for iosApp/'s files."""
+    out = []
+    for name, text in sorted(files.items()):
+        if text is not None and IOS_STORE_NEVER.search(text):
+            out.append(f"{name}: names {IOS_STORE_NEVER.search(text).group(0)}; the Keychain items have no access group "
+                       f"and are never synchronised (D-324)")
+    # #269 review (W-L1): only the scene's pinned `init() { StarSecureStore.prepare() }` runs the launch wipe, and only the
+    # store names `wipe`, so no app file can write the set-up marker without wiping (`prepare(wipe: { true })`).
+    # A reference, a trailing closure or a backticked name counts too. Calling clearAll() elsewhere stays allowed.
+    for name, text in sorted(files.items()):
+        if text is None or not name.startswith("iosApp/StarApp/") or not name.endswith(".swift") or name == IOS_STORE_FILE:
+            continue
+        code = swift_code_text(text)  # a backtick is no word character, so `prepare` is read as prepare
+        uses = len(re.findall(r"(?<![\w$])prepare(?![\w$])", code))
+        if uses != (1 if name == IOS_APP else 0):
+            out.append(f"{name}: names prepare {uses} time(s); only StarApp's pinned init() runs the launch wipe (D-324)")
+        if re.search(r"(?<![\w$])wipe(?![\w$])", code):
+            out.append(f"{name}: names wipe; only the store chooses how the launch wipe runs (D-324)")
+    if IOS_APP not in files and IOS_STORE_FILE not in files:
+        return out
+    store = _swift_collapsed(files.get(IOS_STORE_FILE) or "")
+    if store != IOS_STORE_SOURCE:
+        at = next((k for k, (x, y) in enumerate(zip(store, IOS_STORE_SOURCE)) if x != y), min(len(store), len(IOS_STORE_SOURCE)))
+        out.append(f"{IOS_STORE_FILE}: must hold, as pinned, the whole store; it differs at: {store[max(0, at - 30):at + 40]!r} (D-324)")
+    return out
 
 
 def _swift_collapsed(text: str) -> str:

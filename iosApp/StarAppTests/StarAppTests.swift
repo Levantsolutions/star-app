@@ -89,3 +89,4 @@ final class StarAppTests: XCTestCase {
         XCTAssertFalse(verifier.verifyEd25519(publicKey: bytes(Self.key2), message: bytes(""), signature: bytes(Self.sig1)))
     }
 }
+

@@ -269,7 +269,10 @@ Failed (HANDOFF "Report for each PR").
   the liaison's run of the job on its branch is green.
   `ios.yml` is held to its exact text, and every text file under `iosApp/`, Swift included, is read on its whole
   text, comments too (D-304): none may name a forbidden word (a secret, signing, an archive, a store upload, a
-  download tool), and one that names xcodebuild names `CODE_SIGNING_ALLOWED=NO`. What a script does beyond that is
+  download tool), and one that names xcodebuild names `CODE_SIGNING_ALLOWED=NO`; **Owner, 2026-12-31: approve local signing (ad-hoc,
+  simulator test builds only)**: `iosApp/ci.sh`'s two xcodebuild calls alone name `CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-` on
+  the iPhone simulator, with no certificate, team, profile, entitlements file, account, secret, archive, export or upload
+  (D-324; D-303's text stands). What a script does beyond that is
   for review; D-304 lists the limits.
 - **I3** (in parts; I3a is D-306: `Tab` and `ShellNav`, `minAppVersion.ios`, and `ci.sh`'s review notices; I3b is D-307: `Load`, `keepsScreen` and the five state holders with no platform call; I3c is D-308: the platform seams for secure random bytes, SHA-256 and ISO instants; I3d is D-309: the school clock seam; I3e is D-310: the ten state holders with no platform call; I3f is D-311: `PayModel`, with iOS's own second reading of the checkout URL and one shared table of addresses, reviewed on its own (T3); I3g is D-312: `ShellModel`; I3h is D-313: the session contracts (T3); I3i is D-314: `AppViewModel`'s state machine as the shared `AppModel` (T3); I3j is D-315: a two-step step only on its own screen (T3); I3k is D-317: "codes kept" only on the recovery codes screen (T3)) Core moves without behaviour change (Android tests unchanged): screen state holders, `ShellNav`, the start
   and lock state machine, `SchoolClock`, `Now`, `RandomBytes`, the SHA-256 seam, `minAppVersion.ios`; `commonTest` green on iOS.

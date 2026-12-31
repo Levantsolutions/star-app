@@ -16,8 +16,9 @@ GitHub Actions minutes are shared and paid. Every workflow under .github/workflo
 - ios.yml, the one job the owner approved (D-303), is MACOS_TEXT line for line (D-304), and is read again for
   D-303's conditions.
 - every tracked text file under iosApp/ names no word that signs, reads a secret, uploads a build or downloads code
-  (as written and with quotes and backslashes taken out), and one that names xcodebuild names
-  `CODE_SIGNING_ALLOWED=NO`. This is a guardrail: what a script does is left to review (D-304).
+  (as written and with quotes and backslashes taken out); iosApp/ci.sh's two pinned xcodebuild commands carry the
+  owner's ad-hoc pair (2026-12-31, D-324) and any other file that names xcodebuild names `CODE_SIGNING_ALLOWED=NO`.
+  This is a guardrail: what a script does is left to review (D-304).
 Plain text checks, standard library only.
 """
 import re
@@ -116,6 +117,8 @@ NO_SIGN_OR_UPLOAD = re.compile(
     r"\baltool\b|notarytool|iTMSTransporter|exportArchive|-archivePath|\barchive\b|fastlane|testflight|app[ \t_-]*store|"
     r"appstoreconnect|upload-app|\bpilot\b|security[ \t]+(?:import|create-keychain|unlock-keychain|set-key-partition-list)|"
     r"\.p12\b|\.p8\b|\.mobileprovision|provisioning|CODE_SIGN_IDENTITY|DEVELOPMENT_TEAM|PROVISIONING_PROFILE|"
+    # owner 2026-12-31: ad-hoc signing takes no entitlements file, no other signing setting, no build-settings file
+    r"CODE_SIGN_\w+|\.entitlements\b|\.xcconfig\b|-xcconfig\b|XCODE_XCCONFIG_FILE|"
     r"CODE_SIGNING_ALLOWED=(?!NO(?![\w=]))|CODE_SIGNING_REQUIRED=(?!NO(?![\w=]))|apple-actions/|\bcodesign\b|\bcurl\b|"
     r"\bwget\b|github-script|cache-disabled|\binherit\b",
     re.I)
@@ -246,19 +249,208 @@ def dequoted(text: str) -> str:
     return re.sub(r"[\"'\\`]", "", text)
 
 
+# Owner, 2026-12-31: "Approve local signing" (ad-hoc, iPhone simulator test builds only; D-324). In iosApp/ci.sh alone,
+# each xcodebuild build or test command names exactly this pair, once, with the destination the script picks from
+# simctl's iPhone simulators; nothing else of signing passes anywhere: no other identity, team, profile, entitlements,
+# CODE_SIGNING_REQUIRED=YES, codesign, security, archive, export or upload (NO_SIGN_OR_UPLOAD still reads the rest).
+IOS_CI_SCRIPT = "iosApp/ci.sh"
+APPROVED_SIGNING = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
+SIMULATOR_DESTINATION = "-destination id=$udid"
+SIMULATOR_UDID = re.compile(r"(?m)^udid=\$\(xcrun simctl list devices available -j \|")
+# The #269 review's G-L1 (R3, the liaison's G8): iosApp/ci.sh is pinned whole, as written, comments included, so no
+# command, name or form of signing can be added in any position; any change to ci.sh changes this pin, under review.
+IOS_CI_SCRIPT_SOURCE = (
+    '#!/usr/bin/env bash\n'
+    '# iOS build, tests and screenshots for the manual macOS job (.github/workflows/ios.yml; D-303, D-304, step I2b).\n'
+    '# Run from the repository root: bash iosApp/ci.sh <output folder>. Every report and image goes into that folder.\n'
+    "# The shared core's framework is linked for the simulator first; the app links it as a static framework.\n"
+    '# Builds run on the simulator, signed ad hoc (owner, 2026-12-31; D-324): no certificate, team or entitlements file.\n'
+    "# Nothing here leaves the runner but the job's own artifact.\n"
+    'set -euo pipefail\n'
+    '# Review reads this run through the API, which serves annotations but not logs or artifacts here (the liaison,\n'
+    '# 29 Dec 2026), so what review needs is printed as `::notice::` lines too: test counts, versions, screenshot sizes.\n'
+    'notice() { echo "::notice title=$1::$2"; }\n'
+    '\n'
+    'out="$1"\n'
+    'mkdir -p "$out"\n'
+    '# Derived data stays out of the uploaded folder (hundreds of MB; the test results are kept in tests.xcresult).\n'
+    'derived="${RUNNER_TEMP:-$(mktemp -d)}/ios-derived"\n'
+    'project="iosApp/StarApp.xcodeproj"\n'
+    'app_id="com.starucation.ios.preview"\n'
+    '\n'
+    'set +e\n'
+    './gradlew --no-daemon :shared:linkDebugFrameworkIosSimulatorArm64 2>&1 | tee "$out/gradle-link.log"\n'
+    'link_status=${PIPESTATUS[0]}\n'
+    'set -e\n'
+    '# Kotlin/Native 2.0.21 is built against one Xcode version; a warning about the one in use goes to review, also when\n'
+    '# the link failed (it may be why).\n'
+    'grep -iE "^w:.*xcode|warning:.*xcode" "$out/gradle-link.log" | head -3 | while IFS= read -r line; do\n'
+    '  echo "::warning title=Kotlin/Native and Xcode::$line"\n'
+    'done || true\n'
+    '[ "$link_status" -eq 0 ] || exit "$link_status"\n'
+    '\n'
+    "# The first iPhone of the newest iOS runtime the selected Xcode's simulator SDK supports (the runner may hold\n"
+    '# runtimes of other Xcode versions too).\n'
+    'sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)\n'
+    'udid=$(xcrun simctl list devices available -j | SDK="$sdk" python3 -c \'\n'
+    'import json, os, sys\n'
+    'ver = lambda s: [int(p) for p in s.replace("-", ".").split(".")]\n'
+    'sdk = ver(os.environ["SDK"])\n'
+    'devices = json.load(sys.stdin)["devices"]\n'
+    'runtimes = sorted((k for k in devices if ".iOS-" in k and ver(k.rsplit(".iOS-", 1)[1])[:2] <= sdk[:2]),\n'
+    '                  key=lambda k: ver(k.rsplit(".iOS-", 1)[1]))\n'
+    'udid = next((d["udid"] for k in reversed(runtimes) for d in devices[k] if d["name"].startswith("iPhone")), None)\n'
+    'if udid is None:\n'
+    '    sys.exit("no iPhone simulator for the iOS " + os.environ["SDK"] + " SDK on this runner")\n'
+    'print(udid)\n'
+    "')\n"
+    'echo "Simulator: $udid (simulator SDK $sdk)"\n'
+    'notice "Toolchain" "$(xcodebuild -version | tr \'\\n\' \' \')macOS $(sw_vers -productVersion), simulator SDK $sdk, device $(xcrun simctl list devices -j | UDID="$udid" python3 -c \'\n'
+    'import json, os, sys\n'
+    'for runtime, devices in json.load(sys.stdin)["devices"].items():\n'
+    '    for d in devices:\n'
+    '        if d["udid"] == os.environ["UDID"]:\n'
+    '            name = runtime.rsplit(".", 1)[1].replace("-", " ", 1).replace("-", ".")\n'
+    '            print(d["name"] + " on " + name)\n'
+    '\')"\n'
+    "# The shared core's tests, which ios.yml ran on the simulator before this script.\n"
+    'notice "Shared core tests" "$(python3 -c \'\n'
+    'import glob, xml.etree.ElementTree as ET\n'
+    'tests = failures = skipped = 0\n'
+    'for f in glob.glob("shared/build/test-results/iosSimulatorArm64Test/*.xml"):\n'
+    '    r = ET.parse(f).getroot()\n'
+    '    tests += int(r.get("tests", 0)); failures += int(r.get("failures", 0)) + int(r.get("errors", 0)); skipped += int(r.get("skipped", 0))\n'
+    'print(f"{tests} tests, {failures} failed, {skipped} skipped" if tests else "no test results found")\n'
+    '\')"\n'
+    '\n'
+    'xcodebuild build-for-testing -project "$project" -scheme StarApp -destination "id=$udid" \\\n'
+    '  -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$out/build.log"\n'
+    '# The tests run in English and Arabic (the test plan); their counts go to review even when they fail.\n'
+    'set +e\n'
+    'xcodebuild test-without-building -project "$project" -scheme StarApp -destination "id=$udid" \\\n'
+    '  -derivedDataPath "$derived" -resultBundlePath "$out/tests.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$out/test.log"\n'
+    'tests_status=${PIPESTATUS[0]}\n'
+    'set -e\n'
+    'notice "App tests" "$(xcrun xcresulttool get test-results summary --path "$out/tests.xcresult" --compact 2>/dev/null | python3 -c \'\n'
+    'import json, sys\n'
+    's = json.load(sys.stdin)\n'
+    'total, failed, skipped, result = (s.get(k) for k in ("totalTestCount", "failedTests", "skippedTests", "result"))\n'
+    'runs = []\n'
+    'for c in s.get("devicesAndConfigurations", []):\n'
+    '    if isinstance(c, dict):\n'
+    '        name = (c.get("testPlanConfiguration") or {}).get("configurationName", "?")\n'
+    '        passed, failing = c.get("passedTests"), c.get("failedTests")\n'
+    '        runs.append(f"{name}: {passed} passed, {failing} failed")\n'
+    'print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + ("; " + "; ".join(runs) if runs else ""))\n'
+    '\' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"\n'
+    '[ "$tests_status" -eq 0 ] || exit "$tests_status"\n'
+    '\n'
+    '# Screenshots of the shell: light and dark, English and Arabic (HANDOFF "Pull requests").\n'
+    'app="$derived/Build/Products/Debug-iphonesimulator/StarApp.app"\n'
+    'xcrun simctl boot "$udid" 2>/dev/null || true\n'
+    'xcrun simctl bootstatus "$udid" -b\n'
+    'xcrun simctl install "$udid" "$app"\n'
+    'for look in light dark; do\n'
+    '  xcrun simctl ui "$udid" appearance "$look"\n'
+    '  for lang in en ar; do\n'
+    '    xcrun simctl terminate "$udid" "$app_id" 2>/dev/null || true\n'
+    '    # The app ships en.lproj and ar.lproj, so the language alone sets the direction (no forcing; D-306).\n'
+    '    if [ "$lang" = ar ]; then locale=ar_QA; else locale=en_GB; fi\n'
+    '    xcrun simctl launch "$udid" "$app_id" -AppleLanguages "($lang)" -AppleLocale "$locale"\n'
+    '    sleep 4\n'
+    '    xcrun simctl io "$udid" screenshot "$out/shell_${look}_${lang}.png"\n'
+    '  done\n'
+    'done\n'
+    'xcrun simctl shutdown "$udid" || true\n'
+    'for shot in "$out"/shell_*.png; do\n'
+    '  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes"\n'
+    'done\n'
+)
+# The #269 review's G-L1 (R3): a variable set for child processes, an evaluated or sourced text, a command named by a
+# variable (`${XB}build`), and a device read or looped into `udid` all fail in ci.sh.
+RUNTIME_NAMES = re.compile(
+    r"(?<![\w-])(?:export|declare|typeset|readonly|env|eval|source)(?![\w-])|"
+    r"(?m:(?:^|[;&|`]|\$\(|\b(?:then|do|else)\b)\s*\.\s+\S)|"
+    r"(?<![\w-])read\b[^\n;|&]*\budid\b|(?<![\w-])for\s+udid\b")
+# A command whose name is a variable, read on the text as written: at a command's start (a line, `;`, `&`, `|`, a
+# backtick, `$(`, a `(` outside quotes, then/do/else), a `$`, quoted or not; `"($lang)"`, an argument, is no command.
+VARIABLE_COMMAND = re.compile(r"(?m)(?:^|[;&|`]|\$\(|(?<![\"'$])\(|\b(?:then|do|else)\b)\s*[\"']?\$")
+# The #269 review's escapes (R3): the two commands are pinned as written, whole lines, continuation and spacing included,
+# so no flag, SDK, setting file or third call is added and the pair is written only so.
+IOS_CI_BUILD_COMMANDS = (
+    'xcodebuild build-for-testing -project "$project" -scheme StarApp -destination "id=$udid" \\\n'
+    '  -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$out/build.log"\n',
+    'xcodebuild test-without-building -project "$project" -scheme StarApp -destination "id=$udid" \\\n'
+    '  -derivedDataPath "$derived" -resultBundlePath "$out/tests.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- '
+    '| tee "$out/test.log"\n',
+)
+
+
+def _xcodebuild_builds(text: str) -> tuple[list[str], list[str]]:
+    """[text]'s logical lines (continuations joined) and those that run an xcodebuild build or test (not `-version`)."""
+    lines = re.sub(r"\\\n", " ", text).split("\n")
+    builds = [line for line in lines if re.search(r"(?<![\w-])xcodebuild(?![\w-])", line)
+              and not re.search(r"xcodebuild\s+-version\b", line)]
+    return lines, builds
+
+
+def ci_signing_problems(r: str, text: str, raw: str = "") -> list[str]:
+    """iosApp/ci.sh ([text] dequoted, [raw] as written): exactly the two pinned xcodebuild build or test commands, each
+    naming the approved pair once on the one simulator destination; the device is the one simctl picks, assigned once."""
+    if r != IOS_CI_SCRIPT:
+        return []
+    out = []
+    if raw != IOS_CI_SCRIPT_SOURCE:
+        at = next((k for k, (x, y) in enumerate(zip(raw, IOS_CI_SCRIPT_SOURCE)) if x != y), min(len(raw), len(IOS_CI_SCRIPT_SOURCE)))
+        out.append(f"{r}: must be, as pinned, the whole script; it differs at: {raw[max(0, at - 30):at + 40]!r} (D-324)")
+    builds = _xcodebuild_builds(text)[1]
+    # The #269 review's G-L1: names and commands built at run time. ci.sh sets no variable for its children, evaluates
+    # nothing, reads no other script and runs no command whose name is a variable, and its device comes only from simctl.
+    for view in (raw, text):
+        body = view.split("\n", 1)[1] if view.startswith("#!/usr/bin/env bash\n") else view
+        found = next(RUNTIME_NAMES.finditer(body), None) or (VARIABLE_COMMAND.search(body) if view is raw else None)
+        if found:
+            out.append(f"{r}: builds a name or command at run time: {found.group(0).strip()!r} (the #269 review, D-324)")
+    if len(builds) != len(IOS_CI_BUILD_COMMANDS) or any(("\n" + raw).count("\n" + c) != 1 for c in IOS_CI_BUILD_COMMANDS):
+        out.append(f"{r}: the xcodebuild commands are exactly the two pinned ones, as written (owner 2026-12-31, D-324)")
+    if len(SIMULATOR_UDID.findall(text)) != 1 or len(re.findall(r"(?m)^\s*(?:export\s+|local\s+|readonly\s+|declare\s+\S*\s*)?udid=", text)) != 1:
+        out.append(f"{r}: the device must be the one simctl picks, assigned once (owner 2026-12-31, D-324)")
+    for c in _xcodebuild_builds(text)[1]:
+        flat = " ".join(c.split())
+        if flat.count(APPROVED_SIGNING) != 1 or flat.count(SIMULATOR_DESTINATION) != 1 or len(re.findall(r"-destination\b", c)) != 1:
+            out.append(f"{r}: each xcodebuild command names {APPROVED_SIGNING} once, on the simulator destination "
+                       f"{SIMULATOR_DESTINATION} alone (owner 2026-12-31, D-324)")
+    return out
+
+
+def without_approved_signing(r: str, text: str) -> str:
+    """[text] with the approved pair taken out of ci.sh's xcodebuild build commands only, so NO_SIGN_OR_UPLOAD reads the
+    rest: the pair anywhere else, in another form or in another file still fails."""
+    if r != IOS_CI_SCRIPT:
+        return text
+    lines, builds = _xcodebuild_builds(text)
+    return "\n".join(" ".join(line.split()).replace(APPROVED_SIGNING, "", 1) if line in builds else line for line in lines)
+
+
 def ios_file_rules(r: str, text: str) -> list[str]:
     """A tracked text file under iosApp/ (D-303, D-304; a guardrail, not a reading of what a script does): no word that
     signs, reads a secret, uploads a build or downloads code, on its whole text as written and with quotes and
-    backslashes taken out; a file that names xcodebuild names `CODE_SIGNING_ALLOWED=NO` and no other value of it or of
+    backslashes taken out; iosApp/ci.sh's xcodebuild commands name the owner's approved ad-hoc pair (2026-12-31) and any
+    other file that names xcodebuild names `CODE_SIGNING_ALLOWED=NO`, and no other value of it or of
     `CODE_SIGNING_REQUIRED`; and the Xcode project holds no octal or Unicode escape, which could spell any word."""
-    out, seen = [], set()
-    for view in (text, dequoted(text)):
+    # continuation lines joined before quotes and backslashes are taken out, so a command reads as one line
+    plain = dequoted(re.sub(r"\\\n", " ", text))
+    out, seen = ci_signing_problems(r, plain, text), set()
+    # as written and dequoted; in ci.sh the approved pair is read out of its approved commands first (owner 2026-12-31)
+    for view in (without_approved_signing(r, text), without_approved_signing(r, plain)):
         for m in NO_SIGN_OR_UPLOAD.finditer(view):
             if m.group(0).lower() not in seen:
                 seen.add(m.group(0).lower())
                 out.append(f"{r}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)")
-    if re.search(r"xcodebuild", dequoted(text), re.I) and "CODE_SIGNING_ALLOWED=NO" not in dequoted(text):
+    if r != IOS_CI_SCRIPT and re.search(r"xcodebuild", dequoted(text), re.I) and "CODE_SIGNING_ALLOWED=NO" not in dequoted(text):
         out.append(f"{r}: names xcodebuild but never CODE_SIGNING_ALLOWED=NO (D-303)")
+    if r.lower().endswith(".entitlements"):
+        out.append(f"{r}: an entitlements file; ad-hoc simulator signing takes none (owner 2026-12-31, D-324)")
     if r.endswith("project.pbxproj") and re.search(r"\\(?:[0-7]|U)", text):
         out.append(f"{r}: an octal or Unicode escape in the Xcode project (D-304)")
     return out
