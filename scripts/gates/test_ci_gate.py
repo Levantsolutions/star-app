@@ -218,8 +218,8 @@ class PinTest(unittest.TestCase):
 
 SCRIPT = ('set -euo pipefail\nxcodebuild -version\n'
           'udid=$(xcrun simctl list devices available -j | python3 -c "pick an iPhone")\n'
-          'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "id=$udid" \\\n  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$OUT/xcodebuild.log"\n'
-          'xcrun simctl io booted screenshot "$OUT/home.png"\n')
+          + ci_gate.IOS_CI_BUILD_COMMANDS[0] + ci_gate.IOS_CI_BUILD_COMMANDS[1]
+          + 'xcrun simctl io booted screenshot "$OUT/home.png"\n')
 PAIR = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
 # Another file of iosApp/ that runs xcodebuild keeps D-303's rule: no signing at all.
 OTHER_SCRIPT = 'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "$D" \\\n  CODE_SIGNING_ALLOWED=NO\n'
@@ -232,18 +232,41 @@ class IosFilesTest(unittest.TestCase):
         for why, text in {
             # owner 2026-12-31 (D-324): the approved pair only, only so, only here
             "no flag": SCRIPT.replace(PAIR, "-quiet"),
-            "the old NO": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=NO"),
-            "YES without -": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES"),
-            "the pair twice": SCRIPT.replace(PAIR, PAIR + " " + PAIR),
-            "a real identity": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY="Apple Development"'),
-            "a quoted -": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY="-"'),
-            "a team id": SCRIPT.replace(PAIR, PAIR + " DEVELOPMENT_TEAM=ABCDE12345"),
-            "a profile": SCRIPT.replace(PAIR, PAIR + " PROVISIONING_PROFILE_SPECIFIER=Star"),
-            "an entitlements file": SCRIPT.replace(PAIR, PAIR + " CODE_SIGN_ENTITLEMENTS=iosApp/StarApp/StarApp.entitlements"),
-            "provisioning updates": SCRIPT.replace(PAIR, PAIR + " -allowProvisioningUpdates"),
-            "a device destination": SCRIPT.replace('-destination "id=$udid"', '-destination "generic/platform=iOS"'),
-            "another device id": SCRIPT.replace('-destination "id=$udid"', '-destination "id=$phone"'),
-            "two destinations": SCRIPT.replace('-destination "id=$udid"', '-destination "id=$udid" -destination "platform=iOS,id=X"'),
+            "the old NO": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=NO", 1),
+            "YES without -": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES", 1),
+            "the pair twice": SCRIPT.replace(PAIR, PAIR + " " + PAIR, 1),
+            "a real identity": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY="Apple Development"', 1),
+            "a quoted -": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY="-"', 1),
+            # the #269 review's escapes (R3): only the bare `-`, the pair as pinned, in the two pinned commands alone
+            "single-quoted -": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY='-'", 1),
+            "escaped -": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=\\-", 1),
+            "an empty identity": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=", 1),
+            "an empty quoted identity": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY=""', 1),
+            "the pair reversed": SCRIPT.replace(PAIR, "CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES", 1),
+            "the pair split across the calls": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES", 1).replace(PAIR, "CODE_SIGN_IDENTITY=- " + PAIR, 1),
+            "a tab in the pair": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES\tCODE_SIGN_IDENTITY=-", 1),
+            "the pair continued": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES \\\n  CODE_SIGN_IDENTITY=-", 1),
+            "the pair on its own line": SCRIPT.replace(PAIR, "\\\n  " + PAIR, 1),
+            "the identity by $ID": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=$ID", 1),
+            "the identity by ${ID}": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=${ID}", 1),
+            "the identity by a command": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=$(echo -)", 1),
+            "the identity by a variable": "IDENTITY=-\n" + SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=$IDENTITY", 1),
+            "an exported identity": "export CODE_SIGN_IDENTITY=-\n" + SCRIPT,
+            "an exported signing style": "export CODE_SIGN_STYLE=Manual\n" + SCRIPT,
+            "an xcconfig": SCRIPT.replace(PAIR, PAIR + " -xcconfig iosApp/sign.xcconfig", 1),
+            "XCODE_XCCONFIG_FILE": "export XCODE_XCCONFIG_FILE=iosApp/sign.xcconfig\n" + SCRIPT,
+            "OTHER_CODE_SIGN_FLAGS": SCRIPT.replace(PAIR, PAIR + " OTHER_CODE_SIGN_FLAGS=--deep", 1),
+            "a third xcodebuild": SCRIPT + 'xcodebuild build -scheme StarApp -destination "id=$udid" ' + PAIR + "\n",
+            "a device SDK": SCRIPT.replace(PAIR, PAIR + " -sdk iphoneos", 1),
+            "CODE_SIGNING_REQUIRED=YES": SCRIPT.replace(PAIR, PAIR + " CODE_SIGNING_REQUIRED=YES", 1),
+            "the pair missing on one call": SCRIPT.replace(PAIR, "-quiet", 1),
+            "a team id": SCRIPT.replace(PAIR, PAIR + " DEVELOPMENT_TEAM=ABCDE12345", 1),
+            "a profile": SCRIPT.replace(PAIR, PAIR + " PROVISIONING_PROFILE_SPECIFIER=Star", 1),
+            "an entitlements file": SCRIPT.replace(PAIR, PAIR + " CODE_SIGN_ENTITLEMENTS=iosApp/StarApp/StarApp.entitlements", 1),
+            "provisioning updates": SCRIPT.replace(PAIR, PAIR + " -allowProvisioningUpdates", 1),
+            "a device destination": SCRIPT.replace('-destination "id=$udid"', '-destination "generic/platform=iOS"', 1),
+            "another device id": SCRIPT.replace('-destination "id=$udid"', '-destination "id=$phone"', 1),
+            "two destinations": SCRIPT.replace('-destination "id=$udid"', '-destination "id=$udid" -destination "platform=iOS,id=X"', 1),
             "the device chosen again": SCRIPT + "udid=00008110-000A\n",
             "no simctl pick": SCRIPT.replace("udid=$(xcrun simctl list devices available -j |", "udid=$(cat id |"),
             "the pair off an xcodebuild line": SCRIPT + "export FLAGS='" + PAIR + "'\n",
@@ -281,6 +304,16 @@ class IosFilesTest(unittest.TestCase):
         # A quoted value is refused on the raw text (write it plainly): fail closed.
         self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED='YES' CODE_SIGN_IDENTITY=-")))
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "echo\\n";\n'))
+
+    def test_the_real_script_and_the_pair_elsewhere(self):
+        # the real ci.sh passes; the pair in a workflow or another iosApp file fails (the #269 review's escapes)
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", (ci_gate.ROOT / "iosApp/ci.sh").read_text(encoding="utf-8")))
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/StarApp.xcodeproj/project.pbxproj", "isa = XCConfigurationList;\n"))
+        # ios.yml, the one workflow that reaches macOS, is held to its exact text, so the pair there fails
+        fails(self, {IOS: GOOD + "      - run: xcodebuild test " + PAIR + "\n"})
+        for r in ("iosApp/tools/build.sh", "iosApp/StarApp/Note.swift", "iosApp/StarApp.xcodeproj/project.pbxproj"):
+            with self.subTest(r=r):
+                self.assertTrue(ci_gate.ios_file_rules(r, 'xcodebuild test -destination "id=$udid" ' + PAIR + "\n"))
 
     def test_through_main(self):
         for path, text in {"iosApp/tools/release": "xcrun altool --upload-app -f a.ipa\n",

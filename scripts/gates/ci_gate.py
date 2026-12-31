@@ -116,7 +116,8 @@ NO_SIGN_OR_UPLOAD = re.compile(
     r"\baltool\b|notarytool|iTMSTransporter|exportArchive|-archivePath|\barchive\b|fastlane|testflight|app[ \t_-]*store|"
     r"appstoreconnect|upload-app|\bpilot\b|security[ \t]+(?:import|create-keychain|unlock-keychain|set-key-partition-list)|"
     r"\.p12\b|\.p8\b|\.mobileprovision|provisioning|CODE_SIGN_IDENTITY|DEVELOPMENT_TEAM|PROVISIONING_PROFILE|"
-    r"CODE_SIGN_ENTITLEMENTS|\.entitlements\b|"  # owner 2026-12-31: ad-hoc signing takes no entitlements file
+    # owner 2026-12-31: ad-hoc signing takes no entitlements file, no other signing setting, no build-settings file
+    r"CODE_SIGN_\w+|\.entitlements\b|\.xcconfig\b|-xcconfig\b|XCODE_XCCONFIG_FILE|"
     r"CODE_SIGNING_ALLOWED=(?!NO(?![\w=]))|CODE_SIGNING_REQUIRED=(?!NO(?![\w=]))|apple-actions/|\bcodesign\b|\bcurl\b|"
     r"\bwget\b|github-script|cache-disabled|\binherit\b",
     re.I)
@@ -255,6 +256,15 @@ IOS_CI_SCRIPT = "iosApp/ci.sh"
 APPROVED_SIGNING = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
 SIMULATOR_DESTINATION = "-destination id=$udid"
 SIMULATOR_UDID = re.compile(r"(?m)^udid=\$\(xcrun simctl list devices available -j \|")
+# The #269 review's escapes (R3): the two commands are pinned as written, whole lines, continuation and spacing included,
+# so no flag, SDK, setting file or third call is added and the pair is written only so.
+IOS_CI_BUILD_COMMANDS = (
+    'xcodebuild build-for-testing -project "$project" -scheme StarApp -destination "id=$udid" \\\n'
+    '  -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee "$out/build.log"\n',
+    'xcodebuild test-without-building -project "$project" -scheme StarApp -destination "id=$udid" \\\n'
+    '  -derivedDataPath "$derived" -resultBundlePath "$out/tests.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- '
+    '| tee "$out/test.log"\n',
+)
 
 
 def _xcodebuild_builds(text: str) -> tuple[list[str], list[str]]:
@@ -265,12 +275,15 @@ def _xcodebuild_builds(text: str) -> tuple[list[str], list[str]]:
     return lines, builds
 
 
-def ci_signing_problems(r: str, text: str) -> list[str]:
-    """iosApp/ci.sh ([text] dequoted): each xcodebuild build or test command names the approved pair once, on the one
-    simulator destination, and the device is the one simctl picks, assigned once."""
+def ci_signing_problems(r: str, text: str, raw: str = "") -> list[str]:
+    """iosApp/ci.sh ([text] dequoted, [raw] as written): exactly the two pinned xcodebuild build or test commands, each
+    naming the approved pair once on the one simulator destination; the device is the one simctl picks, assigned once."""
     if r != IOS_CI_SCRIPT:
         return []
     out = []
+    builds = _xcodebuild_builds(text)[1]
+    if len(builds) != len(IOS_CI_BUILD_COMMANDS) or any(("\n" + raw).count("\n" + c) != 1 for c in IOS_CI_BUILD_COMMANDS):
+        out.append(f"{r}: the xcodebuild commands are exactly the two pinned ones, as written (owner 2026-12-31, D-324)")
     if len(SIMULATOR_UDID.findall(text)) != 1 or len(re.findall(r"(?m)^\s*(?:export\s+|local\s+|readonly\s+|declare\s+\S*\s*)?udid=", text)) != 1:
         out.append(f"{r}: the device must be the one simctl picks, assigned once (owner 2026-12-31, D-324)")
     for c in _xcodebuild_builds(text)[1]:
@@ -298,7 +311,7 @@ def ios_file_rules(r: str, text: str) -> list[str]:
     `CODE_SIGNING_REQUIRED`; and the Xcode project holds no octal or Unicode escape, which could spell any word."""
     # continuation lines joined before quotes and backslashes are taken out, so a command reads as one line
     plain = dequoted(re.sub(r"\\\n", " ", text))
-    out, seen = ci_signing_problems(r, plain), set()
+    out, seen = ci_signing_problems(r, plain, text), set()
     # as written and dequoted; in ci.sh the approved pair is read out of its approved commands first (owner 2026-12-31)
     for view in (without_approved_signing(r, text), without_approved_signing(r, plain)):
         for m in NO_SIGN_OR_UPLOAD.finditer(view):
