@@ -3,8 +3,13 @@ import Security
 
 /// I5d (D-324): the app's small entries in the Keychain, the stores and entries Android's SecureStore keeps and no
 /// others (the owner's approval, 2026-12-30). Each item can be read only on this device while it is unlocked, is never
-/// synchronised and has no access group. A read that fails is nothing stored, so the app shows signed out; nothing is
-/// logged and no status reaches the user. The offline copy (`copy:`) is I5e's files, not these items.
+/// synchronised and has no access group. A read comes back found, absent or unavailable (the review of I5d): a Keychain that
+/// does not answer is never taken for nothing stored, so I6 neither writes nor deletes on it and asks again at the next
+/// foreground. Nothing is logged and no status reaches the user. The offline copy (`copy:`) is I5e's files.
+enum StarStoreRead: Equatable {
+    case found(String), absent, unavailable
+}
+
 enum StarStoreName: String, CaseIterable {
     case session, demo, pending, pending2, offline, checkout, lock
 }
@@ -33,15 +38,24 @@ final class StarSecureStore {
         return base
     }
 
-    func read(_ entry: StarStoreEntry) -> String? {
+    func read(_ entry: StarStoreEntry) -> StarStoreRead {
         var search = query(entry)
         search[kSecReturnData] = true
         search[kSecMatchLimit] = kSecMatchLimitOne
         var found: CFTypeRef?
-        guard SecItemCopyMatching(search as CFDictionary, &found) == errSecSuccess, let data = found as? Data else {
-            return nil
+        let status = SecItemCopyMatching(search as CFDictionary, &found)
+        return StarSecureStore.reading(status, found)
+    }
+
+    /// Only "not found" is absent; any other status, or an item that is not text, is unavailable.
+    static func reading(_ status: OSStatus, _ found: CFTypeRef?) -> StarStoreRead {
+        if status == errSecItemNotFound {
+            return StarStoreRead.absent
         }
-        return String(data: data, encoding: .utf8)
+        guard status == errSecSuccess, let data = found as? Data, let kept = String(data: data, encoding: .utf8) else {
+            return StarStoreRead.unavailable
+        }
+        return StarStoreRead.found(kept)
     }
 
     @discardableResult
@@ -74,19 +88,23 @@ final class StarSecureStore {
 
     /// Run at launch, before anything reads (D-324). Keychain items outlive the app, unlike Android's files, so a
     /// reinstall could find an old session: without the set-up marker in the app's own container, every store is
-    /// cleared first, then the marker is written (empty, excluded from backup). A folder that cannot be found clears
-    /// every launch: fail closed.
+    /// cleared first, and only when every store cleared is the marker written (empty, excluded from backup), so a wipe
+    /// that fails is tried again at the next launch (the review of I5d, S-M2). A folder that cannot be found, or a marker that
+    /// cannot be written, clears every launch: fail closed, and the user is signed out each time.
     static func prepare(folder: URL? = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                                     appropriateFor: nil, create: true)) {
+                                                                     appropriateFor: nil, create: true),
+                        wipe: () -> Bool = StarSecureStore.clearAll) {
         let files = FileManager.default
         guard var marker = folder?.appendingPathComponent("set-up") else {
-            StarSecureStore.clearAll()
+            _ = wipe()
             return
         }
         if files.fileExists(atPath: marker.path) {
             return
         }
-        StarSecureStore.clearAll()
+        guard wipe() else {
+            return
+        }
         if files.createFile(atPath: marker.path, contents: Data()) {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
@@ -94,9 +112,12 @@ final class StarSecureStore {
         }
     }
 
-    private static func clearAll() {
+    /// Every store is cleared, whichever fails; true only when all of them did.
+    static func clearAll() -> Bool {
+        var cleared = true
         for kind in StarStoreName.allCases {
-            StarSecureStore(store: kind).clear()
+            cleared = StarSecureStore(store: kind).clear() && cleared
         }
+        return cleared
     }
 }

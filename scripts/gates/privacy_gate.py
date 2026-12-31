@@ -1399,7 +1399,7 @@ SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
         "CFDictionary", "CFTypeRef", "Any", "Data", "utf8", "encoding", "CaseIterable",
         "allCases", "discardableResult", "FileManager", "url", "applicationSupportDirectory",
         "userDomainMask", "appropriateFor", "create", "URL", "appendingPathComponent", "fileExists", "atPath", "path",
-        "createFile", "contents", "URLResourceValues", "isExcludedFromBackup", "setResourceValues"}),  # `Bool`, `String`, `final`: every file's
+        "createFile", "contents", "URLResourceValues", "isExcludedFromBackup", "setResourceValues", "Equatable"}),  # `Bool`, `String`, `final`: every file's
     # D-346: the catalogue reader's closed enums and its optional look-up
     SWIFT_WORDS_FILE: frozenset({"CaseIterable", "flatMap"})}
 
@@ -1585,7 +1585,7 @@ SWIFT_APP_TYPES = frozenset({
     "StarSketch", "StarSpace", "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole",
     "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone",
     "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
-    "StarSecureStore", "StarStoreEntry", "StarStoreName",  # D-324
+    "StarSecureStore", "StarStoreEntry", "StarStoreName", "StarStoreRead",  # D-324
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1665,8 +1665,9 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                               "roleStudent", "roleTeacher", "roleVicePrincipal",}),
     "StarWords": frozenset({"answer", "inLanguage", "own", "phrase", "settle",}),
     # D-324: Android's store files and entry names, no others; the store's own functions
-    "StarSecureStore": frozenset({"clear", "clearAll", "delete", "gone", "prepare", "put", "query", "read", "servicePrefix",
-                                  "store",}),
+    "StarSecureStore": frozenset({"clear", "clearAll", "delete", "gone", "prepare", "put", "query", "read", "reading",
+                                  "servicePrefix", "store",}),
+    "StarStoreRead": frozenset({"absent", "found", "unavailable",}),  # #269 review: found, absent or unavailable
     "StarStoreEntry": frozenset({"appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
                                  "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey", "sessions",}),
     "StarStoreName": frozenset({"checkout", "demo", "lock", "offline", "pending", "pending2", "session",}),
@@ -1685,6 +1686,7 @@ SWIFT_APP_LOCALS = frozenset({
     "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "wght", "which", "wordmark",
     "words",
     "base", "search", "data", "item", "added", "change", "status", "marker", "values", "store",  # D-324
+    "wipe", "cleared",  # D-324, #269 review
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's

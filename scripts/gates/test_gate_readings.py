@@ -5128,18 +5128,52 @@ class D324SecureStoreTest(unittest.TestCase):
         self.assertEqual([], privacy_gate.swift_allowlist_problems(self.STORE, self.files()[self.STORE]))
 
     def test_a_change_to_the_owners_terms_fails(self):
+        # #269 review (S-M1): the whole store is pinned as written, so a change anywhere in it fails; comments and
+        # layout do not count.
+        store = self.files()[self.STORE]
+        relaid = store.replace("        var found: CFTypeRef?\n", "        var found: CFTypeRef? // what the Keychain hands back\n")
+        self.assertNotEqual(store, relaid)
+        self.assertEqual([], manifest_gate.ios_store_problems({**self.files(), self.STORE: relaid}))
         for old, new in (('"com.starucation.app.store."', 'Bundle.main.bundleIdentifier! + "."'),
                          ("case session, demo, pending, pending2, offline, checkout, lock", "case session, demo, pending, pending2, offline, checkout, lock, extra"),
                          ('expiredTryAt, owner\n', 'expiredTryAt, owner, extra\n'),
                          ("kSecAttrSynchronizable: kCFBooleanFalse as Any]", "]"),
-                         ("        StarSecureStore.clearAll()\n        if files.createFile", "        if files.createFile"),
-                         ("        if files.fileExists(atPath: marker.path) {\n            return\n        }\n", ""),
-                         ("            StarSecureStore(store: kind).clear()", "            _ = kind")):
+                         # P1, P5: an item synchronised, in put or in read
+                         ("        item[kSecValueData] = data\n", "        item[kSecValueData] = data\n        item[kSecAttrSynchronizable] = true\n"),
+                         ("        search[kSecReturnData] = true\n", "        search[kSecReturnData] = true\n        search[kSecAttrSynchronizable] = true\n"),
+                         # P3: the secret written to a plain, backed-up file
+                         ("        let data = Data(secret.utf8)\n",
+                          "        let data = Data(secret.utf8)\n        _ = FileManager.default.createFile(atPath: NSTemporaryDirectory() + entry.rawValue, contents: data)\n"),
+                         # P6: a write that always succeeds
+                         ("            return added == errSecSuccess\n", "            return true\n"),
+                         # P4: the update drops the accessibility class
+                         ("[kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]", "[kSecValueData: data]"),
+                         # S-M2: the marker written after a wipe that failed
+                         ("        guard wipe() else {\n            return\n        }\n", "        _ = wipe()\n"),
+                         ("            cleared = StarSecureStore(store: kind).clear() && cleared\n", "            _ = StarSecureStore(store: kind).clear()\n"),
+                         ("StarSecureStore(store: kind).clear() && cleared", "cleared && StarSecureStore(store: kind).clear()"),  # stops at the first failure
+                         # a read that takes "unavailable" for "absent"
+                         ("        guard status == errSecSuccess,", "        guard status == errSecSuccess || status != errSecItemNotFound,"),
+                         ("            return StarStoreRead.unavailable\n", "            return StarStoreRead.absent\n"),
+                         ("        if files.fileExists(atPath: marker.path) {\n            return\n        }\n", "")):
             with self.subTest(new=new):
+                self.assertEqual(1, store.count(old), old)
                 found = manifest_gate.ios_store_problems(self.changed(self.STORE, old, new))
-                self.assertTrue(any("must hold, once and as pinned" in p for p in found), found)
+                self.assertTrue(any("must hold, as pinned, the whole store" in p for p in found), found)
         files = self.changed("iosApp/StarApp/StarApp.swift", "        StarSecureStore.prepare()\n", "")
         self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))  # the scene pin holds the wipe
+
+    def test_the_gate_reads_the_store_terms(self):
+        # #269 review (S-L1): manifest_gate's own run fails a planted access group in any iosApp file (mutant S7b).
+        code, out = run_main(manifest_gate, {"iosApp/StarApp/Other.swift": "let a = kSecAttrAccessGroup\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("iosApp/StarApp/Other.swift: names kSecAttrAccessGroup", out)
+        files = self.files()
+        files[self.STORE] = files[self.STORE].replace("        item[kSecValueData] = data\n",
+                                                      "        item[kSecValueData] = data\n        item[kSecAttrSynchronizable] = true\n")
+        code, out = run_main(manifest_gate, files)
+        self.assertEqual(1, code, out)
+        self.assertIn("must hold, as pinned, the whole store", out)
 
     def test_no_access_group_anywhere(self):
         for name, text in ((self.STORE, "kSecAttrAccessGroup"), ("iosApp/StarAppTests/StarSecureStoreTests.swift", "// kSecAttrAccessGroup"),
@@ -5188,9 +5222,19 @@ class D324SecureStoreTest(unittest.TestCase):
         # #269 fix 1: the Keychain tests are their own class, so a Keychain that refuses the app hides no other test;
         # each starts with every store cleared, and a clear that fails fails the test (no error code skipped)
         self.assertEqual(1, tests.count("final class StarSecureStoreTests: XCTestCase {"))
-        self.assertIn("StarStoreName.allCases.forEach { XCTAssertTrue(StarSecureStore(store: $0).clear()) }", tests)
-        for soft in ("XCTSkip", "throw XCTSkip", "-34018", "errSecMissingEntitlement", "XCTExpectFailure"):
-            self.assertNotIn(soft, tests)
+        keychain = tests[tests.index("final class StarSecureStoreTests"):tests.index("final class StarStoreReadingTests")]
+        self.assertIn("StarStoreName.allCases.forEach { XCTAssertTrue(StarSecureStore(store: $0).clear()) }", keychain)
+        for soft in ("XCTSkip", "-34018", "errSecMissingEntitlement", "XCTExpectFailure", "errSecInteractionNotAllowed"):
+            self.assertNotIn(soft, tests if soft.startswith("XCT") else keychain)
+        # S-M2: a wipe that fails writes no marker; the read's three ways, apart, with no store set-up needed
+        self.assertIn("func testAWipeThatFailsWritesNoMarkerSoTheNextLaunchWipesAgain()", keychain)
+        reading = tests[tests.index("final class StarStoreReadingTests: XCTestCase {"):]
+        self.assertNotIn("setUp", reading)
+        for line in ("XCTAssertEqual(.absent, StarSecureStore.reading(errSecItemNotFound, nil))",
+                     "XCTAssertEqual(.unavailable, StarSecureStore.reading(errSecInteractionNotAllowed, nil))",
+                     "XCTAssertEqual(.unavailable, StarSecureStore.reading(errSecMissingEntitlement, nil))",
+                     "XCTAssertNotEqual(StarSecureStore.reading(errSecItemNotFound, nil), StarSecureStore.reading(errSecInteractionNotAllowed, nil))"):
+            self.assertIn(line, reading)
         others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/") and not r.endswith("StarSecureStoreTests.swift"))
         self.assertNotIn("StarSecureStore", others)
 
