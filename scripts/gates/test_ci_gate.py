@@ -2,6 +2,7 @@
 """CI gate tests for D-303 and D-304: the one manual-only macOS job (its exact text and its conditions), the scripts it
 runs, full-SHA action pins (D-104), the YAML forms the gate refuses, and Linux-only runners elsewhere. Each rule has a
 passing case and the forms that must fail, including every bypass the D-304 review found. Standard library only."""
+import re
 import signal
 import unittest
 
@@ -223,6 +224,78 @@ PAIR = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
 OTHER_SCRIPT = 'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "$D" \\\n  CODE_SIGNING_ALLOWED=NO\n'
 
 
+def rule_kind(problem: str) -> str:
+    """Which of ci_gate's rules a problem of ci.sh is: the whole-script pin, the pinned commands, the device, each
+    command's pair, a name built at run time, or a signing word (with the word)."""
+    for kind, text in (("pin", "must be, as pinned, the whole script"), ("cmds", "exactly the two pinned ones"),
+                       ("udid", "the device must be the one"), ("each", "each xcodebuild command names"),
+                       ("runtime", "builds a name or command at run time")):
+        if text in problem:
+            return kind
+    word = re.search(r"may not sign, read a secret, upload a build or download code: '(.*)' \(D-303\)", problem)
+    return "word:" + word.group(1) if word else "other:" + problem
+
+
+# The rules each planted form of ci.sh must fail besides the pin (D-324, the #269 review).
+EXPECTED_RULES = {
+            'no flag': {'cmds', 'each'},
+            'the old NO': {'cmds', 'each'},
+            'YES without -': {'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the pair twice': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'a real identity': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'a quoted -': {'word:CODE_SIGN_IDENTITY', 'cmds', 'word:CODE_SIGNING_ALLOWED='},
+            'single-quoted -': {'word:CODE_SIGN_IDENTITY', 'cmds', 'word:CODE_SIGNING_ALLOWED='},
+            'escaped -': {'word:CODE_SIGN_IDENTITY', 'cmds', 'word:CODE_SIGNING_ALLOWED='},
+            'an empty identity': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'an empty quoted identity': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the pair reversed': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the pair split across the calls': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'a tab in the pair': {'cmds'},
+            'the pair continued': {'cmds'},
+            'the pair on its own line': {'cmds'},
+            'the identity by $ID': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the identity by ${ID}': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the identity by a command': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the identity by a variable': {'word:CODE_SIGNING_ALLOWED=', 'word:CODE_SIGN_IDENTITY', 'each', 'runtime', 'cmds'},
+            'an exported identity': {'word:CODE_SIGN_IDENTITY', 'runtime'},
+            'an exported signing style': {'runtime', 'word:CODE_SIGN_STYLE'},
+            'an xcconfig': {'cmds', 'word:.xcconfig', 'word:-xcconfig'},
+            'XCODE_XCCONFIG_FILE': {'runtime', 'word:XCODE_XCCONFIG_FILE', 'word:.xcconfig'},
+            'OTHER_CODE_SIGN_FLAGS': {'cmds', 'word:CODE_SIGN_FLAGS'},
+            'a third xcodebuild': {'cmds'},
+            'a device SDK': {'cmds'},
+            'CODE_SIGNING_REQUIRED=YES': {'cmds', 'word:CODE_SIGNING_REQUIRED='},
+            'the pair missing on one call': {'cmds', 'each'},
+            'a team id': {'cmds', 'word:DEVELOPMENT_TEAM'},
+            'a profile': {'cmds', 'word:PROVISIONING'},
+            'an entitlements file': {'word:CODE_SIGN_ENTITLEMENTS', 'cmds', 'word:.entitlements'},
+            'provisioning updates': {'cmds', 'word:Provisioning'},
+            'a device destination': {'cmds', 'each'},
+            'another device id': {'cmds', 'each'},
+            'two destinations': {'cmds', 'each'},
+            'the device chosen again': {'udid'},
+            'no simctl pick': {'udid'},
+            'the pair off an xcodebuild line': {'word:CODE_SIGN_IDENTITY', 'runtime', 'word:CODE_SIGNING_ALLOWED='},
+            'codesign': {'word:codesign'},
+            'security': {'word:security import', 'word:.p12'},
+            'an archive': {'cmds', 'word:archive'},
+            'YES': {'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'NOPE': {'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'required': {'word:CODE_SIGNING_REQUIRED='},
+            'a team': {'word:DEVELOPMENT_TEAM'},
+            'an identity': {'word:CODE_SIGN_IDENTITY'},
+            'an export': {'word:exportArchive', 'cmds', 'each'},
+            'a store upload': {'word:upload-app', 'word:altool'},
+            'a transporter': {'word:iTMSTransporter'},
+            'a secret': {'word:secrets'},
+            'a download': {'word:wget'},
+            'a split download': {'word:curl'},
+            'an escaped download': {'word:curl'},
+            'a quoted flag only': {'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'a quoted xcodebuild': {'cmds', 'each'},
+}
+
+
 class IosFilesTest(unittest.TestCase):
     def test_files(self):
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
@@ -287,7 +360,11 @@ class IosFilesTest(unittest.TestCase):
             "a quoted xcodebuild": SCRIPT.replace(PAIR, "-quiet") .replace("xcodebuild test", "xcode''build test"),
         }.items():
             with self.subTest(why=why):
-                self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", text), why)
+                # ci.sh is pinned whole, so each case fails the pin; the rules it was planted for must fail it too, by
+                # their own messages (the liaison, after the pin): a rule turned off changes some case's set here.
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", text)}
+                self.assertIn("pin", found, why)
+                self.assertLessEqual(EXPECTED_RULES[why], found, why)
         # the pair in another file of iosApp/, a signing file, or the old NO missing there, fail
         for r, text in (("iosApp/tools/build.sh", OTHER_SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", PAIR)),
                         ("iosApp/tools/build.sh", OTHER_SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet")),
@@ -324,7 +401,8 @@ class IosFilesTest(unittest.TestCase):
                      'for udid in 00008030; do :; done', 'env CODE_X=1 true', 'typeset -x A=1', 'readonly A=1',
                      'if true; then $XB build; fi', 'x=$( $XB build )', '( $XB build )'):
             with self.subTest(line=line):
-                self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", real[:at] + line + "\n" + real[at:]), line)
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", real[:at] + line + "\n" + real[at:])}
+                self.assertIn("runtime", found, line)  # the run-time rule's own message, not only the whole-script pin
         # the shebang's env, a quoted argument that opens with a parenthesis, and reading a plain line pass
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", real))
         self.assertTrue(real.startswith("#!/usr/bin/env bash\n") and '"($lang)"' in real and "read -r line" in real)
