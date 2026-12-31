@@ -108,7 +108,17 @@ jobs:
           path: ${{ runner.temp }}/ios-out/
           if-no-files-found: warn
           retention-days: 1
+      - name: Android unit tests (owner, 2026-12-31)
+        run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
 """
+# The owner, 2026-12-31, "Approve Android tests" (D-303's amendment): the Android unit tests, as the job's last step, so
+# the iOS steps' evidence is always produced first. Gradle runs twice only, these two commands, and the job holds its
+# eleven steps, each held by its own rule beside the exact text.
+MACOS_GRADLE = ["./gradlew --no-daemon :shared:iosSimulatorArm64Test",
+                "./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest"]
+MACOS_ANDROID_STEP = ("      - name: Android unit tests (owner, 2026-12-31)\n"
+                      "        run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest")
+MACOS_STEPS = 11
 MACOS_RUNS_ON = re.compile(r"    runs-on: macos-\d+")
 PIN_NOTE = re.compile(r"^([ \t]*(?:-[ \t]+)?uses: \S+@[0-9a-f]{40}) # v\d+(?:\.\d+)*$")
 # Anything that signs, reads a secret or token, uploads a build or downloads code (D-303), without regard to case.
@@ -241,6 +251,15 @@ def macos_rules(text: str) -> list[str]:
         out.append("the macOS workflow keeps every artifact for 1 day only (D-303)")
     for m in NO_SIGN_OR_UPLOAD.finditer(text):  # the whole text, comments too
         out.append(f"the macOS workflow may not sign, read a secret or upload a build: '{m.group(0)}' (D-303)")
+    gradle = [re.sub(r"^[ \t]*(?:-[ \t]*)?run[ \t]*:[ \t]*", "", line).strip() for line in flat.split("\n") if "gradlew" in line]
+    if gradle != MACOS_GRADLE:  # line by line, so a long line cannot make it backtrack
+        out.append("the macOS job runs Gradle twice only: the shared core on the iOS simulator, then the Android unit "
+                   "tests, as the owner approved (D-303, 2026-12-31)")
+    if not flat.rstrip("\n").endswith(MACOS_ANDROID_STEP):
+        out.append("the Android unit tests are the macOS job's last step, as approved, so the iOS evidence is always "
+                   "produced first (D-303, 2026-12-31)")
+    if len(re.findall(r"^[ \t]*- (?:name|uses|run)[ \t]*:", flat, re.M)) != MACOS_STEPS:
+        out.append(f"the macOS job holds its {MACOS_STEPS} approved steps and no other (D-303)")
     return out
 
 

@@ -108,6 +108,34 @@ class MacosJobTest(unittest.TestCase):
                 if word:
                     self.assertTrue(any(word in p for p in ci_gate.macos_rules(text)), (why, ci_gate.macos_rules(text)))
 
+    def test_the_android_unit_tests_step(self):
+        # The owner, 2026-12-31, "Approve Android tests" (D-303): one step, last, these two Gradle tasks. Each planted
+        # change fails on the exact text and on its own rule's message.
+        cmd = "./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest"
+        step = "      - name: Android unit tests (owner, 2026-12-31)\n        run: " + cmd + "\n"
+        self.assertEqual(1, GOOD.count(step))
+        gradle = "the macOS job runs Gradle twice only"
+        last = "the Android unit tests are the macOS job's last step"
+        steps = "the macOS job holds its 11 approved steps and no other"
+        trigger = "the macOS job must start by workflow_dispatch only"
+        for why, text, rule in (
+                ("a changed command", GOOD.replace(cmd, cmd + " :androidApp:connectedDebugAndroidTest"), gradle),
+                ("another task", GOOD.replace(cmd, "./gradlew --no-daemon :androidApp:testReleaseUnitTest"), gradle),
+                ("a third Gradle run", GOOD + "      - name: More\n        run: ./gradlew --no-daemon :androidApp:assembleDebug\n", gradle),
+                ("Gradle by another path", GOOD.replace("        run: " + cmd, "        run: sh gradlew --no-daemon :shared:testDebugUnitTest"), gradle),
+                ("Gradle by another path beside both", GOOD + "      - name: Other\n        run: sh gradlew :androidApp:assembleDebug\n", gradle),
+                ("an extra step", GOOD + "      - name: Extra\n        run: echo extra\n", steps),
+                ("an extra step before", GOOD.replace(step, "      - name: Extra\n        run: echo extra\n" + step), steps),
+                ("the step moved first", GOOD.replace(step, "").replace("    steps:\n", "    steps:\n" + step), last),
+                ("the step taken out", GOOD.replace(step, ""), last),
+                ("a second trigger", GOOD.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n  push:\n"), trigger),
+                ("a pull request trigger", GOOD.replace("on:\n  workflow_dispatch:\n", "on:\n  pull_request:\n  workflow_dispatch:\n"), trigger)):
+            with self.subTest(why=why):
+                self.assertNotEqual(GOOD, text, why)
+                found = ci_gate.macos_rules(text)
+                self.assertTrue(any(rule in p for p in found), (why, found))
+                fails(self, {IOS: text}, "ios.yml", "differs from the approved text")
+
     def test_unicode_and_tabs(self):
         # Re-verifier 3: a line starting with U+00A0 and `#` read as a comment by the gate, as shell by bash.
         injected = GOOD.replace("          sw_vers\n", "          sw_vers\n          \u00a0#|| python3 -c 'print(1)'\n")

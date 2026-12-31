@@ -8,6 +8,8 @@
 #
 # iosApp/ci.sh (step I2b) builds the app for the simulator, runs its tests and takes the screenshots; it writes every
 # report and image into the folder it is given. Until I2b merges, the first step fails and says so.
+#
+# The last step runs the Android unit tests (the owner, 2026-12-31, D-303's amendment), after the iOS evidence.
 name: iOS build and test
 
 on:
@@ -66,3 +68,8 @@ jobs:
           path: ${{ runner.temp }}/ios-out/
           if-no-files-found: warn
           retention-days: 1
+      # The owner, 2026-12-31: "Approve Android tests" (D-303). Last, so the iOS steps' evidence is always produced
+      # first; the runner's own Android SDK, no install step. It goes with this workflow before the repository goes
+      # private.
+      - name: Android unit tests (owner, 2026-12-31)
+        run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
