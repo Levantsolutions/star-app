@@ -287,7 +287,8 @@ Failed (HANDOFF "Report for each PR").
   full-screen cover, popover or alert sits above the root's overlay (#259 review Z3), so cover at the window level or
   in each presented view. Done in Z3 (D-327): a cover window per scene at `UIWindow.Level.alert + 1`, holding
   ShellCover alone, shown on the scene's will-deactivate and hidden on its did-activate; the root's overlay stays as
-  the second layer.
+  the second layer. Next, Z3b: ShellCover's spoken label from the catalogue's wordmark key, ستاريوكيشن in Arabic,
+  so VoiceOver reads the wordmark in the screen's language (ShellCover's pin changes with it).
 - **I9** Shell: Today, More, Notifications, Settings, Language, Appearance; demo shell. In parts: I9a is D-343 (the empty state's picture) and D-344 (the one count helper with Western digits); I9b1 is D-346 (StarWords and the demo picker); I9b2 the shell frame with Today; I9b3 More and Notifications; the screens on ShellModel follow I8's app model on iOS, and Settings, Language and Appearance follow I5d and I5e.
 - **I10** to **I15**, one area each: Family and Calendar; Learning and Teaching; Messages; Forms and Fees (checkout in
   `SFSafariViewController`); Staff (approvals, expenses with photos, leave); Signing and Safeguarding.
