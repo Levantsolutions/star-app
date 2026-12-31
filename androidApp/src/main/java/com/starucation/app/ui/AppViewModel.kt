@@ -10,6 +10,7 @@ import com.starucation.app.StarApplication
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.app.ui.screens.schoolDate
 import com.starucation.core.api.Refusal
+import com.starucation.core.demo.DemoDataset
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Me
 import com.starucation.core.offline.StoreThread
@@ -30,7 +31,7 @@ import kotlinx.coroutines.withContext
  */
 class AppViewModel @VisibleForTesting constructor(
     app: Application,
-    graph: AppServices,
+    private val graph: AppServices,
     /** Where the saved session is opened and a sign-out is sent: the IO threads; tests run them in place (D-133). */
     io: CoroutineDispatcher = Dispatchers.IO,
 ) : AndroidViewModel(app) {
@@ -85,13 +86,18 @@ class AppViewModel @VisibleForTesting constructor(
     fun signOut(session: SchoolSession) = model.signOut(session)
     val account get() = model.account
 
-    val demoEnabled: Boolean get() = model.demoEnabled
-    fun openDemo(schoolId: String? = null) = model.openDemo(schoolId)
+    /** The build allows the demo and a dataset parses (D-326: a signed one that does not parse is never a crash). */
+    val demoEnabled: Boolean get() = model.demoEnabled && offersDemo()
+    fun openDemo(schoolId: String? = null) { if (offersDemo()) model.openDemo(schoolId) }
+    private fun offersDemo(): Boolean = (graph as? com.starucation.app.AppGraph)?.offersDemo != false
     fun startDemo(personaId: String) = model.startDemo(personaId)
     fun switchDemoRole() = model.switchDemoRole()
     fun endDemo() = model.endDemo()
     fun resetDemoProgress() = model.resetDemoProgress()
     fun demoDataset() = model.demoDataset()
+
+    /** The demo dataset, or null when none parses (D-326): what a screen reads when it may not be in the demo. */
+    fun demoDatasetOrNull(): DemoDataset? = if (offersDemo()) model.demoDataset() else null
 
     internal companion object {
         /** How long a sign-in waits for a sign-out call on its way (D-139). */

@@ -315,7 +315,7 @@ class MainActivity : FragmentActivity() {
      * the app already shows it, or a choice was made (the choice wins).
      */
     private fun demoLanguage(schoolId: String): AppLanguage? {
-        val school = vm.demoDataset().schools.firstOrNull { it.id == schoolId }
+        val school = vm.demoDatasetOrNull()?.schools?.firstOrNull { it.id == schoolId }
         return demoLanguage(chosen = chosenLanguage(), shown = currentLanguage(), schoolLanguage = school?.language)
     }
 
@@ -389,7 +389,7 @@ class MainActivity : FragmentActivity() {
         var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
         SystemBars(dark)
         // The role picker and the demo show the school's language (D-107); the school list keeps the app's.
-        val demoSchool = remember(screen) { screen.demoSchool(vm.demoDataset()) }
+        val demoSchool = remember(screen) { vm.demoDatasetOrNull()?.let { screen.demoSchool(it) } }  // D-326: none, no demo
         // "Same as phone" lasts while the same school is in use: another school, or leaving the demo, starts afresh.
         LaunchedEffect(demoSchool) { demoFollowsPhone = false }
         val demoLanguage = remember(demoSchool, demoFollowsPhone) { demoSchool?.takeIf { !demoFollowsPhone }?.let(::demoLanguage) }
