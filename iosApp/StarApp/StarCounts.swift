@@ -16,6 +16,8 @@ enum StarCountKey: String, CaseIterable {
     // D-348: the catalogue's strings that hold one count and no plural, each shown with Western digits
     case homeNeedMore = "home_need_more"
     case homeSeeAll = "home_see_all"
+    // D-352: a tile's count words, read after its label (Android's countDescription, Home.kt:246)
+    case homeTileWaiting = "home_tile_waiting"
 }
 
 /// A count in the catalogue's words, as Android's `pluralStringResource` with `u-nu-latn` (D-050): the plural form

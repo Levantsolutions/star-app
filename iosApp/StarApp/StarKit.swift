@@ -12,13 +12,17 @@ import UIKit
 struct StarLook {
     let colors: StarColorSet
     let accent: StarThemeAccentColors
+    /// The deep fill of a chosen segment: the theme's brand as in light, in both looks (Android's StarPalette.fill,
+    /// `themeAccent.brand`, D-352), one place as Android's LocalStarPalette.
+    let chosenFill: Color
     let arabic: Bool
     let friendly: Bool
 
     static func of(isDark: Bool, arabic: Bool, friendly: Bool) -> StarLook {
         let theme: StarThemeAccentColors = StarThemes.accents(StarThemes.defaultTheme)
         let shown = isDark ? theme.forDark() : theme
-        return StarLook(colors: StarColorSet.of(isDark: isDark), accent: shown, arabic: arabic, friendly: friendly)
+        return StarLook(colors: StarColorSet.of(isDark: isDark), accent: shown, chosenFill: theme.brand, arabic: arabic,
+                        friendly: friendly)
     }
 
     /// The look of the screen a component is on: dark from the colour scheme, Arabic from the locale.

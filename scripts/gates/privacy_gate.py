@@ -1808,7 +1808,7 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
     # D-352: the kit choices and the family tile (I9c2a)
-    "StarChip", "StarCountBadge", "StarSegment", "StarSegmentedChoice", "StarSymbols", "StarTile",
+    "StarChip", "StarCountBadge", "StarSegment", "StarSegmentFace", "StarSegmentedChoice", "StarSymbols", "StarTile",
     # D-351: More > Language (I9c1)
     "StarLanguageChoiceRow", "StarLanguageHold", "StarLanguageKeep", "StarLanguageView",
     "ShellCover", "ShellRoot", "ShellView", "ShellWordmark", "StarAccentColors", "StarAccents", "StarApp",
@@ -1825,10 +1825,11 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
-    "StarTile": frozenset({"accent", "body", "onTap", "region", "scheme", "symbol", "tileWords", "twoLines", "waiting",}),  # D-352: the kit choices and the family tile (I9c2a)
+    "StarTile": frozenset({"accent", "body", "onTap", "region", "scheme", "spoken", "symbol", "tileWords", "twoLines", "waiting", "waitingWords",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarSymbols": frozenset({"check", "homework", "palette",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarSegmentedChoice": frozenset({"body", "chosen", "labels", "onPick",}),  # D-352: the kit choices and the family tile (I9c2a)
-    "StarSegment": frozenset({"body", "fillColor", "on", "onTap", "region", "scheme", "sideBySide", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
+    "StarSegmentFace": frozenset({"body", "look", "on", "oneLine", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
+    "StarSegment": frozenset({"body", "on", "onTap", "region", "scheme", "sizing", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarCountBadge": frozenset({"body", "onColour", "region", "scheme", "tally",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarChip": frozenset({"body", "chosen", "onTap", "region", "scheme", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarLanguageView": frozenset({"body", "hold", "keyWords", "onBack", "region", "rowKeys", "rowLanguage", "rowWords", "scheme", "school", "shown", "summary",}),  # D-351: More > Language
@@ -1855,7 +1856,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "textMuted", "warning", "warningBorder", "warningSurface",}),
     "StarConfirm": frozenset({"actionWords", "body", "cancelWords", "detail", "onAction", "removes", "shown",
                               "title",}),
-    "StarCountKey": frozenset({"classesStudents", "homeNeedMore", "homeSeeAll", "inboxNewGroupCount", "inboxReplies",
+    "StarCountKey": frozenset({"homeTileWaiting",  # D-352: the kit choices
+        "classesStudents", "homeNeedMore", "homeSeeAll", "inboxNewGroupCount", "inboxReplies",
                                "inboxToCount", "leaveDays", "staffWaitSeconds", "todayApprovals",
                                "todayUnreadMessages", "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"bare", "filled",  # D-352: the kit choices
@@ -1887,7 +1889,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                             "uiName",}),
     "StarLanguage": frozenset({"arabic", "english", "french", "german", "school",}),
     "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
-    "StarLook": frozenset({"accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
+    "StarLook": frozenset({"chosenFill",  # D-352: the kit choices
+        "accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
     "StarMark": frozenset({"across", "body",}),
     "StarMoreView": frozenset({"languageNote", "onLanguage",  # D-351: More > Language
         "body", "entered", "onOpen", "region", "scheme", "shell", "shown",}),
@@ -1975,7 +1978,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
 }
 SWIFT_APP_LOCALS = frozenset({
     # D-352: the kit choices and the family tile (I9c2a)
-    "accents", "colours", "deep", "edge", "icon", "onPick", "picks", "places", "titled", "waiting",
+    "colours", "deep", "edge", "icon", "onPick", "other", "picks", "said", "slot", "slots", "titled", "waiting", "waitingSaid",
     # D-351: More > Language (I9c1)
     "appShown", "dayAccents", "hold", "inDemoOf", "keeping", "named", "nightAccents", "ring", "schoolKey", "talk", "verdict",
     "above", "accent", "added", "after", "amber", "amount", "app", "appPattern", "appWords", "arabic", "asInfo",

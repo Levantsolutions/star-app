@@ -6387,7 +6387,7 @@ class D344CountsTest(unittest.TestCase):
         plurals = re.findall(r'<plurals name="(\w+)">', self.XML)
         self.assertEqual(11, len(plurals))
         # D-348 adds the catalogue's two strings that hold one count and no plural, each exactly one `%1$d`.
-        single = ["home_need_more", "home_see_all"]
+        single = ["home_need_more", "home_see_all", "home_tile_waiting"]  # D-352: a tile's count words
         for name in single:
             with self.subTest(name=name):
                 text = re.search(r'<string name="%s">(.*?)</string>' % name, self.XML).group(1)
@@ -7882,7 +7882,7 @@ class D352ChoicesTest(unittest.TestCase):
         # each control is its own VoiceOver element: a chosen chip or segment reads as selected, a tile as one button
         self.assertEqual(2, kit.count(".accessibilityAddTraits(chosen ? .isSelected : [])")
                          + kit.count(".accessibilityAddTraits(on ? .isSelected : [])"))
-        self.assertIn(".accessibilityElement(children: .ignore)\n        .accessibilityLabel(tileWords)", kit)
+        self.assertIn(".accessibilityElement(children: .ignore)\n        .accessibilityLabel(StarTile.spoken(tileWords, waiting, waitingWords))", kit)
 
     def test_the_pictures_words_are_androids(self):
         tests = common.read_text(common.ROOT / "iosApp/StarAppTests/StarChoicesRenderTests.swift")
@@ -7898,3 +7898,56 @@ class D352ChoicesTest(unittest.TestCase):
                     self.assertIn(f'"{found.group(1)}"', tests, key)
         self.assertIn('attachment.name = "kit_choices_\\(isDark ? "dark" : "light")_\\(language)"', tests)
         self.assertIn('"kit_choices_light", "kit_choices_dark"', common.read_text(common.ROOT / "iosApp/ci.sh"))
+
+    # R2's M1 on #285: side by side, every segment holds every label of the choice drawn hidden with the tick, so each
+    # is as wide as the widest label chosen and the row's ideal width is that times the count plus the gaps:
+    # ViewThatFits stacks exactly when an equal share would cut a label.
+    EQUAL_RULE = (
+        "            HStack(spacing: StarSpace.sm) {\n                ForEach(slots, id: \\.self) { slot in\n"
+        "                    StarSegment(words: labels[slot], on: chosen == slot, sizing: labels) {\n",
+        "                ForEach(Array(sizing.indices), id: \\.self) { other in\n"
+        "                    StarSegmentFace(words: sizing[other], on: true, oneLine: true, look: look)\n"
+        "                        .opacity(0)\n                        .accessibilityHidden(true)\n",
+        "                    StarSegment(words: labels[slot], on: chosen == slot, sizing: []) {\n",
+        "        ViewThatFits(in: .horizontal) {\n",
+    )
+
+    @classmethod
+    def equal_row_problems(cls, kit: str) -> list:
+        if all(kit.count(part) == 1 for part in cls.EQUAL_RULE):
+            return []
+        return ["StarChoices.swift: the segments sit side by side only when the widest label, chosen, fits an equal "
+                "share (D-352)"]
+
+    def test_the_equal_share_rule(self):
+        kit = common.read_text(common.ROOT / self.FILE)
+        self.assertEqual([], self.equal_row_problems(kit))
+        for old, new in (("on: chosen == slot, sizing: labels)", "on: chosen == slot, sizing: [])"),  # sums of own widths
+                         ("StarSegmentFace(words: sizing[other], on: true,", "StarSegmentFace(words: sizing[other], on: false,"),  # no tick room
+                         ("                        .opacity(0)\n", ""),                          # the others shown
+                         ("ViewThatFits(in: .horizontal) {", "ViewThatFits(in: .vertical) {")):
+            with self.subTest(new=new):
+                self.assertNotEqual(kit, kit.replace(old, new, 1))
+                self.assertNotEqual([], self.equal_row_problems(kit.replace(old, new, 1)))
+
+    # R2's L1 on #285: the chip's tick and the badge hidden from VoiceOver, the tile a button, its label shrinking to 60%
+    L1_DETAILS = (
+        "                        .frame(width: 18, height: 18)\n                        .accessibilityHidden(true)\n",
+        "            .background(Capsule().fill(colors.onSolid))\n            .accessibilityHidden(true)\n",
+        "        .accessibilityAddTraits(.isButton)\n",
+        "                    .minimumScaleFactor(0.6)\n",
+    )
+
+    def test_r2s_details_hold(self):
+        kit = common.read_text(common.ROOT / self.FILE)
+        for detail in self.L1_DETAILS:
+            with self.subTest(detail=detail.strip()[:40]):
+                self.assertEqual(1, kit.count(detail))
+                self.assertEqual(0, kit.replace(detail, "", 1).count(detail))  # planted: the detail dropped
+        # L2: the tile reads its count's words after its label, from Android's home_tile_waiting
+        self.assertIn(".accessibilityLabel(StarTile.spoken(tileWords, waiting, waitingWords))", kit)
+        self.assertIn('case homeTileWaiting = "home_tile_waiting"',
+                      common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift"))
+        # L5: the chosen segment's fill is the look's, one place
+        self.assertIn("        let deep: Color = look.chosenFill\n", kit)
+        self.assertNotIn("StarThemes.", kit)

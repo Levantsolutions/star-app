@@ -53,8 +53,10 @@ struct StarChip: View {
 
 /// A large segmented choice (Android's SegmentedChoice, Kit.kt:395-425, its accent tone): each segment at least 56 pt
 /// tall, the chosen one filled with the theme's brand and a white tick and label, in dark with a light edge that
-/// sets it apart from the card. Side by side while every label fits on one line; otherwise one segment per row, so no
-/// label is cut (Android allows two lines side by side first; iOS chooses between the two layouts only).
+/// sets it apart from the card. Side by side while every label fits its equal share on one line, with room for the
+/// tick (each segment sized to the widest label chosen: Android decides on the equal share too, Kit.kt:404);
+/// otherwise one segment per row, so no label
+/// is cut (Android allows two lines side by side first; iOS chooses between the two layouts only).
 struct StarSegmentedChoice: View {
     let labels: [String]
     let chosen: Int?
@@ -68,19 +70,22 @@ struct StarSegmentedChoice: View {
     }
 
     var body: some View {
-        let places: [Int] = Array(labels.indices)
+        let slots: [Int] = Array(labels.indices)
         ViewThatFits(in: .horizontal) {
+            // Side by side, each segment as wide as the widest label with its tick (StarSegment's sizing stack), so
+            // the row's ideal width is that times the count plus the gaps: it is chosen only when every label fits
+            // its equal share uncut (R2's M1 on #285; Android decides on the equal share, Kit.kt:404)
             HStack(spacing: StarSpace.sm) {
-                ForEach(places, id: \.self) { place in
-                    StarSegment(words: labels[place], on: chosen == place, sideBySide: true) {
-                        onPick(place)
+                ForEach(slots, id: \.self) { slot in
+                    StarSegment(words: labels[slot], on: chosen == slot, sizing: labels) {
+                        onPick(slot)
                     }
                 }
             }
             VStack(spacing: StarSpace.sm) {
-                ForEach(places, id: \.self) { place in
-                    StarSegment(words: labels[place], on: chosen == place, sideBySide: false) {
-                        onPick(place)
+                ForEach(slots, id: \.self) { slot in
+                    StarSegment(words: labels[slot], on: chosen == slot, sizing: []) {
+                        onPick(slot)
                     }
                 }
             }
@@ -93,7 +98,9 @@ struct StarSegmentedChoice: View {
 struct StarSegment: View {
     let words: String
     let on: Bool
-    let sideBySide: Bool
+    /// Side by side, every label of the choice, drawn hidden with the tick so the segment is as wide as the widest of
+    /// them chosen; stacked, none, and the label wraps.
+    let sizing: [String]
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
@@ -101,24 +108,18 @@ struct StarSegment: View {
     var body: some View {
         let look: StarLook = StarLook.reading(scheme, region, friendly: false)
         let colors: StarColorSet = look.colors
-        let deep: Color = StarSegment.fillColor()
+        let deep: Color = look.chosenFill
         let edge: Color = scheme == .dark ? colors.onDark.opacity(0.7) : deep
         Button {
             onTap()
         } label: {
-            HStack(spacing: 6) {
-                if on {
-                    Image(systemName: StarSymbols.check)
-                        .resizable()
-                        .scaledToFit()
-                        .foregroundColor(colors.onSolid)
-                        .frame(width: 15, height: 15)
-                        .frame(width: 20, height: 20)
+            ZStack {
+                ForEach(Array(sizing.indices), id: \.self) { other in
+                    StarSegmentFace(words: sizing[other], on: true, oneLine: true, look: look)
+                        .opacity(0)
                         .accessibilityHidden(true)
                 }
-                StarText(words: words, which: StarTextRole.labelMedium, paint: on ? colors.onSolid : colors.ink, look: look)
-                    .lineLimit(sideBySide ? 1 : nil)
-                    .multilineTextAlignment(.center)
+                StarSegmentFace(words: words, on: on, oneLine: !sizing.isEmpty, look: look)
             }
             .padding(StarSpace.sm)
             .frame(maxWidth: .infinity, minHeight: 56)
@@ -131,10 +132,33 @@ struct StarSegment: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// The chosen fill: the theme's brand as in light, in both looks (Android's StarPalette.fill, themeAccent.brand).
-    static func fillColor() -> Color {
-        let accents: StarThemeAccentColors = StarThemes.accents(StarThemes.defaultTheme)
-        return accents.brand
+}
+
+/// A segment's tick and label: the tick, 20 pt with a 6 pt gap (Android's 26 dp), shown only when chosen; the label on
+/// one line side by side, wrapping when stacked.
+struct StarSegmentFace: View {
+    let words: String
+    let on: Bool
+    let oneLine: Bool
+    let look: StarLook
+
+    var body: some View {
+        let here: StarLook = look
+        let colors: StarColorSet = here.colors
+        HStack(spacing: 6) {
+            if on {
+                Image(systemName: StarSymbols.check)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundColor(colors.onSolid)
+                    .frame(width: 15, height: 15)
+                    .frame(width: 20, height: 20)
+                    .accessibilityHidden(true)
+            }
+            StarText(words: words, which: StarTextRole.labelMedium, paint: on ? colors.onSolid : colors.ink, look: here)
+                .lineLimit(oneLine ? 1 : nil)
+                .multilineTextAlignment(.center)
+        }
     }
 }
 
@@ -147,6 +171,9 @@ struct StarTile: View {
     let symbol: String
     let accent: StarAccentColors
     let waiting: Int
+    /// The count's words, read after the label while the count is above zero (Android's countDescription, Kit.kt:154);
+    /// nil reads the label alone, as the Appearance preview's tile does.
+    let waitingWords: String?
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
@@ -154,11 +181,13 @@ struct StarTile: View {
     @ScaledMetric private var twoLines: CGFloat
 
     /// Explicit, so the screens' files can build a tile (D-341).
-    init(titled: String, icon: String, colours: StarAccentColors, waiting: Int, onTap: @escaping () -> Void) {
+    init(titled: String, icon: String, colours: StarAccentColors, waiting: Int, waitingSaid: String? = nil,
+         onTap: @escaping () -> Void) {
         self.tileWords = titled
         self.symbol = icon
         self.accent = colours
         self.waiting = waiting
+        self.waitingWords = waitingSaid
         self.onTap = onTap
         let style: StarTextStyle = StarType.style(StarTextRole.titleLarge, friendly: true, arabic: false)
         _twoLines = ScaledMetric(wrappedValue: style.rowHeight * 2, relativeTo: style.scalesWith)
@@ -196,8 +225,17 @@ struct StarTile: View {
         }
         .buttonStyle(StarPressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tileWords)
+        .accessibilityLabel(StarTile.spoken(tileWords, waiting, waitingWords))
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+extension StarTile {
+    /// What VoiceOver reads (Android's `spoken`, Kit.kt:154): the label, then the count's words after a comma while
+    /// the count is above zero and has words.
+    static func spoken(_ words: String, _ tally: Int, _ said: String?) -> String {
+        guard tally > 0, let counted = said else { return words }
+        return words + ", " + counted
     }
 }
 
