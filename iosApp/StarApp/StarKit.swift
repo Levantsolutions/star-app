@@ -635,6 +635,17 @@ struct StarErrorState: View {
     var onRetry: (() async -> Void)? = nil
     @State var trying = false
 
+    /// Explicit, so a screen's file can build it; its labels are no member's name, so the memberwise labels stay the
+    /// kit file's alone (D-341; Today, D-348).
+    init(saying: String, asInfo: Bool = false, retryLabel: String = "", friendly: Bool = false,
+         onRetry: (() async -> Void)? = nil) {
+        self.words = saying
+        self.refusal = asInfo
+        self.retryWords = retryLabel
+        self.friendly = friendly
+        self.onRetry = onRetry
+    }
+
     var body: some View {
         VStack(spacing: StarSpace.md) {
             StarNotice(words: words, tone: refusal ? StarTone.info : StarTone.error, friendly: friendly)

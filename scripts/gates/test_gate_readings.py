@@ -4089,7 +4089,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(14, len(app))  # D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker
+        self.assertEqual(16, len(app))  # D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -6370,7 +6370,13 @@ class D344CountsTest(unittest.TestCase):
         keys = re.findall(r'^    case \w+ = "(\w+)"$', self.COUNTS, re.M)
         plurals = re.findall(r'<plurals name="(\w+)">', self.XML)
         self.assertEqual(11, len(plurals))
-        self.assertEqual(sorted(plurals), sorted(keys))
+        # D-348 adds the catalogue's two strings that hold one count and no plural, each exactly one `%1$d`.
+        single = ["home_need_more", "home_see_all"]
+        for name in single:
+            with self.subTest(name=name):
+                text = re.search(r'<string name="%s">(.*?)</string>' % name, self.XML).group(1)
+                self.assertEqual(["%1$d"], re.findall(r"%(?:\d\$)?[a-z]", text))
+        self.assertEqual(sorted(plurals + single), sorted(keys))
         self.assertEqual(len(keys), len(set(keys)))
         # Each takes exactly one count, so the helper's one argument fills every form.
         for name, body in re.findall(r'<plurals name="(\w+)">(.*?)</plurals>', self.XML, re.S):
@@ -6570,19 +6576,22 @@ class D346WordsTest(unittest.TestCase):
         self.assertIn('shown ?? appWords ?? ""', self.WORDS)
 
     def test_the_keys_are_the_catalogues_and_each_is_used(self):
-        keys = re.findall(r'^    case \w+ = "(\w+)"$', self.WORDS.split("enum StarWordKey")[1].split("enum StarWords")[0], re.M)
+        # A catalogue array's item is its name, a dot and its index (months_short.0, D-348).
+        keys = re.findall(r'^    case \w+ = "([\w.]+)"$', self.WORDS.split("enum StarWordKey")[1].split("enum StarWords")[0], re.M)
         self.assertEqual(len(keys), len(set(keys)))
         for k in keys:
             with self.subTest(key=k):
                 self.assertIn(k, self.CATALOGUE)
                 self.assertNotIn("variations", json.dumps(self.CATALOGUE[k]))  # a plural is StarCounts' (D-344)
-        names = dict(re.findall(r'^    case (\w+) = "(\w+)"$', self.WORDS.split("enum StarWordKey")[1].split("enum StarWords")[0], re.M))
+        names = dict(re.findall(r'^    case (\w+) = "([\w.]+)"$', self.WORDS.split("enum StarWordKey")[1].split("enum StarWords")[0], re.M))
         app = "".join(common.read_text(p) for p in common.tracked_files()
                       if common.rel(p).startswith("iosApp/StarApp/") and common.rel(p).endswith(".swift")
                       and common.rel(p) != privacy_gate.SWIFT_WORDS_FILE)
         # A role's key reaches the screen through the shared core's exhaustive `nameKey` (R2's L3 on #268).
         kotlin = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/demo/DemoPickerRows.kt")
         through_core = set(re.findall(r'Role\.\w+ -> "(role_\w+)"', kotlin))
+        # Today's words reach it through the shared core's TodayFrame (D-348), each held by D348TodayTest.
+        through_core |= D348TodayTest.core_keys()[0]
         unused = [n for n, k in names.items() if k not in through_core and not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
         self.assertEqual([], unused)
 
@@ -6799,11 +6808,13 @@ class D347ShellTodayTest(unittest.TestCase):
                      'let s = String(format: "%d", n)',
                      # R2's L1 on #275: a qualifier, backticks, brackets
                      "let s = Foundation.String(n)", "let s = Swift . String(n)", "let s = `String`(n)", "let s = (String)(n)",
-                     "let s = ((String))(n)", "let s = Text(verbatim: Foundation.String(1))"):
+                     "let s = ((String))(n)", "let s = Text(verbatim: Foundation.String(1))",
+                     # R2's L5 on #275 (D-348)
+                     "let s = String.self.init(n)", "let s = (String.init)(n)", "let make = String.init", "let t = String.self"):
             with self.subTest(body=body):
                 self.assertTrue(found(body))
         for body in ('let s = String("x")', "let s = String()", 'let s = String(#"x"#)', "let s = String(\n            \"x\")",
-                     "let s = descriptionOfThing"):
+                     "let s = descriptionOfThing", 'let s = String.init("x")', "let s = String.init()"):
             with self.subTest(body=body):
                 self.assertEqual([], found(body))
         # Each exemption is its one exact text in its one file, once.
@@ -6839,3 +6850,123 @@ class D347ShellTodayTest(unittest.TestCase):
         self.assertIn("used.map { pick in", counts)
         self.assertEqual([], privacy_gate.swift_problems(privacy_gate.SWIFT_COUNT_FILE, counts))
 
+
+
+class D348TodayTest(unittest.TestCase):
+    """D-348 (I9b2b): Today's words come from the shared core's TodayFrame by name; each name is one of the app's closed
+    keys, a count's in StarCountKey and every other in StarWordKey, so no line shows nothing. The mark is the kit's."""
+
+    FRAME = "shared/src/commonMain/kotlin/com/starucation/core/state/TodayFrame.kt"
+    WORDS = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+    COUNTS = common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift")
+    XML = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+
+    @classmethod
+    def core_keys(cls, kotlin=None):
+        """The keys TodayFrame names: (every key, the counts' keys)."""
+        kotlin = kotlin if kotlin is not None else common.read_text(common.ROOT / cls.FRAME)
+        counted = set(re.findall(r'Words\("(\w+)", count = ', kotlin))
+        named = set(re.findall(r'Words\("(\w+)"', kotlin)) | set(re.findall(r'-> "(problem_\w+)"', kotlin))
+        return named, counted
+
+    @staticmethod
+    def _cases(text, enum):
+        body = text.split("enum %s" % enum)[1].split("\n}")[0]
+        return set(re.findall(r'^    case \w+ = "([\w.]+)"', body, re.M))
+
+    def test_every_key_the_core_names_is_a_closed_key(self):
+        named, counted = self.core_keys()
+        self.assertEqual(29, len(named))
+        self.assertEqual({"home_need_more", "today_approvals", "today_unread_messages", "today_unread_notifications"},
+                         counted)
+        words, counts = self._cases(self.WORDS, "StarWordKey"), self._cases(self.COUNTS, "StarCountKey")
+        self.assertEqual(set(), counted - counts)
+        self.assertEqual(set(), (named - counted) - words)
+        # A key used both ways would be looked up in the wrong table once.
+        self.assertEqual(set(), (named - counted) & counts)
+        for k in named:
+            with self.subTest(key=k):
+                self.assertRegex(self.XML, r'<(?:string|plurals) name="%s">' % k)
+
+    def test_a_key_outside_the_lists_is_found(self):
+        kotlin = common.read_text(common.ROOT / self.FRAME)
+        for old, new in (('Words("home_need_sign"', 'Words("home_need_sgn"'),
+                         ('Words("home_need_more", count = more)', 'Words("home_need_mor", count = more)'),
+                         ('-> "problem_busy"', '-> "problem_bsy"')):
+            with self.subTest(new=new):
+                self.assertIn(old, kotlin)
+                named, counted = self.core_keys(kotlin.replace(old, new, 1))
+                words, counts = self._cases(self.WORDS, "StarWordKey"), self._cases(self.COUNTS, "StarCountKey")
+                self.assertTrue((counted - counts) or ((named - counted) - words))
+
+    def test_the_words_are_resolved_through_the_core_and_never_a_format(self):
+        self.assertIn("static func resolve(_ given: Words, shown: StarLanguage?, place: Locale) -> String", self.WORDS)
+        self.assertIn("TodayFrameKt.fillSlots(catalogued: phrase(known, shown: shown), args: given.args)", self.WORDS)
+        self.assertIn('guard let known = StarWordKey(rawValue: given.stringName) else { return "" }', self.WORDS)
+        self.assertIn('guard let counted = StarCountKey(rawValue: given.stringName) else { return "" }', self.WORDS)
+        self.assertNotIn("String(format:", self.WORDS)
+
+    def test_the_mark_is_the_kits_numbers(self):
+        android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/components/Components.kt")
+        pictures = common.read_text(common.ROOT / "iosApp/StarApp/StarPictures.swift")
+        nums = lambda t: [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", t)]
+
+        def corners(path):  # the kit's paths use M, L, V and Z alone: V keeps the x
+            out, x, start = [], 0.0, 0
+            for op, a, b in re.findall(r"([MLVZ])(-?[\d.]+)?(?:\s(-?[\d.]+))?", path):
+                if op == "M":
+                    start = len(out)
+                if op in "ML":
+                    x = float(a)
+                    out += [x, float(b)]
+                elif op == "V":
+                    out += [x, float(a)]
+                elif out[-2:] == out[start:start + 2]:  # Z: a last corner back at the start is the closing line's
+                    out = out[:-2]
+            return out
+        star = re.search(r'"(M32 4L[^"]*Z)"', android).group(1)
+        folio = re.search(r'"(M12 40L[^"]*Z)"', android).group(1)
+        swift_star = re.search(r"static let markStar: \[\(CGFloat, CGFloat\)\] = (\[.*?\])\n", pictures, re.S).group(1)
+        left = re.search(r"static let markFolioLeft: \[\(CGFloat, CGFloat\)\] = (\[.*?\])\n", pictures).group(1)
+        right = re.search(r"static let markFolioRight: \[\(CGFloat, CGFloat\)\] = (\[.*?\])\n", pictures).group(1)
+        self.assertEqual(corners(star), nums(swift_star))
+        self.assertEqual(corners(folio), nums(left) + nums(right))
+        self.assertEqual(20, len(corners(star)))
+        for part in ("Offset(2f, 2f), size = Size(60f, 60f), cornerRadius = CornerRadius(14f)", "Stroke(4f)",
+                     "translate(9.6f, 9.6f)", "scale(0.7f, 0.7f"):
+            self.assertIn(part, android)
+        for part in ("CGRect(x: 2 * unit, y: 2 * unit, width: 60 * unit, height: 60 * unit)", "cornerRadius: 14 * unit",
+                     "lineWidth: 4 * unit", "let inner: CGFloat = 0.7 * unit", "inner, 9.6 * unit)",
+                     "StarThemes.accents(StarThemeName.classic)", "StarColorSet.lightSet",
+                     ".environment(\\.layoutDirection, .leftToRight)"):
+            self.assertIn(part, pictures)
+
+    # R2's M1 on #276: after an app type, only its own members pass, a name on the API list (the core's) too.
+    TODAY = "iosApp/StarApp/StarToday.swift"
+
+    def _m1(self, text):
+        return [p for p in privacy_gate.swift_allowlist_problems(self.TODAY, text) if "has no member" in p]
+
+    def test_an_app_type_takes_only_its_own_members(self):
+        today = common.read_text(common.ROOT / self.TODAY)
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.TODAY, today))
+        self.assertIn("ForEach(day.needs, id: \\.itemId)", today)  # a core value's member still passes
+        for old, new, message in (
+                ("StarToday.needsPart(day, here", "StarToday.needs(day, here", "StarToday has no member needs"),
+                ("StarToday.comingUpPart(day,", "StarToday.comingUp(day,", "StarToday has no member comingUp"),
+                ("StarToday.monthsShort(words)", "StarWords.lessons(words)", "StarWords has no member lessons"),
+                ("StarToday.monthsShort(words)", "StarCounts.today(words)", "StarCounts has no member today"),
+                ("StarToday.monthsShort(words)", "StarToday.frame(words)", "StarToday has no member frame")):
+            with self.subTest(new=new):
+                self.assertEqual(1, today.count(old))
+                found = self._m1(today.replace(old, new, 1))
+                self.assertEqual(1, len(found), found)
+                self.assertIn(message, found[0])
+        # Swift's own `allCases` passes on the app's CaseIterable enums alone, and the list is the tree's.
+        self.assertFalse(self._m1(today.replace("StarToday.monthsShort(words)", "StarWordKey.allCases", 1)))
+        self.assertIn("StarToday has no member allCases",
+                      "".join(self._m1(today.replace("StarToday.monthsShort(words)", "StarToday.allCases", 1))))
+        app = "".join(common.read_text(p) for p in common.tracked_files()
+                      if common.rel(p).startswith("iosApp/StarApp/") and common.rel(p).endswith(".swift"))
+        self.assertEqual(set(re.findall(r"^enum (Star\w+)\b[^{\n]*\bCaseIterable\b", app, re.M)),
+                         set(privacy_gate.SWIFT_CASE_ITERABLE))

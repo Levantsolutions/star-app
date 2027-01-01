@@ -70,3 +70,61 @@ enum StarSketch {
         return star
     }
 }
+
+/// The adopted STARUCATION mark (Android's `StarMark`, Components.kt:305-334; I9b2b, D-348), drawn from the brand kit's
+/// own paths on its 64 by 64 grid: the light tile with its emerald edge, the emerald star and the open folio in the
+/// classic brand blue. Never mirrored, recoloured or themed: the same in light and dark, and in Arabic. Decorative
+/// beside the school's name, so VoiceOver skips it.
+struct StarMark: View {
+    let across: CGFloat
+
+    /// Explicit, so the shell's file can build it at its size (memberwise labels are this file's alone, D-341).
+    init(_ side: CGFloat = 48) {
+        across = side
+    }
+
+    var body: some View {
+        Canvas { pad, _ in
+            StarSketch.mark(pad: &pad, unit: across / 64)
+        }
+        .frame(width: across, height: across)
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityHidden(true)
+    }
+}
+
+extension StarSketch {
+    /// The star's ten corners and the folio's two leaves, the kit's numbers, inside the tile at 9.6 and scale 0.7.
+    static let markStar: [(CGFloat, CGFloat)] = [(32, 4), (36.06, 16.42), (49.12, 16.44), (38.56, 24.13), (42.58, 36.56),
+                                                  (32, 28.9), (21.42, 36.56), (25.44, 24.13), (14.88, 16.44), (27.94, 16.42)]
+    static let markFolioLeft: [(CGFloat, CGFloat)] = [(12, 40), (30, 49), (30, 59), (12, 50)]
+    static let markFolioRight: [(CGFloat, CGFloat)] = [(52, 40), (34, 49), (34, 59), (52, 50)]
+
+    static func mark(pad: inout GraphicsContext, unit: CGFloat) {
+        let paper: StarColorSet = StarColorSet.lightSet
+        let folio: StarThemeAccentColors = StarThemes.accents(StarThemeName.classic)
+        let tile: Path = Path(roundedRect: CGRect(x: 2 * unit, y: 2 * unit, width: 60 * unit, height: 60 * unit),
+                              cornerRadius: 14 * unit)
+        pad.fill(tile, with: .color(paper.canvas))
+        pad.stroke(tile, with: .color(paper.emerald), lineWidth: 4 * unit)
+        let inner: CGFloat = 0.7 * unit
+        pad.fill(markOutline(markStar, inner, 9.6 * unit), with: .color(paper.emerald))
+        pad.fill(markOutline(markFolioLeft, inner, 9.6 * unit), with: .color(folio.brand))
+        pad.fill(markOutline(markFolioRight, inner, 9.6 * unit), with: .color(folio.brand))
+    }
+
+    /// A closed outline through [corners], scaled by [scale] and moved by [shift] on both axes.
+    static func markOutline(_ corners: [(CGFloat, CGFloat)], _ scale: CGFloat, _ shift: CGFloat) -> Path {
+        var line: Path = Path()
+        for (n, corner) in corners.enumerated() {
+            let at: CGPoint = CGPoint(x: shift + corner.0 * scale, y: shift + corner.1 * scale)
+            if n == 0 {
+                line.move(to: at)
+            } else {
+                line.addLine(to: at)
+            }
+        }
+        line.closeSubpath()
+        return line
+    }
+}
