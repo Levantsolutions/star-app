@@ -1,7 +1,7 @@
 import StarCore
 import SwiftUI
 
-/// The demo's shell (I9b2b, D-348; Android's DemoShell, MainActivity.kt:548-566, and Shell.kt): the top bar with the
+/// The demo's shell (I9b2b, D-348; Android's DemoShell, MainActivity.kt:556-575, and Shell.kt): the top bar with the
 /// mark and the school's name, the demo line under it, Today, and the bar with the modules the app has built (Today
 /// alone until I9b3). In the demo school's language, as Android's InLanguage. A module the app has not built never
 /// shows in the bar, and a line on Today whose module is not built opens nothing (the liaison's decision, D-348).
