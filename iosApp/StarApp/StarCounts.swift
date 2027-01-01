@@ -36,7 +36,17 @@ enum StarCounts {
         // shown table lacks the count, keep the app's rule.
         let used: StarLanguage? = shownPattern == nil ? nil : shown
         let digits: Locale = used.map { pick in Locale(identifier: pick.rawValue + "@numbers=latn") } ?? latin(place)
-        return String(format: pattern, locale: digits, tally)
+        return filled(pattern, digits, tally)
+    }
+
+    /// A count alone, as Android's `count.toString()` on a badge (D-352): Western digits in every language.
+    static func bare(_ tally: Int) -> String {
+        filled("%lld", Locale(identifier: "en_US_POSIX"), tally)
+    }
+
+    /// The one place a count is written into text: [pattern] filled with [tally] in [digits]' digits.
+    private static func filled(_ pattern: String, _ digits: Locale, _ tally: Int) -> String {
+        String(format: pattern, locale: digits, tally)
     }
 
     /// [place]'s language with Western digits: `ar` becomes `ar@numbers=latn`.

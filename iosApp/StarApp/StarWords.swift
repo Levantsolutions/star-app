@@ -108,6 +108,8 @@ enum StarWordKey: String, CaseIterable {
     case languageAr = "language_ar"
     case languageFr = "language_fr"
     case languageDe = "language_de"
+    // D-352: a tile's count past 99
+    case badgeOverflow = "badge_overflow"
 }
 
 /// The app's one reader of the wording catalogue (D-346, the liaison's G8 terms): a key's words in the shown language
