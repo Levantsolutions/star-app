@@ -1468,7 +1468,8 @@ def ios_lock_problems(files: dict) -> list:
     kept = _swift_collapsed(text)
     if IOS_PINNED_SWIFT_DIRECTIVE.search(code):
         out.append(f"{IOS_LOCK_FILE}: conditional compilation in a pinned file, so the pinned text may not be what is built (D-332)")
-    if code.count(IOS_LOCK_ENCLAVE) != 2 or code.count("kSecAttrTokenID") != 4 or code.count("SecKeyCreateRandomKey(") != 1 \
+    if re.findall(r"kSecAttrTokenID\w*", code) != ["kSecAttrTokenID", "kSecAttrTokenIDSecureEnclave"] * 2 \
+            or code.count(IOS_LOCK_ENCLAVE) != 2 or code.count("SecKeyCreateRandomKey(") != 1 \
             or code.count("kSecAttrKeySizeInBits: 256") != 1 or code.count("kSecAttrKeyTypeECSECPrimeRandom") != 2:
         out.append(f"{IOS_LOCK_FILE}: the one key is the Secure Enclave's P-256 key, found and made with its token id alone "
                    f"(the liaison's Q3, D-332)")

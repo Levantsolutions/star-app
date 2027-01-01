@@ -7070,6 +7070,12 @@ class D332LockKeysTest(unittest.TestCase):
             ("kSecAttrKeySizeInBits: 256", "kSecAttrKeySizeInBits: 384"),
             ("kSecAttrKeyTypeECSECPrimeRandom, kSecAttrTokenID: kSecAttrTokenIDSecureEnclave]",
              "kSecAttrKeyTypeECSECPrimeRandom]"),
+            # each term on its own (the mutants on c8c63a1c): another token id, another key type
+            ("        search[kSecReturnRef] = true\n", "        search[kSecReturnRef] = true\n        search[kSecAttrTokenID] = kSecAttrTokenIDSecureEnclave\n"),
+            ("kSecAttrKeySizeInBits: 256,\n                                           kSecAttrTokenID: kSecAttrTokenIDSecureEnclave,",
+             "kSecAttrKeySizeInBits: 256,\n                                           kSecAttrTokenID: kSecAttrLabel, kSecAttrLabel: kSecAttrTokenIDSecureEnclave,"),
+            ("[kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256,",
+             "[kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: 256,"),
             ("return SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil",
              "_ = SecKeyCreateRandomKey([kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom] as CFDictionary, nil)\n"
              "        return SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil")))
@@ -7078,13 +7084,19 @@ class D332LockKeysTest(unittest.TestCase):
         self.planted("the key is permanent under the passcode and user presence", (
             ("[.privateKeyUsage, .userPresence]", "[.privateKeyUsage]"),
             ("kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,", "kSecAttrAccessibleWhenUnlockedThisDeviceOnly,"),
-            ("kSecAttrAccessControl: access]", "kSecAttrLabel: access]")))
+            ("kSecAttrAccessControl: access]", "kSecAttrLabel: access]"),
+            ("[kSecAttrIsPermanent: true, kSecAttrApplicationTag:", "[kSecAttrApplicationTag:")))
 
     def test_one_algorithm_checked_before_each_use(self):
         self.planted("every seal and open uses the one algorithm, checked before each use", (
             (".eciesEncryptionCofactorVariableIVX963SHA256AESGCM", ".eciesEncryptionCofactorX963SHA256AESGCM\n    static let other: SecKeyAlgorithm = .eciesEncryptionStandardX963SHA256AESGCM"),
             ("        guard SecKeyIsAlgorithmSupported(privateKey, .decrypt, StarLockAlgorithm.wrapping) else {\n            return nil\n        }\n", ""),
-            ("SecKeyCreateEncryptedData(publicKey, StarLockAlgorithm.wrapping,", "SecKeyCreateEncryptedData(publicKey, .rsaEncryptionOAEPSHA256,")))
+            ("SecKeyCreateEncryptedData(publicKey, StarLockAlgorithm.wrapping,", "SecKeyCreateEncryptedData(publicKey, .rsaEncryptionOAEPSHA256,"),
+            # each term on its own: the other variant alone, a second algorithm beside it, a check that checks nothing
+            (".eciesEncryptionCofactorVariableIVX963SHA256AESGCM", ".eciesEncryptionCofactorX963SHA256AESGCM"),
+            ("    static let wrapping: SecKeyAlgorithm", "    static let standard: SecKeyAlgorithm = .eciesEncryptionStandardX963SHA256AESGCM\n    static let wrapping: SecKeyAlgorithm"),
+            ("SecKeyIsAlgorithmSupported(privateKey, .decrypt, StarLockAlgorithm.wrapping)",
+             "StarLockAlgorithm.wrapping.rawValue.length > 0")))
 
     def test_the_key_is_found_by_its_one_tag(self):
         self.planted("the key is found by its one fixed tag", (
