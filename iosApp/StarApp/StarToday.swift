@@ -42,8 +42,8 @@ struct StarTodayView: View {
                 if !day.children.isEmpty {
                     StarToday.chips(day.children, here, look)
                 }
-                StarToday.needs(frame, here, say, words, look)
-                StarToday.comingUp(frame, say, words, look, region, $showAll)
+                StarToday.needsPart(day, here, say, words, look)
+                StarToday.comingUpPart(day, say, words, look, region, $showAll)
                 if !day.lessons.isEmpty {
                     StarToday.section(StarWords.phrase(StarWordKey.todayLessons, shown: words), look)
                     ForEach(day.lessons, id: \.itemId) { line in
@@ -61,9 +61,11 @@ struct StarTodayView: View {
 enum StarToday {
     /// The twelve short month names of the shown language, January first.
     static func monthsShort(_ words: StarLanguage?) -> [String] {
-        let keys: [StarWordKey] = [StarWordKey.monthsShort0, StarWordKey.monthsShort1, StarWordKey.monthsShort2, StarWordKey.monthsShort3,
-         StarWordKey.monthsShort4, StarWordKey.monthsShort5, StarWordKey.monthsShort6, StarWordKey.monthsShort7,
-         StarWordKey.monthsShort8, StarWordKey.monthsShort9, StarWordKey.monthsShort10, StarWordKey.monthsShort11]
+        let keys: [StarWordKey] = [
+            StarWordKey.monthsShort0, StarWordKey.monthsShort1, StarWordKey.monthsShort2, StarWordKey.monthsShort3,
+            StarWordKey.monthsShort4, StarWordKey.monthsShort5, StarWordKey.monthsShort6, StarWordKey.monthsShort7,
+            StarWordKey.monthsShort8, StarWordKey.monthsShort9, StarWordKey.monthsShort10, StarWordKey.monthsShort11,
+        ]
         var names: [String] = []
         for known in keys {
             names.append(StarWords.phrase(known, shown: words))
@@ -144,9 +146,10 @@ enum StarToday {
                 .accessibilityHidden(true)
         } else if day.todayPhase == TodayPhase.failed, let trouble = day.problem {
             // A retry only where trying again can help, one try at a time (Android's LoadProblem).
+            let retry: (() async -> Void)? = day.problemRetries ? { here.refreshToday() } : nil
             StarErrorState(saying: say(trouble), asInfo: day.problemIsRefusal,
                            retryLabel: StarWords.phrase(StarWordKey.attendanceTryAgain, shown: words),
-                           friendly: seen.friendly, onRetry: day.problemRetries ? { here.refresh() } : nil)
+                           friendly: seen.friendly, onRetry: retry)
         } else if day.allClear {
             StarNotice(words: StarWords.phrase(StarWordKey.todayAllClear, shown: words), tone: StarTone.success,
                        friendly: seen.friendly)

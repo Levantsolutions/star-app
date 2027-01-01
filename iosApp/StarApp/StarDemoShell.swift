@@ -20,16 +20,19 @@ struct StarDemoShell: View {
     var body: some View {
         let core: IosApp = app
         let state: StarShellState = held
-        var shown: StarLanguage? = nil
-        if let school = core.demoSchoolNow() {
-            shown = StarLanguage.school(school.languageTag)
-        }
+        let shown: StarLanguage? = StarDemoShell.shownLanguage(core)
         Group {
             if let shell = state.shell {
                 StarShellPage(app: core, shell: shell, shown: shown, tick: state.tick)
             }
         }
         .modifier(StarShownLanguage(shown: shown))
+    }
+
+    /// The demo school's language, when the catalogue has it (a view's body may not assign, so it is worked out here).
+    static func shownLanguage(_ core: IosApp) -> StarLanguage? {
+        guard let school = core.demoSchoolNow() else { return nil }
+        return StarLanguage.school(school.languageTag)
     }
 }
 
@@ -125,10 +128,7 @@ struct StarDemoLine: View {
         let look: StarLook = StarLook.reading(scheme, region, friendly: false)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
-        var who: String = ""
-        if let row = core.demoRoleRow(), let known = StarDemoRoleStep.roleKey(row) {
-            who = StarWords.phrase(known, shown: words)
-        }
+        let who: String = StarDemoLine.roleName(core, words)
         HStack(spacing: StarSpace.xs) {
             StarText(words: StarWords.phrase(StarWordKey.demoBadge, shown: words), which: StarTextRole.labelSmall,
                      paint: colors.warning, look: look)
@@ -149,5 +149,11 @@ struct StarDemoLine: View {
         .padding(.leading, StarSpace.lg)
         .padding(.trailing, StarSpace.sm)
         .padding(.bottom, StarSpace.xs)
+    }
+
+    /// Who the demo is as, in the shown language (Android's roleName); nothing for a role the list does not hold.
+    static func roleName(_ core: IosApp, _ words: StarLanguage?) -> String {
+        guard let row = core.demoRoleRow(), let known = StarDemoRoleStep.roleKey(row) else { return "" }
+        return StarWords.phrase(known, shown: words)
     }
 }

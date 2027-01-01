@@ -6894,3 +6894,33 @@ class D348TodayTest(unittest.TestCase):
                      "StarThemes.accents(StarThemeName.classic)", "StarColorSet.lightSet",
                      ".environment(\\.layoutDirection, .leftToRight)"):
             self.assertIn(part, pictures)
+
+    # R2's M1 on #276: after an app type, only its own members pass, a name on the API list (the core's) too.
+    TODAY = "iosApp/StarApp/StarToday.swift"
+
+    def _m1(self, text):
+        return [p for p in privacy_gate.swift_allowlist_problems(self.TODAY, text) if "has no member" in p]
+
+    def test_an_app_type_takes_only_its_own_members(self):
+        today = common.read_text(common.ROOT / self.TODAY)
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.TODAY, today))
+        self.assertIn("ForEach(day.needs, id: \\.itemId)", today)  # a core value's member still passes
+        for old, new, message in (
+                ("StarToday.needsPart(day, here", "StarToday.needs(day, here", "StarToday has no member needs"),
+                ("StarToday.comingUpPart(day,", "StarToday.comingUp(day,", "StarToday has no member comingUp"),
+                ("StarToday.monthsShort(words)", "StarWords.lessons(words)", "StarWords has no member lessons"),
+                ("StarToday.monthsShort(words)", "StarCounts.today(words)", "StarCounts has no member today"),
+                ("StarToday.monthsShort(words)", "StarToday.frame(words)", "StarToday has no member frame")):
+            with self.subTest(new=new):
+                self.assertEqual(1, today.count(old))
+                found = self._m1(today.replace(old, new, 1))
+                self.assertEqual(1, len(found), found)
+                self.assertIn(message, found[0])
+        # Swift's own `allCases` passes on the app's CaseIterable enums alone, and the list is the tree's.
+        self.assertFalse(self._m1(today.replace("StarToday.monthsShort(words)", "StarWordKey.allCases", 1)))
+        self.assertIn("StarToday has no member allCases",
+                      "".join(self._m1(today.replace("StarToday.monthsShort(words)", "StarToday.allCases", 1))))
+        app = "".join(common.read_text(p) for p in common.tracked_files()
+                      if common.rel(p).startswith("iosApp/StarApp/") and common.rel(p).endswith(".swift"))
+        self.assertEqual(set(re.findall(r"^enum (Star\w+)\b[^{\n]*\bCaseIterable\b", app, re.M)),
+                         set(privacy_gate.SWIFT_CASE_ITERABLE))

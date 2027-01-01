@@ -7,6 +7,7 @@ import com.starucation.core.data.Lesson
 import com.starucation.core.data.TodayItem
 import com.starucation.core.data.TodaySnapshot
 import com.starucation.core.format.MonthNames
+import com.starucation.core.format.formatCalendarDate
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Me
 import com.starucation.core.model.Money
@@ -139,5 +140,81 @@ class TodayFrameTest {
         assertEquals("%2\$@ %% x", fillSlots("%1\$@ %2\$@", listOf("%2\$@ %%", "x")))
         assertEquals("left ", fillSlots("left %1\$@", emptyList()))
         assertEquals("100% %s", fillSlots("100%% %s", emptyList()))
+    }
+
+    // R2's L2 on #276: each reachable restLine kind, every problem's words and refusal, the month names' fallbacks, and
+    // the offline note's parts.
+    @Test
+    fun eachComingUpKindHasAndroidsWordsAndNeverOpensUnbuilt() {
+        val items = listOf(
+            item(TodayItem.Kind.HOMEWORK_DUE, "h1", Module.HOMEWORK, due = day),
+            item(TodayItem.Kind.UNREAD_MESSAGES, "m1", Module.MESSAGES, count = 3),
+            item(TodayItem.Kind.UNREAD_NOTIFICATIONS, "n1", Module.NOTIFICATIONS, count = 5),
+            item(TodayItem.Kind.LEAVE_STATUS, "l1", Module.LEAVE),
+            item(TodayItem.Kind.EXPENSE_STATUS, "e1", Module.EXPENSES),
+        )
+        val rest = todayFrame(state(items), Role.STAFF, 9, months, setOf(Module.TODAY)).comingUp
+        assertEquals(listOf("h1", "m1", "n1", "l1", "e1"), rest.map { it.itemId })
+        assertTrue(rest.none { it.opens })
+        val (homework, messages, notices, leave, expense) = rest
+        assertEquals("", homework.lineWords.stringName)
+        assertEquals(listOf("Title h1"), homework.lineWords.args)
+        assertEquals(listOf("Detail h1"), homework.lineDetail.map { it.args.single() })
+        assertEquals("today_due", homework.lineLabel?.stringName)
+        assertEquals(listOf("29 Dec 2026"), homework.lineLabel?.args)
+        assertEquals("today_unread_messages", messages.lineWords.stringName)
+        assertEquals(3, messages.lineWords.count)
+        assertTrue(messages.lineDetail.isEmpty())
+        assertNull(messages.lineLabel)
+        assertEquals("today_unread_notifications", notices.lineWords.stringName)
+        assertEquals(5, notices.lineWords.count)
+        for (status in listOf(leave, expense)) {
+            assertEquals(listOf("Title ${status.itemId}"), status.lineWords.args)
+            assertEquals(listOf("Detail ${status.itemId}"), status.lineDetail.map { it.args.single() })
+            assertNull(status.lineLabel)
+        }
+        assertTrue(todayFrame(state(items), Role.STAFF, 9, months, setOf(Module.TODAY, Module.LEAVE)).comingUp
+            .single { it.itemId == "l1" }.opens)
+    }
+
+    @Test
+    fun eachProblemHasItsWordsAndOnlyTheRefusalsAreInformation() {
+        val cases = listOf(
+            ApiError.NotFound to ("problem_screen_unavailable" to true),
+            ApiError.NotOpenToApp to ("problem_screen_unavailable" to true),
+            ApiError.Forbidden("x") to ("problem_not_open" to true),
+            ApiError.TooManyRequests(5) to ("problem_screen_busy" to false),
+            ApiError.Offline to ("problem_offline" to false),
+            ApiError.Server(503) to ("problem_server" to false),
+            ApiError.ServiceUnreachable to ("problem_service_unreachable" to false),
+            ApiError.Unexpected to ("problem_generic" to false),
+            ApiError.Conflict(null) to ("problem_generic" to false),
+            ApiError.Invalid(null) to ("problem_generic" to false),
+            ApiError.SignInAgain to ("problem_generic" to false),
+            ApiError.UpdateRequired to ("problem_generic" to false),
+            ApiError.StepUpRequired to ("problem_generic" to false),
+        )
+        for ((error, expected) in cases) {
+            assertEquals(expected.first, loadProblemWords(error).stringName, error.toString())
+            assertEquals(expected.second, isRefusal(error), error.toString())
+        }
+    }
+
+    @Test
+    fun theMonthNamesFallBackWithoutEndingTheScreen() {
+        val twelve = months.short
+        assertEquals(MonthNames(twelve, "{d}. {m} {y}"), monthNamesOf(twelve, "{d}. {m} {y}"))
+        assertEquals(MonthNames(twelve), monthNamesOf(twelve, ""))  // a pattern missing {d}, {m} and {y}
+        assertEquals(MonthNames(twelve), monthNamesOf(twelve, "{d} {d} {m} {y}"))
+        assertEquals(MonthNames(List(12) { "" }), monthNamesOf(twelve.take(11), "{d} {m} {y}"))  // a short list
+        assertEquals("29  2026", formatCalendarDate(day, monthNamesOf(emptyList(), "{d} {m} {y}")))
+    }
+
+    @Test
+    fun theOfflineNoteHasTheSavedDateAndTime() {
+        val at = 1_798_527_900_000L  // 2026-12-29T07:05:00Z
+        assertEquals(listOf("29 Dec 2026", "07:05"), savedAtParts(at, months, "UTC"))
+        assertEquals(listOf("29 Dec 2026", "10:05"), savedAtParts(at, months, "Asia/Qatar"))
+        assertEquals(listOf("29. Dec 2026", "07:05"), savedAtParts(at, MonthNames(months.short, "{d}. {m} {y}"), "UTC"))
     }
 }

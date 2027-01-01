@@ -1,3 +1,4 @@
+import StarCore
 import SwiftUI
 
 /// The languages the wording catalogue holds (D-346): a demo school's language code maps to one by a switch, and any

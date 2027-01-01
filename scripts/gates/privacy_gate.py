@@ -1449,6 +1449,10 @@ SWIFT_KEYWORDS = frozenset("""
     throws true try _
 """.split())  # #257 (the denylist move): Swift's reserved words only; a contextual one (`open`, `get`, `some`, ...) can
 # name a value (`let o = open`), so it is a name of the closed list below, added when the app uses it
+# The app's enums declared CaseIterable, whose `allCases` Swift makes (R2's M1 on #276, D-348): a test holds the list
+# to the tree's declarations.
+SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
+
 SWIFT_ALLOWED_API = frozenset({
     # Swift's contextual keywords the app uses
     "some", "set", "weak",
@@ -1488,7 +1492,7 @@ SWIFT_ALLOWED_API = frozenset({
     "titlecaseLetter", "to", "top", "tracking", "trailing", "undoManager", "unicodeScalars", "uppercaseLetter",
     "username", "value", "verbatim", "vertical", "weight", "width", "with", "writingToolsBehavior", "x", "y",
     # StarCore (the shared core, gated as Kotlin)
-    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag", "Words", "stringName", "args", "count", "TodayFrameKt", "fillSlots", "catalogued", "TodayFrame", "TodayLine", "TodayPhase", "ChildChip", "greeting", "children", "todayPhase", "needs", "needsMore", "allClear", "comingUp", "lessons", "problem", "problemIsRefusal", "problemRetries", "lineWords", "lineDetail", "lineLabel", "itemId", "isChosen", "loading", "failed", "COMING_UP_SHOWN", "IosShell", "openDemoShell", "demoRoleRow", "demoSchoolNow", "isDemoShell", "today", "offlineParts", "selectChild", "refresh", "schoolName", "watchChanges", "familyFace", "months", "datePattern", "switchDemoRole",
+    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag", "Words", "stringName", "args", "count", "TodayFrameKt", "fillSlots", "catalogued", "TodayFrame", "TodayLine", "TodayPhase", "ChildChip", "greeting", "children", "todayPhase", "needs", "needsMore", "allClear", "comingUp", "lessons", "problem", "problemIsRefusal", "problemRetries", "lineWords", "lineDetail", "lineLabel", "itemId", "isChosen", "loading", "failed", "COMING_UP_SHOWN", "IosShell", "openDemoShell", "demoRoleRow", "demoSchoolNow", "isDemoShell", "today", "offlineParts", "selectChild", "refreshToday", "schoolName", "watchChanges", "familyFace", "months", "datePattern", "switchDemoRole",
 })
 # I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
 # no private key and no signing (the liaison's terms).
@@ -1763,12 +1767,12 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "todayUnreadMessages", "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"latin", "words",}),
     "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),
-    "StarDemoLine": frozenset({"app", "body", "region", "scheme", "shown",}),
+    "StarDemoLine": frozenset({"app", "body", "region", "roleName", "scheme", "shown",}),
     "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
     "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
                                      "shown", "wasReset",}),
     "StarDemoRoleStep": frozenset({"app", "body", "chosenSchool", "region", "roleKey", "scheme", "shown", "wasReset",}),
-    "StarDemoShell": frozenset({"app", "body", "held",}),
+    "StarDemoShell": frozenset({"app", "body", "held", "shownLanguage",}),
     "StarDirection": frozenset({"plain", "resolved",}),
     "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "refusal", "retryWords", "trying", "words",}),
@@ -1856,12 +1860,13 @@ SWIFT_APP_LOCALS = frozenset({
     "made", "make", "many", "mark", "marked", "marker", "message", "middle", "mint", "moment", "monthWords", "more",
     "n", "names", "next", "note", "now", "offered", "onDrawn", "onRetry", "onTap", "opened", "order", "ownDirection",
     "pad", "paint", "paper", "part", "pattern", "pick", "picked", "place", "points", "publicKey", "r", "range",
-    "reading", "replacementString", "rest", "retryLabel", "row", "rows", "saved", "say", "saying", "scalar", "scale",
-    "scene", "scheme", "school", "search", "secret", "seen", "shade", "shell", "shift", "shouldChangeCharactersIn",
-    "showAll", "shown", "shownDay", "shownLabel", "shownLine", "shownPart", "shownPattern", "side", "signature",
-    "sizes", "sky", "soft", "solid", "span", "spoken", "star", "state", "status", "store", "string", "strong",
-    "style", "suggestedActions", "tally", "theme", "tick", "tile", "tone", "tongue", "track", "tray", "trouble",
-    "typing", "unit", "used", "values", "wght", "which", "who", "window", "wipe", "wordmark", "words",
+    "reading", "replacementString", "rest", "retry", "retryLabel", "row", "rows", "saved", "say", "saying", "scalar",
+    "scale", "scene", "scheme", "school", "search", "secret", "seen", "shade", "shell", "shift",
+    "shouldChangeCharactersIn", "showAll", "shown", "shownDay", "shownLabel", "shownLine", "shownPart",
+    "shownPattern", "side", "signature", "sizes", "sky", "soft", "solid", "span", "spoken", "star", "state",
+    "status", "store", "string", "strong", "style", "suggestedActions", "tally", "theme", "tick", "tile", "tone",
+    "tongue", "track", "tray", "trouble", "typing", "unit", "used", "values", "wght", "which", "who", "window",
+    "wipe", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -2164,6 +2169,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                                f"it is never an SDK type's (#257 delta review U1, D-319)")
     for m in SWIFT_NAME.finditer(code):
         sigil, tick, name = m.groups()
+        why = None  # a rule's own reason, when it has one
         before = code[:m.start()].rstrip()
         after_dot = before.endswith(".") and not before.endswith("..")
         module = re.search(r"(?<![\w.])(\w+)\s*\.$", before) if after_dot else None
@@ -2175,6 +2181,16 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
             ok = True
         elif module and module.group(1) in SWIFT_IMPORTS:
             ok = name in SWIFT_ALLOWED_API or name in SWIFT_FILE_API.get(r, ())  # a module-qualified name: the SDK's
+        elif after_dot and (typed := re.search(r"`?([A-Za-z_]\w*)`?\s*\.$", before)) \
+                and typed.group(1) in types:
+            # R2's M1 on #276 (D-348): after an app type, only that type's own members pass, a name on the API list
+            # (the SDK's or the core's) too, so `StarToday.needs` is no member of StarToday's for being the frame's
+            ok = name in members.get(typed.group(1), frozenset()) or (
+                name == "allCases" and typed.group(1) in SWIFT_CASE_ITERABLE)  # Swift's own, from CaseIterable
+            if not ok:
+                why = (f"a Swift name outside the closed list: {name} ({typed.group(1)} has no member {name}: after an "
+                       f"app type only its own members pass, a name of the SDK's or the core's too; R2's M1 on #276, "
+                       f"D-348)")
         elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in extra_api or name in SWIFT_FILE_API.get(r, ()):  # imports: their rule
             ok = True
         elif after_dot:
@@ -2216,7 +2232,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                 r"`?\s*\(\s*systemName\s*:").match(code, m.end()):
             ok = False  # R2 on #262 (L1): an image only from the system's symbols, never by name from the bundle
         if not ok:
-            report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
+            report(m.start(), why or f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")
     # R2 L5 and N1: outside the token file, an implicit `.init(` (no type written before the dot) fails whatever it
     # holds: from a literal it is a look-up by name (`.foregroundColor(.init("Brand"))`, `.init(("Brand"))`), and from a

@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * The demo's shell on iOS (I9b2b, D-348): one [ShellModel] on the Demo screen's source, on the main thread, as
@@ -47,8 +48,10 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
     /** A child chosen on Today's chips (guardians with more than one child): Today loads for that child. */
     fun selectChild(id: String) = model.selectChild(id)
 
-    /** Today again, after a problem the person may try again (LoadProblem's retry). */
-    fun refresh() = model.refreshAll()
+    /** Today again, after a problem the person may try again: LoadProblem's retry, as Android's Home.kt:232. */
+    fun refreshToday() {
+        scope.launch { model.refreshToday() }
+    }
 
     /** The bar's modules the app has built, in RoleNavigation's order (More once it is built, I9b3). */
     fun barModules(): List<Module> =
