@@ -163,7 +163,8 @@ class AppGraph internal constructor(
      * switches never parse the same files again (PERF-3, PERF-4, PERF-5).
      */
     private class Verified(val stored: StoredConfig?, val blocked: Set<ConfigVersion>, val usable: StoredConfig?, val config: AppConfig?) {
-        @Volatile var demo: DemoDataset? = null
+        /** Its demo dataset, or none, worked out once (#271 review low: none is remembered too). */
+        val demo = DemoOnce()
     }
 
     @Volatile private var verifiedKept: Verified? = null
@@ -248,8 +249,7 @@ class AppGraph internal constructor(
     private val demoOrNull: DemoDataset?
         get() {
             val v = verified()
-            v.demo?.let { return it }
-            return (demoFrom(v.usable?.demoText) { null } ?: bundledDemo)?.also { v.demo = it }
+            return v.demo.get { demoFrom(v.usable?.demoText) { null } ?: bundledDemo }
         }
 
     /** Whether the demo can be offered: some dataset parses. */
@@ -700,6 +700,21 @@ private fun holdsToken(sessionStore: SecureStore, sessionLock: AppLockStores, ho
     val raw = runCatching { sessionStore.read(AppLockStores.SESSIONS) }.getOrNull() ?: return false
     if (sessionLock.lock.isSealed(raw)) return true
     return runCatching { parseSavedSession(raw, host)?.token }.getOrNull() == token
+}
+
+/**
+ * A verified config's demo dataset, worked out once, "none" included (#271 review, R3's low): with no dataset that
+ * parses, a signed demo that fails to parse is not parsed again on every read on the main thread. Two first reads at
+ * once may both work it out; both give the same answer, and the second is kept.
+ */
+internal class DemoOnce {
+    @Volatile private var tried = false
+    @Volatile private var kept: DemoDataset? = null
+
+    fun get(work: () -> DemoDataset?): DemoDataset? {
+        if (tried) return kept
+        return work().also { kept = it; tried = true }
+    }
 }
 
 /**
