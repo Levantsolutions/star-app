@@ -83,6 +83,50 @@ print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + ("
 ' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"
 [ "$tests_status" -eq 0 ] || exit "$tests_status"
 
+# D-331: the demo picker's images from the render tests (the test plan's English and Arabic runs) are the AR/EN evidence
+# until I8b gives the launch screen words. They are exported from tests.xcresult and their names read from the manifest
+# written beside them; each English image needs its Arabic twin with a different SHA-256, and at least one pair must be found.
+render="$out/render"
+mkdir -p "$render"
+notice "xcresulttool" "$(xcrun xcresulttool version 2>&1 | head -1)"
+xcrun xcresulttool export attachments --path "$out/tests.xcresult" --output-path "$render"
+python3 -c '
+import hashlib, json, os, re, sys
+folder = sys.argv[1]
+manifest = os.path.join(folder, "manifest.json")
+if not os.path.isfile(manifest):
+    sys.exit("::error title=Screenshot pairs::no manifest.json was written")
+images, problems, fields = {}, [], set()
+for test in json.load(open(manifest)):
+    for item in test.get("attachments", []):
+        fields.update(item)
+        shown, kept = item.get("suggestedHumanReadableName", ""), item.get("exportedFileName", "")
+        m = re.match(r"(demo_picker_[a-z]+_(?:light|dark))_(en|ar)(?![a-z])", shown)
+        if not m:
+            continue
+        path = os.path.join(folder, kept)
+        if not kept or not os.path.isfile(path):
+            problems.append(shown + ": the manifest names no exported file")
+        elif m.group(2) in images.setdefault(m.group(1), {}):
+            problems.append(shown + ": a second image for " + m.group(1) + "_" + m.group(2))
+        else:
+            images[m.group(1)][m.group(2)] = hashlib.sha256(open(path, "rb").read()).hexdigest()
+pairs = 0
+for stem, twins in sorted(images.items()):
+    if set(twins) != {"en", "ar"}:
+        problems.append(stem + ": no " + ("ar" if "en" in twins else "en") + " twin")
+    elif twins["en"] == twins["ar"]:
+        problems.append(stem + ": en and ar are the same image, sha256 " + twins["en"])
+    else:
+        pairs += 1
+        print("::notice title=Screenshot pair::" + stem + ": en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])
+if pairs < 1:
+    problems.append("no en and ar pair found; the manifest gave the fields " + ", ".join(sorted(fields)))
+for problem in problems:
+    print("::error title=Screenshot pairs::" + problem)
+sys.exit(1 if problems else 0)
+' "$render"
+
 # Screenshots of the shell: light and dark, English and Arabic (HANDOFF "Pull requests").
 app="$derived/Build/Products/Debug-iphonesimulator/StarApp.app"
 xcrun simctl boot "$udid" 2>/dev/null || true
@@ -101,5 +145,5 @@ for look in light dark; do
 done
 xcrun simctl shutdown "$udid" || true
 for shot in "$out"/shell_*.png; do
-  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"
+  notice "Launch screenshot" "$(basename "$shot") (launch screen, no words until I8b), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"
 done

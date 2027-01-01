@@ -379,6 +379,50 @@ IOS_CI_SCRIPT_SOURCE = (
     '\' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"\n'
     '[ "$tests_status" -eq 0 ] || exit "$tests_status"\n'
     '\n'
+    "# D-331: the demo picker's images from the render tests (the test plan's English and Arabic runs) are the AR/EN evidence\n"
+    '# until I8b gives the launch screen words. They are exported from tests.xcresult and their names read from the manifest\n'
+    '# written beside them; each English image needs its Arabic twin with a different SHA-256, and at least one pair must be found.\n'
+    'render="$out/render"\n'
+    'mkdir -p "$render"\n'
+    'notice "xcresulttool" "$(xcrun xcresulttool version 2>&1 | head -1)"\n'
+    'xcrun xcresulttool export attachments --path "$out/tests.xcresult" --output-path "$render"\n'
+    "python3 -c '\n"
+    'import hashlib, json, os, re, sys\n'
+    'folder = sys.argv[1]\n'
+    'manifest = os.path.join(folder, "manifest.json")\n'
+    'if not os.path.isfile(manifest):\n'
+    '    sys.exit("::error title=Screenshot pairs::no manifest.json was written")\n'
+    'images, problems, fields = {}, [], set()\n'
+    'for test in json.load(open(manifest)):\n'
+    '    for item in test.get("attachments", []):\n'
+    '        fields.update(item)\n'
+    '        shown, kept = item.get("suggestedHumanReadableName", ""), item.get("exportedFileName", "")\n'
+    '        m = re.match(r"(demo_picker_[a-z]+_(?:light|dark))_(en|ar)(?![a-z])", shown)\n'
+    '        if not m:\n'
+    '            continue\n'
+    '        path = os.path.join(folder, kept)\n'
+    '        if not kept or not os.path.isfile(path):\n'
+    '            problems.append(shown + ": the manifest names no exported file")\n'
+    '        elif m.group(2) in images.setdefault(m.group(1), {}):\n'
+    '            problems.append(shown + ": a second image for " + m.group(1) + "_" + m.group(2))\n'
+    '        else:\n'
+    '            images[m.group(1)][m.group(2)] = hashlib.sha256(open(path, "rb").read()).hexdigest()\n'
+    'pairs = 0\n'
+    'for stem, twins in sorted(images.items()):\n'
+    '    if set(twins) != {"en", "ar"}:\n'
+    '        problems.append(stem + ": no " + ("ar" if "en" in twins else "en") + " twin")\n'
+    '    elif twins["en"] == twins["ar"]:\n'
+    '        problems.append(stem + ": en and ar are the same image, sha256 " + twins["en"])\n'
+    '    else:\n'
+    '        pairs += 1\n'
+    '        print("::notice title=Screenshot pair::" + stem + ": en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])\n'
+    'if pairs < 1:\n'
+    '    problems.append("no en and ar pair found; the manifest gave the fields " + ", ".join(sorted(fields)))\n'
+    'for problem in problems:\n'
+    '    print("::error title=Screenshot pairs::" + problem)\n'
+    'sys.exit(1 if problems else 0)\n'
+    '\' "$render"\n'
+    '\n'
     '# Screenshots of the shell: light and dark, English and Arabic (HANDOFF "Pull requests").\n'
     'app="$derived/Build/Products/Debug-iphonesimulator/StarApp.app"\n'
     'xcrun simctl boot "$udid" 2>/dev/null || true\n'
@@ -397,7 +441,7 @@ IOS_CI_SCRIPT_SOURCE = (
     'done\n'
     'xcrun simctl shutdown "$udid" || true\n'
     'for shot in "$out"/shell_*.png; do\n'
-    '  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d\' \' -f1)"\n'
+    '  notice "Launch screenshot" "$(basename "$shot") (launch screen, no words until I8b), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d\' \' -f1)"\n'
     'done\n'
 )
 # The #269 review's G-L1 (R3): a variable set for child processes, an evaluated or sourced text, a command named by a
@@ -409,6 +453,17 @@ RUNTIME_NAMES = re.compile(
 # A command whose name is a variable, read on the text as written: at a command's start (a line, `;`, `&`, `|`, a
 # backtick, `$(`, a `(` outside quotes, then/do/else), a `$`, quoted or not; `"($lang)"`, an argument, is no command.
 VARIABLE_COMMAND = re.compile(r"(?m)(?:^|[;&|`]|\$\(|(?<![\"'$])\(|\b(?:then|do|else)\b)\s*[\"']?\$")
+# D-331 (the liaison's ruling, 2027-01-01): the render tests' images are taken out of tests.xcresult by this one command,
+# as written, once; its `export` is the only one ci.sh may name (RUNTIME_NAMES reads the rest), and the pair check that
+# follows it fails the job on a missing twin, an identical pair or no pair at all.
+IOS_CI_ATTACHMENTS = 'xcrun xcresulttool export attachments --path "$out/tests.xcresult" --output-path "$render"\n'
+IOS_CI_PAIR_CHECK = (
+    'problems.append(stem + ": no " + ("ar" if "en" in twins else "en") + " twin")',
+    'elif twins["en"] == twins["ar"]:',
+    'if pairs < 1:',
+    'sys.exit(1 if problems else 0)',
+    "' \"$render\"\n",
+)
 # The #269 review's escapes (R3): the two commands are pinned as written, whole lines, continuation and spacing included,
 # so no flag, SDK, setting file or third call is added and the pair is written only so.
 IOS_CI_BUILD_COMMANDS = (
@@ -440,9 +495,12 @@ def ci_signing_problems(r: str, text: str, raw: str = "") -> list[str]:
     builds = _xcodebuild_builds(text)[1]
     # The #269 review's G-L1: names and commands built at run time. ci.sh sets no variable for its children, evaluates
     # nothing, reads no other script and runs no command whose name is a variable, and its device comes only from simctl.
-    for view in (raw, text):
+    if ("\n" + raw).count("\n" + IOS_CI_ATTACHMENTS) != 1 or any(raw.count(c) != 1 for c in IOS_CI_PAIR_CHECK):
+        out.append(f"{r}: the render images are exported by the one pinned command and checked in en and ar pairs (D-331)")
+    # the one pinned export is read out of both views first, so RUNTIME_NAMES reads every other `export` (D-331)
+    for as_written, view in ((True, raw.replace(IOS_CI_ATTACHMENTS, "", 1)), (False, text.replace(dequoted(IOS_CI_ATTACHMENTS), "", 1))):
         body = view.split("\n", 1)[1] if view.startswith("#!/usr/bin/env bash\n") else view
-        found = next(RUNTIME_NAMES.finditer(body), None) or (VARIABLE_COMMAND.search(body) if view is raw else None)
+        found = next(RUNTIME_NAMES.finditer(body), None) or (VARIABLE_COMMAND.search(body) if as_written else None)
         if found:
             out.append(f"{r}: builds a name or command at run time: {found.group(0).strip()!r} (the #269 review, D-324)")
     if len(builds) != len(IOS_CI_BUILD_COMMANDS) or any(("\n" + raw).count("\n" + c) != 1 for c in IOS_CI_BUILD_COMMANDS):

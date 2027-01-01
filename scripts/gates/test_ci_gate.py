@@ -2,9 +2,14 @@
 """CI gate tests for D-303 and D-304: the one manual-only macOS job (its exact text and its conditions), the scripts it
 runs, full-SHA action pins (D-104), the YAML forms the gate refuses, and Linux-only runners elsewhere. Each rule has a
 passing case and the forms that must fail, including every bypass the D-304 review found. Standard library only."""
+import json
 import re
 import signal
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import ci_gate
 from common import ROOT
@@ -278,7 +283,8 @@ def rule_kind(problem: str) -> str:
     command's pair, a name built at run time, or a signing word (with the word)."""
     for kind, text in (("pin", "must be, as pinned, the whole script"), ("cmds", "exactly the two pinned ones"),
                        ("udid", "the device must be the one"), ("each", "each xcodebuild command names"),
-                       ("runtime", "builds a name or command at run time")):
+                       ("runtime", "builds a name or command at run time"),
+                       ("pairs", "checked in en and ar pairs")):
         if text in problem:
             return kind
     word = re.search(r"may not sign, read a secret, upload a build or download code: '(.*)' \(D-303\)", problem)
@@ -490,7 +496,7 @@ class IosFilesTest(unittest.TestCase):
     def test_each_screenshot_notice_gives_its_sha256(self):
         # D-329: the notice gives each screenshot's SHA-256 beside its size, so the log alone shows whether two images
         # are the same; macOS's own shasum, no new action, network call or artifact
-        line = """  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"\n"""
+        line = """  notice "Launch screenshot" "$(basename "$shot") (launch screen, no words until I8b), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"\n"""
         self.assertEqual(1, SCRIPT.count(line))
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
         self.assertTrue(any("must be, as pinned, the whole script" in p
@@ -543,6 +549,82 @@ class TimingTest(unittest.TestCase):
         finally:
             signal.alarm(0)
             signal.signal(signal.SIGALRM, saved)
+
+
+def pair_check_code() -> str:
+    """The pair check's Python as ci.sh runs it: the `python3 -c '...'` right after the pinned export (D-331)."""
+    start = SCRIPT.index("python3 -c '\n", SCRIPT.index(ci_gate.IOS_CI_ATTACHMENTS)) + len("python3 -c '\n")
+    return SCRIPT[start:SCRIPT.index("\n' \"$render\"\n", start)]
+
+
+class ScreenshotPairsTest(unittest.TestCase):
+    """D-331 (the liaison's ruling, 2027-01-01): the render images come out of tests.xcresult by one pinned command, and
+    the job fails unless each en image has an ar twin with a different SHA-256 and at least one pair is found. The
+    check itself is run here, as ci.sh holds it, on planted exports."""
+
+    def run_check(self, images: dict | None, manifest: list | None = None) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as folder:
+            entries = []
+            for i, (shown, data) in enumerate((images or {}).items()):
+                kept = f"{i}_export.png"
+                if data is not None:
+                    Path(folder, kept).write_bytes(data)
+                entries.append({"exportedFileName": kept, "suggestedHumanReadableName": shown + f"_0_{i:08X}.png"})
+            if images is not None or manifest is not None:
+                shaped = manifest if manifest is not None else [{"testIdentifier": "T/t()", "attachments": entries}]
+                Path(folder, "manifest.json").write_text(json.dumps(shaped), encoding="utf-8")
+            done = subprocess.run([sys.executable, "-c", pair_check_code(), folder], capture_output=True, text=True, timeout=30)
+            return done.returncode, done.stdout + done.stderr
+
+    def test_the_script_holds_the_export_and_the_check(self):
+        self.assertEqual(1, SCRIPT.count(ci_gate.IOS_CI_ATTACHMENTS))
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
+        for part in (ci_gate.IOS_CI_ATTACHMENTS,) + ci_gate.IOS_CI_PAIR_CHECK:
+            with self.subTest(part=part):
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace(part, "", 1))}
+                self.assertIn("pairs", found)  # its own message, not only the pin
+
+    def test_another_export_still_fails(self):
+        # the one pinned export is read out, and only once: a second, or any other, still fails the run-time rule
+        at = SCRIPT.index(ci_gate.IOS_CI_ATTACHMENTS)
+        for line in (ci_gate.IOS_CI_ATTACHMENTS, "export CODE_SIGN_STYLE=Manual\n",
+                     'xcrun xcresulttool export attachments --path "$out/tests.xcresult" --output-path /tmp/x\n'):
+            with self.subTest(line=line):
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT[:at] + line + SCRIPT[at:])}
+                self.assertIn("runtime", found)
+
+    def test_pairs_that_differ_pass(self):
+        code, said = self.run_check({"demo_picker_schools_light_en": b"en-light", "demo_picker_schools_light_ar": b"ar-light",
+                                     "demo_picker_river_dark_en": b"en-dark", "demo_picker_river_dark_ar": b"ar-dark",
+                                     "kit_gallery_light_en": b"same", "kit_gallery_light_ar": b"same"})
+        self.assertEqual(0, code, said)
+        self.assertEqual(2, said.count("::notice title=Screenshot pair::"), said)
+        self.assertIn("demo_picker_river_dark: en sha256 ", said)
+
+    def test_the_job_fails(self):
+        cases = {
+            "an identical pair": {"demo_picker_schools_light_en": b"same", "demo_picker_schools_light_ar": b"same"},
+            "no ar twin": {"demo_picker_schools_light_en": b"a", "demo_picker_schools_light_ar": b"b",
+                           "demo_picker_river_dark_en": b"c"},
+            "no en twin": {"demo_picker_schools_light_en": b"a", "demo_picker_schools_light_ar": b"b",
+                           "demo_picker_river_dark_ar": b"c"},
+            "a file the manifest names is missing": {"demo_picker_schools_light_en": b"a", "demo_picker_schools_light_ar": None},
+            "an image twice": {"demo_picker_schools_light_en": b"a", "demo_picker_schools_light_ar": b"b",
+                               "demo_picker_schools_light_en_again": b"c"},
+            "no picker image": {"kit_gallery_light_en": b"a", "kit_gallery_light_ar": b"b"},
+            "an empty manifest": {},
+        }
+        for why, images in cases.items():
+            with self.subTest(why=why):
+                code, said = self.run_check(images)
+                self.assertEqual(1, code, said)
+                self.assertIn("::error title=Screenshot pairs::", said)
+        code, said = self.run_check(None)  # the export wrote nothing
+        self.assertNotEqual(0, code, said)
+        self.assertIn("no manifest.json was written", said)
+        code, said = self.run_check(None, manifest=[{"testIdentifier": "T/t()"}])  # other fields: named in the error
+        self.assertEqual(1, code, said)
+        self.assertIn("no en and ar pair found", said)
 
 
 if __name__ == "__main__":
