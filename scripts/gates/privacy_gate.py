@@ -1121,6 +1121,9 @@ IOS_PLATFORM_NAMES = frozenset({
     "Foundation.timeZoneWithName",
     # I10-0b (D-371): Foundation's exact-case list of zone names, so a case variant is refused as java.time refuses it
     "Foundation.knownTimeZoneNames",
+    # R3 on #293 (D-371): the iOS test that pins a missing zone to the device's sets the process's default zone and
+    # puts it back (SchoolZoneDefaultIosTest). In shipped Kotlin both names fail SYSTEM_ZONE, which has no home for them.
+    "Foundation.defaultTimeZone", "Foundation.setDefaultTimeZone",
     # I5c (D-323): the Darwin session that keeps nothing (no cache, cookie or credential)
     "Foundation.NSURLSessionConfiguration", "Foundation.NSURLRequestReloadIgnoringLocalCacheData",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
@@ -2687,12 +2690,18 @@ ZONE_LOOKUP_HOMES = {
 # A zone class brought in under another name (`import java.time.ZoneId as Z`) would hide every look-up from the list
 # above, so the zone classes are never imported under an alias in shipped Kotlin (the #-review of D-371, M1).
 ZONE_ALIAS = re.compile(r"(?m)^\s*import\s+[\w.]*\b(?:ZoneId|ZoneOffset|ZonedDateTime|TimeZone|NSTimeZone|ZoneRulesProvider)\s+as\b")
-# The device's zone is named only where it is the fallback of a school's zone or the phone's own clock (R3 on D-371):
-# the Android clock (the greeting's hour, the "now" fallback and Phone), the two screen helpers' default, the load
-# problem's saved time and the offline note's default. A closed list by file, each with its count.
-SYSTEM_ZONE = re.compile(r"(?<![\w$])systemDefault(?![\w$])")
+# The device's zone is read only where it is the fallback of a school's zone or the phone's own clock (R3 on D-371, and
+# R3's M1 on #293: every way to read it, `systemDefault` and its kin (`Clock.systemDefaultZone`), java.util's
+# `TimeZone.getDefault`, and Foundation's `localTimeZone`, `systemTimeZone` and `defaultTimeZone`): the Android clock
+# (the greeting's hour, the "now" fallback and Phone), the iOS clock (its import, the greeting's hour, the "now" fallback
+# and Phone), the two screen helpers' default, the load problem's saved time and the offline note's default. A closed
+# list by file, each with its count.
+SYSTEM_ZONE = re.compile(
+    r"(?<![\w$])(?:systemDefault\w*|TimeZone\s*(?:\.|::)\s*(?:getDefault|setDefault)|localTimeZone|systemTimeZone|defaultTimeZone"
+    r"|setDefaultTimeZone|resetSystemTimeZone)(?![\w$])")
 SYSTEM_ZONE_HOMES = {
     "shared/src/androidMain/kotlin/com/starucation/core/platform/SchoolClock.android.kt": 3,
+    "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClock.ios.kt": 4,
     "androidApp/src/main/java/com/starucation/app/ui/screens/Family.kt": 1,
     "androidApp/src/main/java/com/starucation/app/ui/screens/Calendar.kt": 1,
     "androidApp/src/main/java/com/starucation/app/ui/screens/LoadProblem.kt": 1,
@@ -2722,6 +2731,20 @@ def zone_lookup_problems(r: str, code: str, shipped: bool) -> list:
                f"its look-ups from the closed list: import it by its own name (D-371)" for m in ZONE_ALIAS.finditer(code)]
     return (_closed_homes(r, code, ZONE_LOOKUP, ZONE_LOOKUP_HOMES, "a zone looked up by its text")
             + _closed_homes(r, code, SYSTEM_ZONE, SYSTEM_ZONE_HOMES, "the device's zone named") + aliases)
+
+
+# R3's L1 on #293: a `SchoolZone.Named` is made by the rule alone (readSchoolZone), once, in SchoolZone.kt; its
+# constructor is internal to the shared module, so this pins that no other file of the module builds one around a text
+# the rule has not judged.
+NAMED_ZONE = re.compile(r"(?<![\w$])Named\s*\(")
+NAMED_ZONE_HOME = "shared/src/commonMain/kotlin/com/starucation/core/platform/SchoolZone.kt"
+
+
+def named_zone_problems(r: str, plain: str, shipped: bool) -> list:
+    """[r]'s constructions of SchoolZone.Named ([plain]: comments and strings blanked): exactly one, in SchoolZone.kt."""
+    if not shipped:
+        return []
+    return _closed_homes(r, plain, NAMED_ZONE, {NAMED_ZONE_HOME: 1}, "a school zone named outside the rule (Named)")
 
 
 def swift_zone_problems(r: str, code: str, shipped: bool) -> list:
@@ -2876,6 +2899,7 @@ def main() -> None:
                 problems += kotlin_config_store_problems(r, unwrap_names(code_only(source))[0])
                 problems += test_clock_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += zone_lookup_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
+                problems += named_zone_problems(r, plain, shipped_source(r, modules))
                 if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":

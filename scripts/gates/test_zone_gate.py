@@ -22,7 +22,7 @@ class D371ZoneLookupTest(unittest.TestCase):
                 self.assertEqual(count, len(privacy_gate.ZONE_LOOKUP.findall(text)))
                 self.assertEqual([], privacy_gate.zone_lookup_problems(home, text, True))
         self.assertEqual({ANDROID: 1, IOS: 4}, privacy_gate.ZONE_LOOKUP_HOMES)
-        self.assertEqual(7, sum(privacy_gate.SYSTEM_ZONE_HOMES.values()))
+        self.assertEqual(11, sum(privacy_gate.SYSTEM_ZONE_HOMES.values()))
 
     def test_the_tree_has_no_other_look_up(self):
         # Every shipped Kotlin file of every module, as main reads it.
@@ -109,6 +109,62 @@ class D371ZoneLookupTest(unittest.TestCase):
                 found = privacy_gate.zone_lookup_problems(r, code("val z = java.time.ZoneId.systemDefault()\n"), True)
                 self.assertTrue(found)
                 self.assertIn("the device's zone named", found[0])
+        # R3's M1 on #293: every way to read the device's zone, one plant each, in app Kotlin and in iosMain.
+        app = "androidApp/src/main/java/com/starucation/app/ui/screens/Events.kt"
+        ios = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt"
+        for r, text in ((app, "val z = java.util.TimeZone.getDefault()\n"), (app, "val z = java.time.Clock.systemDefaultZone()\n"),
+                        (app, "val z = TimeZone :: getDefault\n"), (app, "val z = ZoneId.systemDefault()\n"),
+                        (ios, "val tz = NSTimeZone.localTimeZone\n"), (ios, "val tz = NSTimeZone.systemTimeZone\n"),
+                        (ios, "val tz = NSTimeZone.defaultTimeZone\n"), (ios, "import platform.Foundation.systemTimeZone\n"),
+                        (app, "java.util.TimeZone.setDefault(zone)\n"), (ios, "NSTimeZone.setDefaultTimeZone(zone)\n"),
+                        (ios, "NSTimeZone.resetSystemTimeZone()\n")):
+            with self.subTest(r=r, text=text):
+                found = privacy_gate.zone_lookup_problems(r, code(text), True)
+                self.assertTrue(found)
+                self.assertIn("the device's zone named", found[0])
+        # And a home that gains one more use of any of them fails, the iOS clock and the Family helper among them.
+        for home, extra in ((IOS, "\nprivate val again = NSTimeZone.systemTimeZone\n"),
+                            ("androidApp/src/main/java/com/starucation/app/ui/screens/Family.kt", "\nval again = java.util.TimeZone.getDefault()\n"),
+                            (ANDROID, "\nprivate val again = Clock.systemDefaultZone()\n")):
+            with self.subTest(home=home, extra=extra):
+                found = privacy_gate.zone_lookup_problems(home, code(common.read_text(common.ROOT / home) + extra), True)
+                self.assertEqual(1, len(found))
+                self.assertIn("the device's zone named", found[0])
+
+    def test_a_named_zone_is_made_by_the_rule_alone(self):
+        # R3's L1 on #293: SchoolZone.Named is built once, in SchoolZone.kt, with strings blanked (its toString's text).
+        home = privacy_gate.NAMED_ZONE_HOME
+        plain = lambda text: privacy_gate.unwrap_names(privacy_gate.code_only(text))[1]
+        self.assertEqual([], privacy_gate.named_zone_problems(home, plain(common.read_text(common.ROOT / home)), True))
+        for r, text in (("shared/src/androidMain/kotlin/com/starucation/core/platform/SchoolClock.android.kt",
+                         'val z = javaZoneOf(SchoolZone.Named("GMT+3"))\n'),
+                        ("shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt", "val z = SchoolZone.Named(text)\n"),
+                        ("shared/src/commonMain/kotlin/com/starucation/core/state/ShellModel.kt", "val z = Named (text)\n")):
+            with self.subTest(r=r):
+                found = privacy_gate.named_zone_problems(r, plain(text), True)
+                self.assertTrue(found)
+                self.assertIn("a school zone named outside the rule", found[0])
+        second = common.read_text(common.ROOT / home) + '\nval extra = SchoolZone.Named("UTC")\n'
+        self.assertEqual(1, len(privacy_gate.named_zone_problems(home, plain(second), True)))
+        self.assertTrue(privacy_gate.named_zone_problems(home, plain("val x = 1\n"), True))  # the rule's one is missing
+        self.assertEqual([], privacy_gate.named_zone_problems(
+            "shared/src/commonTest/kotlin/com/starucation/core/platform/SchoolZoneTest.kt", plain("SchoolZone.Named(name)\n"), False))
+        status, out = run_main(privacy_gate, {"settings.gradle.kts": 'include(":shared")\n',
+                                              "shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt":
+                                              "package com.starucation.core.state\n\nval z = SchoolZone.Named(\"Z\")\n"})
+        self.assertNotEqual(0, status, out)
+        self.assertIn("Probe.kt:3: a school zone named outside the rule", out)
+
+    def test_the_default_zone_pins_live_in_test_sets_alone(self):
+        # R3 on #293: the tests that pin a missing zone to the device's set the default zone; a test set is no shipped
+        # source, so the rule does not read them, and the names they use are on D-316's list for them.
+        for r in ("shared/src/androidUnitTest/kotlin/com/starucation/core/platform/SchoolZoneDefaultTest.kt",
+                  "shared/src/iosTest/kotlin/com/starucation/core/platform/SchoolZoneDefaultIosTest.kt"):
+            with self.subTest(r=r):
+                self.assertFalse(common.shipped_source(r, {"shared"}))
+                self.assertIn("setDefault", common.read_text(common.ROOT / r))
+                self.assertIn("finally {", common.read_text(common.ROOT / r))
+        self.assertTrue({"Foundation.defaultTimeZone", "Foundation.setDefaultTimeZone"} <= privacy_gate.IOS_PLATFORM_NAMES)
 
     def test_the_apps_swift_looks_up_no_zone(self):
         app = "iosApp/StarApp/StarToday.swift"
