@@ -7359,6 +7359,7 @@ class D333LockLayerTest(unittest.TestCase):
         store = tests["iosApp/StarAppTests/StarSecureStoreTests.swift"]
         self.assertIn("func testAFailedLockKeyDeleteWritesNoMarker()", store)
         kotlin = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosLockLayerTest.kt")
+        self.assertIn("import kotlinx.coroutines.Runnable\n", kotlin)  # run 53140421835: Kotlin/Native has no default Runnable
         for name in ("theLockKeyIsMadeOffTheMainThreadUnderTheAccountLock", "theCallerNeverWaitsForTheKey", "noLayerMakesNoKey"):
             self.assertIn(f"fun {name}()", kotlin)
         timing = common.read_text(common.ROOT / "shared/src/commonTest/kotlin/com/starucation/core/session/LockTimingTest.kt")

@@ -3,6 +3,7 @@ package com.starucation.core.ios
 import com.starucation.core.platform.PlatformLock
 import com.starucation.core.state.MINIMAL_DEMO
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.runBlocking
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
