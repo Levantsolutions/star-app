@@ -131,7 +131,7 @@ final class StarDemoShellRenderTests: XCTestCase {
     func testTheRetryHoldsTheGuardUntilTodayReloads() async throws {
         let core = try makeApp()
         defer { core.close() }
-        let shell = try openShell(core, "river-guardian")
+        let shell = try await openShellAwaiting(core, "river-guardian")
         defer { shell.close() }
         let tally = StarTryTally()
         let once = StarOneTry()
@@ -212,6 +212,20 @@ final class StarDemoShellRenderTests: XCTestCase {
             let said = StarShellBell.spoken(count, .arabic, arabic)
             XCTAssertNil(said.rangeOfCharacter(from: CharacterSet(charactersIn: "٠١٢٣٤٥٦٧٨٩")), "Western digits at \(count)")
         }
+    }
+
+    /// [openShell] for an async test: it waits with Task.sleep, which gives the main queue back, so the core's
+    /// main-thread work can run. Spinning RunLoop.main from a task on the main actor does not run it (#280's first run).
+    private func openShellAwaiting(_ core: IosApp, _ persona: String) async throws -> IosShell {
+        core.model.startDemo(personaId: persona)
+        XCTAssertTrue(core.screenKind().isDemoShell, persona)
+        let shell = try XCTUnwrap(core.openDemoShell(), persona)
+        try await waitUntil {
+            shell.today(months: StarToday.monthsShort(nil), datePattern: "{d} {m} {y}").todayPhase != TodayPhase.loading
+        }
+        XCTAssertEqual(TodayPhase.ready, shell.today(months: StarToday.monthsShort(nil), datePattern: "{d} {m} {y}").todayPhase,
+                       "Today loaded for \(persona)")
+        return shell
     }
 
     private func waitUntil(_ done: () -> Bool) async throws {
