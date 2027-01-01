@@ -58,8 +58,8 @@ class IosLockLayerTest {
     }
 
     private fun graph(layer: LockLayerSeam?, lock: PlatformLock, background: CoroutineDispatcher? = null) =
-        IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0", lockLayer = layer,
-                    lockRun = if (background == null) LockRun(lock) else LockRun(lock, background))
+        IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0",
+                    lockRun = if (background == null) LockRun(lock, layer = layer) else LockRun(lock, background, layer))
 
     @Test
     fun theLockKeyIsMadeOffTheMainThreadUnderTheAccountLock() = runBlocking {

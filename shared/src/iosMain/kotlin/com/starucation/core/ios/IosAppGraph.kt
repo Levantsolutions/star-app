@@ -13,6 +13,7 @@ import com.starucation.core.platform.PlatformLock
 import com.starucation.core.platform.systemNowMillis
 import com.starucation.core.session.AppServices
 import com.starucation.core.session.SchoolSession
+import com.starucation.core.update.AppVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -54,11 +55,17 @@ class IosAppGraph(
      * path's session store (I8b) says otherwise, a session this graph was given is live.
      */
     private val sessionLive: (SchoolSession) -> Boolean = { true },
-    /** The app lock's data-key layer (I5f2a, D-333), Swift's StarLockLayer; null keeps no lock key. */
-    private val lockLayer: LockLayerSeam? = null,
-    /** The account lock and the lock key's background dispatcher (D-333); a test may pass its own. */
+    /** The account lock, the lock key's background dispatcher and the data-key layer (D-333); a test may pass its own. */
     private val lockRun: LockRun = LockRun(),
+    /**
+     * The process's one config run (D-334): the verified stored config the update-required read and the demo prefer.
+     * An iOS build pins no keys (D-325), so nothing stored is used; a test passes its own.
+     */
+    internal val config: IosConfigRun = IosConfig.run,
 ) : AppServices {
+    /** The app lock's data-key layer (I5f2a, D-333), Swift's StarLockLayer; null keeps no lock key. */
+    private val lockLayer: LockLayerSeam? = lockRun.layer
+
     /** Held by every offline-copy and lock-layer call (R3's E-L1 on #278); I8b's sign-out wipe takes it too (D-152). */
     private val accountLock: PlatformLock = lockRun.lock
 
@@ -68,24 +75,37 @@ class IosAppGraph(
     override val demoProgress: DemoProgress = DemoProgress(demoStore)
 
     /**
-     * The demo dataset, read once. Missing, unreadable or not parsing, it is null and the demo is not offered: never an
-     * empty demo, and never a failure at the first demo role (the liaison's terms for the bundled file, D-345).
+     * The bundled demo dataset, read once. Missing, unreadable or not parsing, it is null and the demo is not offered:
+     * never an empty demo, and never a failure at the first demo role (the liaison's terms for the bundled file, D-345).
      */
-    private val demo: DemoDataset? = demoText?.let { text -> runCatching { DemoDataset.parse(text) }.getOrNull() }
+    private val bundledDemo: DemoDataset? = demoText?.let { text -> runCatching { DemoDataset.parse(text) }.getOrNull() }
 
-    /** Whether this build offers the demo: it has a dataset that parses. */
-    val offersDemo: Boolean get() = demo != null
+    /**
+     * Whether this build offers the demo: its bundled dataset parses. Read on the main thread when the app is made, so
+     * it never reads the config store; Android's also counts a signed dataset (D-334 records the one difference).
+     */
+    val offersDemo: Boolean get() = bundledDemo != null
 
     /** One transport for the run, as Android's graph keeps one: each `api()` shares it (the I8a review's M3). */
     private val sharedTransport: HttpTransport by lazy(transport)
 
     override fun api(): MobileApi = MobileApi(sharedTransport, host, appVersion, delay = { delay(it) }, platform = DevicePlatform.IOS)
 
-    /** The signed config's minimum version is I6's; until then no config asks for an update. */
-    override fun updateRequiredByConfig(): Boolean = false
+    /**
+     * True when the verified config asks for a newer app than this one (D-334), as Android's `updateRequiredByConfig`:
+     * only a config D-325's checks accepted; none, damaged or refused is false. Read at a start, off the main thread.
+     */
+    override fun updateRequiredByConfig(): Boolean {
+        val min = config.verified()?.config?.minAppVersionIos ?: return false
+        return runCatching { AppVersion.parse(appVersion) < min }.getOrDefault(false)
+    }
 
-    /** Only reached with [offersDemo] (AppModel opens the demo only when the platform offers it). */
-    override fun demoDataset(): DemoDataset = checkNotNull(demo) { "no demo in this build" }
+    /**
+     * The newest valid demo data (D-334), as Android's `demoOrNull`: the verified config's own dataset if any, else the
+     * bundled copy. Read when a demo starts, so a run while a demo is open changes nothing it shows. Only reached with
+     * [offersDemo] (AppModel opens the demo only when the platform offers it).
+     */
+    override fun demoDataset(): DemoDataset = checkNotNull(config.verified()?.demo ?: bundledDemo) { "no demo in this build" }
 
     /** No session store until I5d: a start finds none. */
     override fun savedSession(): SchoolSession? = null
