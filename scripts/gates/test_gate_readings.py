@@ -7355,7 +7355,8 @@ class D334ConfigRunTest(unittest.TestCase):
         for name, text in (("iosApp/StarApp/ShellView.swift", self.swift()["iosApp/StarApp/ShellView.swift"] + probe),
                            (app, self.swift()[app].replace(".onChange(of: phase)", ".onChange(of: self.phase)")),
                            (app, self.swift()[app].replace(".onChange(of: phase)", ".onChange(of: phase, perform: nil)")),
-                           (app, self.swift()[app] + "\nlet probe = [1].firstIndex(of: 1)\n")):
+                           (app, self.swift()[app] + "\nlet probe = [1].firstIndex(of: 1)\n"),
+                           (app, self.swift()[app].replace(".onChange(of: phase)", ".onReceive(of: phase)"))):
             with self.subTest(name=name, text=text[-80:]):
                 self.assertTrue(any("a Swift name outside the closed list: of " in p
                                     for p in privacy_gate.swift_allowlist_problems(name, text)), name)
