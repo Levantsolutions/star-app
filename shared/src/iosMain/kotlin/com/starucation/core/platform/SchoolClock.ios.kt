@@ -40,10 +40,19 @@ private class FoundationSchoolClock(private val now: () -> Long) : SchoolClock {
         return isoUtcSeconds((local - offset) * MILLIS_PER_SECOND)
     }
 
-    private fun localMillis(tz: NSTimeZone): Long = now().let { it + offsetSeconds(tz, it.floorDiv(MILLIS_PER_SECOND)) * MILLIS_PER_SECOND }
+    override fun momentOf(iso: String, zone: String?): SchoolMoment? {
+        val local = wallMillis(zoneOf(zone), parseIsoInstantMillis(iso) ?: return null)
+        val minute = local.mod(MILLIS_PER_DAY) / MILLIS_PER_MINUTE
+        return SchoolMoment(epochDayToDate(local.floorDiv(MILLIS_PER_DAY)), clockText(minute / MINUTES_PER_HOUR, minute % MINUTES_PER_HOUR))
+    }
+
+    private fun localMillis(tz: NSTimeZone): Long = wallMillis(tz, now())
 
     private fun zoneOf(zone: String?): NSTimeZone = zone?.let { NSTimeZone.timeZoneWithName(it) } ?: NSTimeZone.localTimeZone
 }
+
+/** [millis] on the wall clock of [tz]: the instant plus the zone's offset at that instant. */
+private fun wallMillis(tz: NSTimeZone, millis: Long): Long = millis + offsetSeconds(tz, millis.floorDiv(MILLIS_PER_SECOND)) * MILLIS_PER_SECOND
 
 /** The zone's offset from UTC, in seconds, at [epochSecond]. */
 private fun offsetSeconds(tz: NSTimeZone, epochSecond: Long): Long =

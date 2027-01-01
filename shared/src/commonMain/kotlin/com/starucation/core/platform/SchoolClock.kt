@@ -30,7 +30,19 @@ interface SchoolClock {
      * `java.time` does, on both platforms).
      */
     fun instantOf(zone: String?, day: CalendarDate, clock: String): String
+
+    /**
+     * The school day and clock time of the platform instant [iso] in [zone] (I10-0, D-370): what Android's screens read
+     * as `schoolDate` and `schoolClock`, so a date or a time on a card reads as the school means it on both platforms.
+     * The text is read by [parseIsoInstantMillis], the one common reader, so both platforms refuse the same texts;
+     * null when it reads none. Only the zone's offset at that instant comes from the platform. A zone that is null or
+     * unknown is the device's own zone, as for [today].
+     */
+    fun momentOf(iso: String, zone: String?): SchoolMoment?
 }
+
+/** An instant where the school is: its calendar [day] and its clock time "HH:mm", 24-hour, Western digits. */
+data class SchoolMoment(val day: CalendarDate, val clock: String)
 
 /** A school clock whose "now" is [nowMillis]: the real time in the app, a fixed one in tests. */
 expect fun schoolClockAt(nowMillis: () -> Long): SchoolClock
