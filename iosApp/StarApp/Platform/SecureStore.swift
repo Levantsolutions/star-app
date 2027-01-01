@@ -24,6 +24,9 @@ enum StarStoreEntry: String, CaseIterable {
     // I5e (D-330, the liaison's Q1): the offline files' AES key, in the offline store; Android's counterpart is the
     // Keystore-wrapped keyset in its preferences, not a SecureStore entry.
     case offlineKey = "offline-key"
+    // I5f2a (D-333, the liaison's ruling under D-324): the lock's wrapped data key, Android LockLayer's WRAPPED
+    // ("lock-data-key") in the lock store, base64 of the lock key's wrap and nothing else.
+    case lockDataKey = "lock-data-key"
     // I9c1 (D-351): the language chosen under More > Language, one of en, ar, fr and de, in the choices store
     case chosenLanguage = "language"
 }
@@ -109,12 +112,13 @@ final class StarSecureStore {
 
     /// Run at launch, before anything reads (D-324). Keychain items outlive the app, unlike Android's files, so a
     /// reinstall could find an old session: without the set-up marker in the app's own container, every store is
-    /// cleared first, and only when every store cleared is the marker written (empty, excluded from backup), so a wipe
+    /// cleared first, with the app lock's key (D-333: both always run), and only when every one cleared is the marker
+    /// written (empty, excluded from backup), so a wipe
     /// that fails is tried again at the next launch (the review of I5d, S-M2). A folder that cannot be found, or a marker that
     /// cannot be written, clears every launch: fail closed, and the user is signed out each time.
     static func prepare(folder: URL? = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                                      appropriateFor: nil, create: true),
-                        wipe: () -> Bool = StarSecureStore.clearAll) {
+                        wipe: () -> Bool = { let stores = StarSecureStore.clearAll(); let key = StarEnclaveLockKey().delete(); return stores && key }) {
         let files = FileManager.default
         guard var marker = folder?.appendingPathComponent("set-up") else {
             _ = wipe()

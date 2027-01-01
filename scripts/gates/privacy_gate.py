@@ -181,7 +181,7 @@ SWIFT_IO_ALLOWED = {
         "SecItemCopyMatching", "SecItemDelete", "kSecClass", "kSecClassKey", "kSecAttrApplicationTag", "kSecAttrKeyType",
         "kSecAttrKeyTypeECSECPrimeRandom", "kSecAttrKeySizeInBits", "kSecAttrTokenID", "kSecAttrTokenIDSecureEnclave",
         "kSecReturnRef", "kSecMatchLimit", "kSecMatchLimitOne", "kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly",
-        "kSecAttrIsPermanent", "kSecAttrAccessControl", "kSecPrivateKeyAttrs"}),
+        "kSecAttrIsPermanent", "kSecAttrAccessControl", "kSecPrivateKeyAttrs", "kSecRandomDefault"}),
     # I5e (D-330): the offline copy's one folder, its sealed files read and written whole, and their removal
     SWIFT_FILES_FILE: frozenset({"FileManager", "applicationSupportDirectory", "setResourceValues", "contentsOf",
                                  "write", "open", "fileExists"}),
@@ -1533,7 +1533,11 @@ SWIFT_FILE_API = {
         # the liaison's ruling b: making and opening refuse the main thread
         "Thread", "isMainThread",
         # R3's M1 on #282: the Keychain's status read three ways
-        "OSStatus"}),
+        "OSStatus",
+        # D-333: the data-key layer: the one random call, best-effort zeroing, the seam it implements, and its wrapped
+        # key kept as base64
+        "LockLayerSeam", "SecRandomCopyBytes", "kSecRandomDefault", "withUnsafeMutableBytes", "baseAddress",
+        "resetBytes", "base64Encoded", "base64EncodedString"}),  # `NSObject`: every file's
     SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
@@ -1571,6 +1575,8 @@ SWIFT_FILE_API = {
         "path", "reduce", "into",  # `append`, `Array`, `count`: every file's since D-348
         # R3's E-M1 and E-L2 on #278: the core's three-way read, a missing file told apart, a key that is 32 bytes
         "EntryRead", "EntryOutcome", "outcome", "entryText", "present", "missing", "unreadable", "fileExists", "flatMap",
+        # D-333: the lock's values, "L1:" split off before the base64
+        "components", "separatedBy",
         "WritingOptions"}),  # `Int`, `size`, `to`, `hasPrefix`, `NSObject`: every file's
     SWIFT_COVER_WINDOW_FILE: frozenset({
         "UIScene", "willDeactivateNotification", "didActivateNotification", "didDisconnectNotification",
@@ -1803,7 +1809,7 @@ SWIFT_APP_TYPES = frozenset({
     "StarLanguageChoiceRow", "StarLanguageHold", "StarLanguageKeep", "StarLanguageView",
     "ShellCover", "ShellRoot", "ShellView", "ShellWordmark", "StarAccentColors", "StarAccents", "StarApp",
     "StarAppState", "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarCoverWindow",
-    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection", "StarEnclaveLockKey", "StarEncryptedFiles", "StarLockAlgorithm", "StarLockKeyProvider", "StarLockKeyRead",
+    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection", "StarEnclaveLockKey", "StarEncryptedFiles", "StarLockAlgorithm", "StarLockKeyProvider", "StarLockKeyRead", "StarLockLayer",
     "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts", "StarLanguage", "StarListRow", "StarLook",
     "StarMark", "StarMoreView", "StarNothingWaitingPicture", "StarNotice", "StarNotifications",
     "StarNotificationsView", "StarOneTry", "StarPressStyle", "StarPrimaryButton", "StarPrivateField",
@@ -1848,9 +1854,11 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                      "unwrap", "wrap",}),  # D-332: the lock key
     "StarLockAlgorithm": frozenset({"wrapping",}),  # D-332: the one algorithm
     "StarLockKeyRead": frozenset({"absent", "found", "unavailable",}),  # R3's M1 on #282: the key's three-way read
+    "StarLockLayer": frozenset({"closeKey", "dataKey", "holdsWrappedKey", "isOpen", "keys", "makeKey", "openKey", "openWords",
+                                "randomKey", "replaceKey", "sealWords", "turnOff", "turnOn", "zero",}),  # D-333: the data-key layer
     "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),  # D-332: the provider's contract
-    "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "madeKey", "put", "read",
-                                     "reading", "symmetric", "writeOptions",}),  # D-330: the offline copy's files
+    "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "lockOpen", "lockSeal", "madeKey",
+                                     "put", "read", "reading", "symmetric", "utf8Words", "writeOptions",}),  # D-330: the offline copy's files
     "StarDemoLine": frozenset({"app", "body", "region", "roleName", "scheme", "shown",}),
     "StarDemoPicker": frozenset({"hold",  # D-351: More > Language
         "app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
@@ -1907,7 +1915,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarStoreEntry": frozenset({"chosenLanguage",  # D-351: More > Language
         "appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
                                  "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey",
-                                 "sessions", "offlineKey",}),  # D-330: the offline files' key
+                                 "sessions", "offlineKey", "lockDataKey",}),  # D-330: the offline files' key; D-333: the lock's wrapped data key
     "StarStoreName": frozenset({"choices",  # D-351: More > Language
         "checkout", "demo", "lock", "offline", "pending", "pending2", "session",}),
     "StarStoreRead": frozenset({"absent", "found", "unavailable",}),
@@ -1977,6 +1985,7 @@ SWIFT_APP_LOCALS = frozenset({
     "support", "sealed", "box", "plain", "listed", "byte", "encoded",  # D-330
     "usable", "stored",  # R3's E-M1 and E-L2 on #278
     "dataKey", "wrapped", "privateKey", "access", "privateAttributes", "attributes",  # D-332: the lock key
+    "parts", "raw", "stores", "provider",  # D-333: the data-key layer, its seal, and the launch wipe
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's

@@ -180,4 +180,31 @@ final class StarEncryptedFilesTests: XCTestCase {
         XCTAssertEqual(32, Data(base64Encoded: made)?.count)
         XCTAssertEqual("demo", words(files, "copy:homework"))
     }
+
+    /// D-333 (the liaison's condition 2): the lock's values in Android LockLayer's format, "L1:" and the standard base64
+    /// of nonce (12), ciphertext and tag (16), the entry's name as the authenticated data.
+    func testTheLockSealRoundTripsInAndroidsFormat() throws {
+        let key = Data((0 ..< 32).map { UInt8($0) })
+        let sealed = try XCTUnwrap(StarEncryptedFiles.lockSeal("demo session", key, "sessions"))
+        XCTAssertTrue(sealed.hasPrefix("L1:"))
+        let bytes = try XCTUnwrap(Data(base64Encoded: sealed.components(separatedBy: "L1:")[1]))
+        XCTAssertEqual(12 + Data("demo session".utf8).count + 16, bytes.count, "nonce, ciphertext, tag")
+        XCTAssertEqual("demo session", StarEncryptedFiles.lockOpen(sealed, key, "sessions"))
+        XCTAssertNotEqual(sealed, StarEncryptedFiles.lockSeal("demo session", key, "sessions"), "a fresh nonce each time")
+    }
+
+    func testTheLockSealOpensForItsKeyAndEntryAlone() throws {
+        let key = Data((0 ..< 32).map { UInt8($0) })
+        let sealed = try XCTUnwrap(StarEncryptedFiles.lockSeal("demo session", key, "sessions"))
+        XCTAssertNil(StarEncryptedFiles.lockOpen(sealed, key, "offline-key"), "another entry")
+        XCTAssertNil(StarEncryptedFiles.lockOpen(sealed, Data(repeating: 9, count: 32), "sessions"), "another key")
+        var bytes = try XCTUnwrap(Data(base64Encoded: sealed.components(separatedBy: "L1:")[1]))
+        bytes[bytes.count - 1] ^= 0x01
+        XCTAssertNil(StarEncryptedFiles.lockOpen("L1:" + bytes.base64EncodedString(), key, "sessions"), "a tampered byte")
+        XCTAssertNil(StarEncryptedFiles.lockOpen(sealed.components(separatedBy: "L1:")[1], key, "sessions"), "no prefix")
+        XCTAssertNil(StarEncryptedFiles.lockOpen(sealed, Data(repeating: 1, count: 16), "sessions"), "a short key")
+        XCTAssertNil(StarEncryptedFiles.lockSeal("demo", Data(repeating: 1, count: 16), "sessions"), "a short key seals nothing")
+        XCTAssertNil(StarEncryptedFiles.lockSeal("demo", key, ""), "an entry with no name seals nothing")
+        XCTAssertNil(StarEncryptedFiles.lockOpen(sealed, key, ""))
+    }
 }

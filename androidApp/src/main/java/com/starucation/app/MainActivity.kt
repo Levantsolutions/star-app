@@ -64,6 +64,7 @@ import com.starucation.core.state.ShellMemory
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
+import com.starucation.core.session.lockDue
 import com.starucation.core.state.keep
 import com.starucation.core.state.restore
 import com.starucation.app.ui.screens.SignInScreen
@@ -239,8 +240,8 @@ class MainActivity : FragmentActivity() {
     private fun awayLongEnough(): Boolean {
         val at = prefs.getLong("backgroundedAt", 0L)
         val now = System.currentTimeMillis()
-        // A clock set backwards counts as away, so changing the time cannot skip the lock.
-        return at != 0L && (now - at >= LOCK_AFTER_MILLIS || now < at)
+        // A clock set backwards counts as away, so changing the time cannot skip the lock (the shared rule, D-333).
+        return lockDue(at, now)
     }
 
     // ---- preferences --------------------------------------------------------
@@ -578,7 +579,7 @@ class MainActivity : FragmentActivity() {
         private const val LOCKED_KEY = "lockedOpen"
         /** Open activities in this process: the data key is closed for good only when the last one finishes (D-142). */
         private val liveWindows = java.util.concurrent.atomic.AtomicInteger(0)
-        const val LOCK_AFTER_MILLIS = 5 * 60 * 1000L
+        const val LOCK_AFTER_MILLIS = com.starucation.core.session.LOCK_AFTER_MILLIS
     }
 }
 

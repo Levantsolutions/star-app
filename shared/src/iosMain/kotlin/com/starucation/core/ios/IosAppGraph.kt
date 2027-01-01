@@ -10,11 +10,14 @@ import com.starucation.core.host.ApiHost
 import com.starucation.core.net.HttpTransport
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.platform.PlatformLock
-import com.starucation.core.platform.platformLock
 import com.starucation.core.platform.systemNowMillis
 import com.starucation.core.session.AppServices
 import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The iOS app's graph for [com.starucation.core.state.AppModel] (I8a, D-345): Android's `AppGraph` for the demo path.
@@ -51,7 +54,14 @@ class IosAppGraph(
      * path's session store (I8b) says otherwise, a session this graph was given is live.
      */
     private val sessionLive: (SchoolSession) -> Boolean = { true },
+    /** The app lock's data-key layer (I5f2a, D-333), Swift's StarLockLayer; null keeps no lock key. */
+    private val lockLayer: LockLayerSeam? = null,
+    /** The account lock and the lock key's background dispatcher (D-333); a test may pass its own. */
+    private val lockRun: LockRun = LockRun(),
 ) : AppServices {
+    /** Held by every offline-copy and lock-layer call (R3's E-L1 on #278); I8b's sign-out wipe takes it too (D-152). */
+    private val accountLock: PlatformLock = lockRun.lock
+
     override val host: ApiHost = ApiHost.production
 
     /** One for the run: the store keeps no file another instance could read, unlike Android's. */
@@ -99,11 +109,14 @@ class IosAppGraph(
             claimOfflineCopy(files, s, live = { sessionLive(s) }, nowMillis = ::systemNowMillis, lock = accountLock)
         } ?: KeepsNothing
 
+    /** The lock key's background work; ended with the graph's run. */
+    private val lockScope = CoroutineScope(SupervisorJob() + lockRun.background)
+
     /**
-     * Held by every offline-copy call and by every clear (Android's accountLock, R3's E-L1 on #278): I8b's sign-out wipe
-     * takes it too, so nothing wiped is written again (D-152).
+     * The one place the lock key is made (D-333, the liaison's condition 3): ahead of a sign-in, on the background
+     * dispatcher, under the account lock, so two first calls make one key; nothing waits for it. A test joins the job.
      */
-    private val accountLock: PlatformLock = platformLock()
+    fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }
 
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
 

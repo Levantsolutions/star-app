@@ -88,6 +88,30 @@ final class StarSecureStoreTests: XCTestCase {
         XCTAssertTrue(StarSecureStore.clearAll())
     }
 
+    /// D-333 (the liaison's conditions on the wipe): the stores and the lock key are both cleared whichever fails, and a
+    /// lock key that would not go leaves no marker, so the next launch wipes again; the default wipe clears the lock's
+    /// wrapped data key with the rest, and no lock key kept counts as gone.
+    func testAFailedLockKeyDeleteWritesNoMarker() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var ran: [String] = []
+        StarSecureStore.prepare(folder: folder, wipe: {
+            ran.append("stores")
+            let stores = true
+            ran.append("lock key")
+            let key = false
+            return stores && key
+        })
+        XCTAssertEqual(["stores", "lock key"], ran)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("set-up").path))
+        XCTAssertTrue(StarEnclaveLockKey().delete(), "no lock key kept counts as gone, so a phone with none writes the marker")
+        XCTAssertTrue(StarSecureStore(store: .lock).put(.lockDataKey, "left by an earlier install"))
+        StarSecureStore.prepare(folder: folder)
+        XCTAssertEqual(.absent, StarSecureStore(store: .lock).read(.lockDataKey))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("set-up").path))
+    }
+
     // Not executed: a read while the device is locked fails (WhenUnlockedThisDeviceOnly); the simulator cannot lock.
 }
 
