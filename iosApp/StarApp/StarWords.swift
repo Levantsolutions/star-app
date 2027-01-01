@@ -130,6 +130,28 @@ enum StarWordKey: String, CaseIterable {
     case themePlum = "theme_plum"
     case themeGraphite = "theme_graphite"
     case moduleHomework = "module_homework"
+    // D-354: the onboarding pages that send nothing (Onboarding.kt's Welcome, ChallengeEnded, Refusal, UpdateRequired)
+    case welcomeTitle = "welcome_title"
+    case welcomeBody = "welcome_body"
+    case welcomeExploreDemo = "welcome_explore_demo"
+    case versionLine = "app_version"
+    case twoStepTitle = "two_step_title"
+    case twoStepEnded = "two_step_ended"
+    case startAgainWords = "start_again"
+    case refusalPlatformTitle = "refusal_platform_title"
+    case refusalPlatformBody = "refusal_platform_body"
+    case refusalStudentTitle = "refusal_student_title"
+    case refusalStudentBody = "refusal_student_body"
+    case refusalClosedTitle = "refusal_closed_title"
+    case refusalClosedBody = "refusal_closed_body"
+    case refusalTwoStepTitle = "refusal_two_step_title"
+    case refusalTwoStepBody = "refusal_two_step_body"
+    case refusalPasswordTitle = "refusal_password_title"
+    case refusalPasswordBody = "refusal_password_body"
+    case refusalUnknownTitle = "refusal_unknown_title"
+    case refusalUnknownBody = "refusal_unknown_body"
+    case updateRequiredTitle = "update_required_title"
+    case updateRequiredBody = "update_required_body"
 }
 
 /// The app's one reader of the wording catalogue (D-346, the liaison's G8 terms): a key's words in the shown language

@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(23, len(app))  # D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(25, len(app))  # D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api, exact = set(), set()
         for r, s in app:
@@ -6622,6 +6622,8 @@ class D346WordsTest(unittest.TestCase):
         through_core = set(re.findall(r'Role\.\w+ -> "(role_\w+)"', kotlin))
         # Today's words reach it through the shared core's TodayFrame (D-348), each held by D348TodayTest.
         through_core |= D348TodayTest.core_keys()[0]
+        # D-354: the onboarding pages' words reach it through the shared core's OnboardingFrame, held by D354OnboardingTest
+        through_core |= D354OnboardingTest.core_keys()
         unused = [n for n, k in names.items() if k not in through_core and not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
         self.assertEqual([], unused)
 
@@ -8285,6 +8287,104 @@ class D352ChoicesTest(unittest.TestCase):
         self.assertNotIn("StarThemes.", kit)
 
 
+class D354OnboardingTest(unittest.TestCase):
+    """I8b2a (D-354): the onboarding pages that send nothing, keep nothing and show Android's words."""
+
+    FRAME = "shared/src/commonMain/kotlin/com/starucation/core/state/OnboardingFrame.kt"
+    PAGES = "iosApp/StarApp/StarOnboarding.swift"
+    FORM = "iosApp/StarApp/StarFormScreen.swift"
+    SENDS = ("chooseSignIn", "signIn", "submitCode", "setUpTwoStep", "submitNewPassword")
+
+    @classmethod
+    def core_keys(cls) -> set:
+        """The keys OnboardingFrame names."""
+        kotlin = common.read_text(common.ROOT / cls.FRAME)
+        return set(re.findall(r'Words\("(\w+)"', kotlin)) | set(re.findall(r'"(refusal_\w+)"', kotlin))
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def test_the_words_are_androids_in_both_languages(self):
+        keys = self.core_keys()
+        self.assertEqual(19, len(keys))  # Welcome 3 (the version included), the challenge 2, six refusals 12, Update required 2
+        words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+        block = words[words.index("    // D-354"):words.index("}", words.index("    // D-354"))]
+        cased = set(re.findall(r'case \w+ = "(\w+)"', block))
+        self.assertTrue(keys <= cased, keys - cased)
+        self.assertEqual({"welcome_explore_demo", "start_again"}, cased - keys)  # the two the page names itself
+        english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+        arabic = common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml")
+        for key in sorted(cased):
+            with self.subTest(key=key):
+                self.assertIn(f'<string name="{key}">', english)
+                self.assertIn(f'<string name="{key}">', arabic)
+        # Welcome has no Sign in in I8b2a (the liaison's ruling): neither its words nor a key for them
+        self.assertNotIn("sign_in", block)
+        self.assertNotIn("signIn", common.read_text(common.ROOT / self.PAGES))
+
+    def test_no_page_sends_or_keeps(self):
+        files = self.files()
+        self.assertEqual([], manifest_gate.ios_onboarding_problems(files))
+        for call in self.SENDS:
+            for where in (self.PAGES, "iosApp/StarApp/ShellView.swift", "iosApp/StarApp/StarToday.swift"):
+                with self.subTest(call=call, where=where):
+                    planted = dict(files)
+                    planted[where] += f"\nfunc starPlanted(_ app: IosApp) {{ app.model.{call}() }}\n"
+                    self.assertIn(f"calls the model's {call}, which sends",
+                                  "\n".join(manifest_gate.ios_onboarding_problems(planted)))
+        for where, line in ((self.PAGES, "StarTextField(labelled: a, holding: $b, kind: StarFieldKind.plain)"),
+                            (self.PAGES, "SecureField(a, text: $b)"), (self.FORM, "UserDefaults.standard"),
+                            (self.FORM, "StarSecureStore(store: StarStoreName.session)"), (self.PAGES, "@AppStorage(\"a\") var b = 1")):
+            with self.subTest(line=line):
+                planted = dict(files)
+                planted[where] += "\nlet starPlanted = { " + line + " }\n"
+                self.assertIn("an onboarding page holds no field and keeps nothing",
+                              "\n".join(manifest_gate.ios_onboarding_problems(planted)))
+        # a comment that names a send is no call
+        quiet = dict(files)
+        quiet[self.PAGES] += "\n// signIn( comes with I8b2b\n"
+        self.assertEqual([], manifest_gate.ios_onboarding_problems(quiet))
+
+    def test_the_root_takes_its_three_screen_changes(self):
+        files = self.files()
+        shell = "iosApp/StarApp/ShellView.swift"
+        for old, new in (("core.model.openDemo(schoolId: nil)", "core.model.endDemo()"),
+                         ("core.model.startAgain()", "core.model.openDemo(schoolId: nil)"),
+                         ("core.model.backToWelcome()", "core.model.startAgain()"),
+                         ("} else if let showing = held.app.onboarding() {", "} else if let showing = held.app.onboarding(), true {")):
+            with self.subTest(new=new):
+                planted = dict(files)
+                self.assertEqual(1, planted[shell].count(old), old)
+                planted[shell] = planted[shell].replace(old, new, 1)
+                self.assertIn("the root's onboarding page takes only its three screen changes",
+                              "\n".join(manifest_gate.ios_onboarding_problems(planted)))
+        gone = {k: v for k, v in files.items() if k != self.FORM}
+        self.assertIn(f"{self.FORM}: missing", "\n".join(manifest_gate.ios_onboarding_problems(gone)))
+
+    def test_the_main_runs_the_onboarding_rule(self):
+        root = common.ROOT
+        ios = [common.rel(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")]
+        base = {name: common.read_text(root / name) for name in ios + [
+            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt"]}
+        base.update({name: (root / name).read_bytes() for name in manifest_gate.XCODE_SHARED_RESOURCES})
+        code, out = run_main(manifest_gate, base)
+        self.assertNotIn("which sends", out)
+        planted = dict(base, **{self.PAGES: base[self.PAGES] + "\nfunc starPlanted(_ app: IosApp) { app.model.chooseSignIn() }\n"})
+        code, out = run_main(manifest_gate, planted)
+        self.assertEqual(1, code, out)
+        self.assertIn(f"{self.PAGES}: calls the model's chooseSignIn, which sends", out)
+
+    def test_no_link_leaves_the_app(self):
+        # the liaison's ruling on departure 1: Privacy, "Open the website" and "Open the store" come later
+        for name in (self.PAGES, self.FORM):
+            text = common.read_text(common.ROOT / name)
+            with self.subTest(name=name):
+                self.assertIsNone(re.search(r"openURL|(?<![\w.])Link\s*\(|UIApplication|https?:", text))
+        words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+        for key in ("privacy_notice", "open_school_website", "update_open_store"):
+            self.assertNotIn(f'"{key}"', words)
+
+
 class D353AppearanceTest(unittest.TestCase):
     """I9c2b (D-353): the Appearance sheet, its kept choices and their reach."""
 
@@ -8434,7 +8534,9 @@ class D353AppearanceTest(unittest.TestCase):
         words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
         english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
         arabic = common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml")
-        block = words[words.index("// D-353: the Appearance sheet"):words.index("}", words.index("// D-353: the Appearance sheet"))]
+        start = words.index("// D-353: the Appearance sheet")
+        # the D-353 block ends at the next decision's block (D-354's onboarding words) or the enum's end
+        block = words[start:min(words.index("}", start), words.find("    // D-354", start) % (len(words) + 1))]
         keys = re.findall(r'case (\w+)(?: = "(\w+)")?', block)
         self.assertEqual(19, len(keys))
         for case, raw in keys:

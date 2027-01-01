@@ -1470,6 +1470,8 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-354: the onboarding pages that send nothing (I8b2a)
+    "OnboardingFrame", "OnboardingPage", "backToSignIn", "backToWelcome", "challengeEnded", "offersDemo", "onboarding", "page", "pageBody", "pageTitle", "startAgain", "translateBy", "version", "welcome",
     # D-353: the Appearance sheet (I9c2b)
     "AccountKeyHashes", "DisplaySizeLine", "DisplaySizesKt", "DynamicTypeSize", "EnvironmentKey", "EnvironmentValues", "PresentationDetent", "_looks", "accessibility1", "accessibility2", "accessibility3", "accessibility4", "accessibility5", "displaySizeKey", "displaySizeNameOf", "dynamicTypeSize", "keptLines", "keptText", "large", "light", "newValue", "parseDisplaySizes", "personKey", "pickedSize", "preferredColorScheme", "presentationDetents", "rewriteDisplaySizes", "sheet", "small", "writeDisplaySizes", "xLarge", "xSmall", "xxLarge", "xxxLarge",
     # D-352: the kit choices and the family tile (I9c2a)
@@ -1827,6 +1829,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-354: the onboarding pages that send nothing (I8b2a)
+    "StarBrandLockup", "StarFormScreen", "StarOnboardingView", "StarWelcomePicture",
     # D-353: the Appearance sheet (I9c2b)
     "StarAppearanceApplied", "StarAppearanceButton", "StarAppearanceContent", "StarAppearanceHold", "StarAppearanceKeep", "StarAppearanceKeeping", "StarAppearanceOrder", "StarAppearancePreview", "StarAppearanceView", "StarDarkMode", "StarDisplaySize", "StarSectionTitle", "StarSizeBook", "StarThemeChips", "StarThemeKey",
     # D-352: the kit choices and the family tile (I9c2a)
@@ -1847,6 +1851,10 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "StarWelcomePicture": frozenset({"across", "body",}),  # D-354: the onboarding pages that send nothing (I8b2a)
+    "StarOnboardingView": frozenset({"body", "chosenTheme", "onBackToSignIn", "onBackToWelcome", "onDemo", "region", "say", "scheme", "shown", "shownPage",}),  # D-354: the onboarding pages that send nothing (I8b2a)
+    "StarFormScreen": frozenset({"backWords", "body", "chosenTheme", "onBack", "region", "scheme", "title",}),  # D-354: the onboarding pages that send nothing (I8b2a)
+    "StarBrandLockup": frozenset({"body", "chosenTheme", "region", "scheme",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarAppearanceContent": frozenset({"body", "chosenTheme", "hold", "region", "scheme", "shown", "sizeKey",}),  # D-353: the Appearance sheet (I9c2b)
     "StarThemeKey": frozenset({"defaultValue",}),  # D-353: the Appearance sheet (I9c2b)
     "StarThemeChips": frozenset({"body", "chosen", "onPick", "shown",}),  # D-353: the Appearance sheet (I9c2b)
@@ -1985,7 +1993,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "homeTab", "moreTab", "noticesTab", "of",}),
     "StarShownLanguage": frozenset({"body", "shown",}),
     "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
-    "StarSketch": frozenset({"disc", "mark", "markFolioLeft", "markFolioRight", "markOutline", "markStar",
+    "StarSketch": frozenset({"block", "classicBrand", "school",  # D-354: the onboarding pages that send nothing (I8b2a)
+        "disc", "mark", "markFolioLeft", "markFolioRight", "markOutline", "markStar",
                              "nothingWaiting", "outline", "sparkle",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
     "StarStoreEntry": frozenset({"chosenDarkMode", "chosenTheme", "displaySizes",  # D-353: the Appearance sheet (I9c2b)
@@ -2020,7 +2029,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"appearance", "appearancePreview", "appearancePreviewText", "appearanceTheme", "coloursDark", "coloursLight", "coloursMode", "coloursSystem", "displayDefault", "displayExtraLarge", "displayLarge", "displaySize", "displaySizeNote", "displaySmall", "moduleHomework", "themeClassic", "themeGraphite", "themeOcean", "themePlum",  # D-353: the Appearance sheet (I9c2b)
+    "StarWordKey": frozenset({"refusalClosedBody", "refusalClosedTitle", "refusalPasswordBody", "refusalPasswordTitle", "refusalPlatformBody", "refusalPlatformTitle", "refusalStudentBody", "refusalStudentTitle", "refusalTwoStepBody", "refusalTwoStepTitle", "refusalUnknownBody", "refusalUnknownTitle", "startAgainWords", "twoStepEnded", "twoStepTitle", "updateRequiredBody", "updateRequiredTitle", "versionLine", "welcomeBody", "welcomeExploreDemo", "welcomeTitle",  # D-354: the onboarding pages that send nothing (I8b2a)
+        "appearance", "appearancePreview", "appearancePreviewText", "appearanceTheme", "coloursDark", "coloursLight", "coloursMode", "coloursSystem", "displayDefault", "displayExtraLarge", "displayLarge", "displaySize", "displaySizeNote", "displaySmall", "moduleHomework", "themeClassic", "themeGraphite", "themeOcean", "themePlum",  # D-353: the Appearance sheet (I9c2b)
         "badgeOverflow",  # D-352: the kit choices
         "languageAr", "languageDe", "languageEn", "languageFr", "languageNote", "languageSystem", "settingsLanguage",  # D-351: More > Language
         "attendanceTryAgain", "brandWordmark", "cdBack", "cdNotifications", "dateDayMonthYear",
@@ -2044,6 +2054,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-354: the onboarding pages that send nothing (I8b2a)
+    "back", "backSaying", "classic", "ended", "fromLeft", "fromTop", "gable", "isWelcome", "onBackToSignIn", "onBackToWelcome", "onDemo", "onboard", "showing", "tall", "versionWords", "whenBack", "wide",
     # D-353: the Appearance sheet (I9c2b)
     "book", "by", "column", "labels", "lines", "loaded", "looks", "minScale", "mode", "modes", "phone", "step", "tag", "textScale", "themes", "under",
     # D-352: the kit choices and the family tile (I9c2a)

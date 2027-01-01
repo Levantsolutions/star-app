@@ -645,6 +645,22 @@ extension StarPrimaryButton {
     }
 }
 
+extension StarSecondaryButton {
+    /// For a screen's own file (memberwise labels are the kit file's alone, D-341): the second action (Welcome's demo,
+    /// a refusal's "Back to sign in", D-354).
+    init(saying: String, friendly: Bool = false, onTap: @escaping () -> Void) {
+        self.init(words: saying, friendly: friendly, onTap: onTap)
+    }
+}
+
+extension StarQuietButton {
+    /// For a screen's own file (memberwise labels are the kit file's alone, D-341): a quiet action, Back on a form page
+    /// (D-354).
+    init(saying: String, friendly: Bool = false, onTap: @escaping () -> Void) {
+        self.init(words: saying, friendly: friendly, onTap: onTap)
+    }
+}
+
 extension StarTextField {
     /// For a screen's own file (memberwise labels are the kit file's alone, D-341): a field with its label above, the
     /// text in [holding], of [kind] (More's search, D-349).
