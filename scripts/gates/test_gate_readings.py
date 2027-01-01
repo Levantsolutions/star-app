@@ -7349,10 +7349,17 @@ class D334ConfigRunTest(unittest.TestCase):
                 self.assertIn(f"{name}: runs or reads the config update", "\n".join(manifest_gate.ios_config_swift_problems(files)))
         self.assertIn('XCTAssertEqual(2, run.asked(), "the process start and the first activation, once each")',
                       self.swift()["iosApp/StarAppTests/StarAppTests.swift"])
-        # the one SDK label allowance is StarApp's alone
-        other = "iosApp/StarApp/ShellView.swift"
-        text = self.swift()[other] + "\nstruct Probe: View { var body: some View { EmptyView().onChange(of: 1) { _ in } } }\n"
-        self.assertTrue(any(": of " in p or "of (a decision" in p for p in privacy_gate.swift_allowlist_problems(other, text)))
+        # the one SDK label allowance: its exact text, in StarApp.swift alone. The same text in another file, or the label
+        # on another value or another call in StarApp.swift, is refused
+        probe = "\nstruct Probe: View { var body: some View { EmptyView().onChange(of: phase) { _ in } } }\n"
+        for name, text in (("iosApp/StarApp/ShellView.swift", self.swift()["iosApp/StarApp/ShellView.swift"] + probe),
+                           (app, self.swift()[app].replace(".onChange(of: phase)", ".onChange(of: self.phase)")),
+                           (app, self.swift()[app].replace(".onChange(of: phase)", ".onChange(of: phase, perform: nil)")),
+                           (app, self.swift()[app] + "\nlet probe = [1].firstIndex(of: 1)\n")):
+            with self.subTest(name=name, text=text[-80:]):
+                self.assertTrue(any("a Swift name outside the closed list: of " in p
+                                    for p in privacy_gate.swift_allowlist_problems(name, text)), name)
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(app, self.swift()[app]))
 
     def test_the_tests_hold_the_terms(self):
         tests = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosConfigRunTest.kt")
