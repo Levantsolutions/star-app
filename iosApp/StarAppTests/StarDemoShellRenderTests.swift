@@ -67,7 +67,8 @@ final class StarDemoShellRenderTests: XCTestCase {
                 // lines, or one drawn as its background alone, is flat canvas there
                 XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.2, bottom: 0.6),
                               "\(persona): Today under the greeting drew nothing, dark \(isDark)")
-                drawnTodays[isDark, default: []].append(try XCTUnwrap(image.pngData(), "the shell has no PNG"))
+                // R2's L2 on #281: Today itself, the band alone, so bars and a greeting that differ cannot pass for it
+                drawnTodays[isDark, default: []].append(try StarDemoShellRenderTests.band(image, top: 0.2, bottom: 0.6))
                 let attachment = XCTAttachment(image: image)
                 attachment.name = "demo_shell_\(persona)_\(isDark ? "dark" : "light")_\(language)"
                 attachment.lifetime = .keepAlways
@@ -253,6 +254,16 @@ final class StarDemoShellRenderTests: XCTestCase {
         XCTAssertEqual(first.greeting.stringName, next.greeting.stringName)
         XCTAssertEqual(first.needs.map { $0.itemId }, next.needs.map { $0.itemId })
         XCTAssertEqual(first.comingUp.map { $0.itemId }, next.comingUp.map { $0.itemId })
+    }
+
+    /// The PNG of [image]'s band from [top] to [bottom], as fractions of its height: the part the distinct check compares.
+    static func band(_ image: UIImage, top: CGFloat, bottom: CGFloat) throws -> Data {
+        let picture = try XCTUnwrap(image.cgImage, "the image has no bitmap")
+        let first = Int(CGFloat(picture.height) * top)
+        let last = Int(CGFloat(picture.height) * bottom)
+        let cut = try XCTUnwrap(picture.cropping(to: CGRect(x: 0, y: first, width: picture.width, height: last - first)),
+                                "the band did not crop")
+        return try XCTUnwrap(UIImage(cgImage: cut).pngData(), "the band has no PNG")
     }
 
     /// [openShell] for an async test: it waits with Task.sleep, which gives the main queue back, so the core's

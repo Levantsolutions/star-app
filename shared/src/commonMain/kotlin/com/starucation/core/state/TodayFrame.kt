@@ -50,19 +50,26 @@ class TodayFrame(
     val savedAt: Long?,
     val children: List<ChildChip>,
     val todayPhase: TodayPhase,
-    val needs: List<TodayLine>,
-    val needsMore: Words?,
-    /** The amber button's words and the line it opens; null when nothing waits or its module is not built. */
-    val amberWords: Words?,
-    val actionLine: TodayLine?,
-    val allClear: Boolean,
+    /** "Needs you today" with its one action (D-350: grouped, so the frame takes detekt's few inputs). */
+    private val waiting: TodayNeeds,
     val comingUp: List<TodayLine>,
     val lessons: List<TodayLine>,
-    /** Why the day did not load, with [todayPhase] FAILED: its words, whether it is a refusal, and whether to offer a retry. */
-    val problem: Words?,
-    val problemIsRefusal: Boolean,
-    val problemRetries: Boolean,
+    /** Why the day did not load, with [todayPhase] FAILED; null otherwise. */
+    private val trouble: LoadTrouble?,
 ) {
+    val needs: List<TodayLine> get() = waiting.lines
+    val needsMore: Words? get() = waiting.more
+
+    /** The amber button's words and the line it opens; null when nothing waits or its module is not built. */
+    val amberWords: Words? get() = waiting.amberWords
+    val actionLine: TodayLine? get() = waiting.actionLine
+    val allClear: Boolean get() = waiting.allClear
+
+    /** Why the day did not load: its words, whether it is a refusal, and whether to offer a retry. */
+    val problem: Words? get() = trouble?.words
+    val problemIsRefusal: Boolean get() = trouble?.isRefusal ?: false
+    val problemRetries: Boolean get() = trouble?.retries ?: false
+
     /** The amber button shows: it has words and the line it opens is built (D-348). */
     val showsAmber: Boolean get() = amberWords != null && actionLine != null
 
@@ -114,6 +121,22 @@ fun fillSlots(catalogued: String, args: List<String>): String {
     }
     return out.toString()
 }
+
+/** "Needs you today": its lines, the count past them, the amber button's words and line, and whether all is clear. */
+class TodayNeeds(
+    val lines: List<TodayLine>,
+    val more: Words?,
+    val amberWords: Words?,
+    val actionLine: TodayLine?,
+    val allClear: Boolean,
+)
+
+/** Why a list did not load (Android's LoadProblem): its words, whether it is a refusal, and whether a retry can help. */
+class LoadTrouble(val words: Words, val isRefusal: Boolean, val retries: Boolean)
+
+/** [error] as a load's trouble, in loadProblemText's words, or none without one. */
+fun loadTroubleOf(error: ApiError?): LoadTrouble? =
+    error?.let { LoadTrouble(loadProblemWords(it), isRefusal(it), isRetryable(it)) }
 
 class ChildChip(val id: String, val name: String, val isChosen: Boolean)
 
@@ -192,16 +215,16 @@ fun todayFrame(state: ShellState, role: Role, hour: Int, months: MonthNames, bui
             state.children.map { ChildChip(it.id, it.name, it.id == state.selectedChild) }
         } else emptyList(),
         todayPhase = phase,
-        needs = needs,
-        needsMore = if (more > 0) Words("home_need_more", count = more) else null,
-        amberWords = if (actionLine != null) actionFor else null,
-        actionLine = actionLine,
-        allClear = snap != null && waiting.isEmpty(),
+        waiting = TodayNeeds(
+            lines = needs,
+            more = if (more > 0) Words("home_need_more", count = more) else null,
+            amberWords = if (actionLine != null) actionFor else null,
+            actionLine = actionLine,
+            allClear = snap != null && waiting.isEmpty(),
+        ),
         comingUp = rest,
         lessons = lessons,
-        problem = (state.today as? Load.Failed)?.error?.let(::loadProblemWords),
-        problemIsRefusal = (state.today as? Load.Failed)?.error?.let(::isRefusal) ?: false,
-        problemRetries = (state.today as? Load.Failed)?.error?.let(::isRetryable) ?: false,
+        trouble = loadTroubleOf((state.today as? Load.Failed)?.error),
     )
 }
 

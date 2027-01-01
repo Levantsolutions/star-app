@@ -714,6 +714,10 @@ class ScreenshotPairsTest(unittest.TestCase):
         self.assertIn('XCTAssertEqual(4, Set(steps).count, "the picker\'s four steps drew the same image', picker)
         shell = (tests / "StarDemoShellRenderTests.swift").read_text(encoding="utf-8")
         self.assertIn('XCTAssertEqual(personas.count, Set(todays).count, "two personas drew the same Today', shell)
+        # R2's L2 on #281: the four are compared on Today's band alone, not the whole image
+        self.assertIn("drawnTodays[isDark, default: []].append(try StarDemoShellRenderTests.band(image, top: 0.2, bottom: 0.6))",
+                      shell)
+        self.assertNotIn("drawnTodays[isDark, default: []].append(try XCTUnwrap(image.pngData()", shell)
         for soft in ("XCTSkip", "XCTExpectFailure"):
             self.assertNotIn(soft, picker + helper + shell)
 

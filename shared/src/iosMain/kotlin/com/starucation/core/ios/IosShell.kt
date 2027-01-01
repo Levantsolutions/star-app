@@ -100,7 +100,7 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
     /** The next page, when there is one. */
     fun loadMoreNotifications() = model.loadMoreNotifications()
 
-    /** More's rows for the [typed] search (its first 60 characters), matched against [names] as Android's MoreScreen does. */
+    /** More's rows for the [typed] search (its first 60 characters), matched against [names] as Android's More. */
     fun moreRows(typed: String, names: (Module) -> String): List<Module> =
         moreModules(role, model.state.value, BUILT, clampQuery(typed), names)
 

@@ -35,12 +35,15 @@ class NotificationsFrame(
     val savedAt: Long?,
     /** The problem's own words; the platform puts them in `notifications_read_failed`. */
     val readProblem: Words?,
-    val problem: Words?,
-    val problemIsRefusal: Boolean,
-    val problemRetries: Boolean,
+    /** Why the list did not load (D-350: grouped, so the frame takes detekt's few inputs); null otherwise. */
+    private val trouble: LoadTrouble?,
     val moreProblem: Words?,
     val hasMore: Boolean,
-)
+) {
+    val problem: Words? get() = trouble?.words
+    val problemIsRefusal: Boolean get() = trouble?.isRefusal ?: false
+    val problemRetries: Boolean get() = trouble?.retries ?: false
+}
 
 /** Builds the list from [state] for [role], with [built] the modules whose screens the app has. */
 fun notificationsFrame(state: ShellState, role: Role, built: Set<Module>): NotificationsFrame {
@@ -69,9 +72,7 @@ fun notificationsFrame(state: ShellState, role: Role, built: Set<Module>): Notif
         marksAll = state.unread > 0,
         savedAt = state.notificationsSavedAt,
         readProblem = state.readProblem?.let(::problemWords),
-        problem = failed?.let(::loadProblemWords),
-        problemIsRefusal = failed?.let(::isRefusal) ?: false,
-        problemRetries = failed?.let(::isRetryable) ?: false,
+        trouble = loadTroubleOf(failed),
         moreProblem = state.moreProblem?.let(::loadProblemWords),
         hasMore = items != null && state.nextCursor != null,
     )

@@ -7294,3 +7294,26 @@ class D350ClockTest(unittest.TestCase):
                     r, common.swift_code_text(text) if swift else code(text), shipped))
         # The real tree: the tests call it, nothing shipped does.
         self.assertIn("IosShellKt.fixedSchoolClock(", common.read_text(common.ROOT / "iosApp/StarAppTests/StarDemoShellRenderTests.swift"))
+
+    # R2's L1 on #281: the fixed-clock rule's two calls in privacy_gate.main(), the Swift one and the Kotlin one, run.
+    def test_main_refuses_the_fixed_clock_outside_the_tests(self):
+        message = "the render tests' fixed clock (fixedSchoolClock) outside iosApp/StarAppTests"
+        settings = {"settings.gradle.kts": 'include(":shared")\n'}
+        for name, text in (
+                ("iosApp/StarApp/StarProbe.swift", "import StarCore\nlet c = IosShellKt.fixedSchoolClock(atMillis: 1, hour: 9)\n"),
+                ("shared/src/iosMain/kotlin/com/starucation/core/ios/Probe.kt",
+                 "package com.starucation.core.ios\n\nval c = fixedSchoolClock(1L, 9)\n"),
+                ("shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt",
+                 "package com.starucation.core.state\n\nval c = fixedSchoolClock(1L, 9)\n")):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {**settings, name: text})
+                self.assertNotEqual(0, code, out)
+                self.assertIn(f"{name}:3: {message}" if name.endswith(".kt") else f"{name}:2: {message}", out)
+        # And the tests' own calls pass main's rule.
+        for name, text in (
+                ("iosApp/StarAppTests/StarProbeTests.swift", "import StarCore\nlet c = IosShellKt.fixedSchoolClock(atMillis: 1, hour: 9)\n"),
+                ("shared/src/iosTest/kotlin/com/starucation/core/ios/ProbeTest.kt",
+                 "package com.starucation.core.ios\n\nval c = fixedSchoolClock(1L, 9)\n")):
+            with self.subTest(kept=name):
+                code, out = run_main(privacy_gate, {**settings, name: text})
+                self.assertNotIn(message, out)
