@@ -285,7 +285,7 @@ These need an iPhone and an iPad on iOS 16 or later, with a build the owner asks
 the wordmark alone (ShellCover, D-321), drawn by ShellRoot's overlay and, above everything presented, by a cover window at
 the alert level plus one (D-327).
 
-### 7.1 A focused field's keyboard in the snapshot (#272 review Z-L1, Unverified)
+### 7.1 A focused field's keyboard in the snapshot (D-327; #272 review Z-L1, Unverified)
 Phone: an iPhone. Open a screen with a text field, tap the field so the keyboard and its suggestions show, then swipe up
 to the app switcher. Expected: the app's card shows the wordmark only. As recorded, the keyboard's window may lie above
 the cover, so the keyboard and its suggestions may show; report what the card shows. A fix needs the app's own window,
@@ -334,3 +334,21 @@ Expected:
   again, the old data key still does not open.
 This also settles whether decryption in the Secure Enclave needs `.privateKeyUsage` (Unverified): if the unwrap fails
 with the key present, report the error text.
+
+### 7.7 The Keychain is cleared after a reinstall (D-324, Unverified)
+Phone: an iPhone. Install the app, open the demo once, delete the app, install it again and open it. Expected: the app
+opens on Welcome as a first launch, and nothing from before the reinstall is read. The test
+`testAReinstallClearsTheKeychainBeforeAnythingReads` covers the wipe on the simulator; iOS keeping Keychain items
+across a reinstall is checked only here.
+
+### 7.8 The config update asks nothing on a device (D-334, Unverified)
+Phone: an iPhone with the app built as the owner asks, watched by a network view (for example Xcode's network
+instrument, or a proxy the owner chooses). Open the app, send it to the background and bring it back. Expected: the
+app makes no request to the config route at either moment, because no build pins keys. The test
+`testEachTriggerAsksTheConfigRunOnce` counts the two asks on the simulator; the absence of a request on a real network is
+checked only here.
+
+### 7.9 The lock key on a device against the simulator (D-333, Unverified)
+Phone: an iPhone with a passcode, and Face ID or Touch ID set up. On the iOS 18.5 simulator the system logs
+`SecKeyCreateRandomKey failed ... -25293` and the Enclave provider takes its "not made" branch (runs 53133693135 and
+53144729142). Run 7.6's test on the phone and report the branch it takes; a "made" branch here settles D-333's record.
