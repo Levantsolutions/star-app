@@ -4914,7 +4914,7 @@ class D323DarwinSessionTest(unittest.TestCase):
 
     def test_the_transport_uses_the_session_that_keeps_nothing(self):
         code = child_safety_gate.code_only(common.read_text(common.ROOT / self.BRIDGE))
-        self.assertIn("fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)", code)
+        self.assertIn("fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); false -> HeldTransport }", code)
         self.assertEqual(1, code.count("KtorTransport("))  # no other transport, with Darwin's defaults
         self.assertNotIn("KtorTransport(Darwin", code)
         for setting in ("setURLCache(null)", "setRequestCachePolicy(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData)",
@@ -4986,37 +4986,39 @@ class D323DarwinSessionTest(unittest.TestCase):
                 with self.subTest(r=r, body=body):
                     problems = privacy_gate.darwin_confinement_problems(tree + [(r, self.plain(f"package com.starucation.core\n{body}\n"))])
                     self.assertTrue(problems and all(p.startswith(r) and "outside KeepNothingDarwin" in p for p in problems), problems)
-        for old, new in (("fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)",
+        for old, new in (("fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); false -> HeldTransport }",
                           "fun transport(): HttpTransport = KtorTransport(Darwin)"),
-                         ("    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n",
-                          "    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n"
+                         ("    fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); false -> HeldTransport }\n",
+                          "    fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); false -> HeldTransport }\n"
                           "    fun other(): HttpTransport = KtorTransport(KeepNothingDarwin)\n"),
                          ("import io.ktor.client.engine.darwin.Darwin\n", "import io.ktor.client.engine.darwin.Darwin as Darwin\n"),
                          # re-check (N-L1, iOS side): transport() passes no configure block, on its line or the next
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin) { followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        { followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        .also { }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport } { followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport }\n        { followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport }\n        .also { }\n"),
                          # re-check (P-L1): a labelled or annotated block, on the same line or the next
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin) x@{ followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        x@{ followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        lit@ { followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n",
-                          "= KtorTransport(KeepNothingDarwin) @Deprecated(\"x\") { followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n",
-                          "= KtorTransport(KeepNothingDarwin)\n        @Deprecated(\"x\") { followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n",
-                          "= KtorTransport(KeepNothingDarwin)\n        @Suppress(\"CyclomaticComplexMethod\") { followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n",
-                          "= KtorTransport(KeepNothingDarwin)\n        @Throws(IllegalArgumentException::class) { followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport } x@{ followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport }\n        x@{ followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport }\n        lit@ { followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n",
+                          "false -> HeldTransport } @Deprecated(\"x\") { followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n",
+                          "false -> HeldTransport }\n        @Deprecated(\"x\") { followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n",
+                          "false -> HeldTransport }\n        @Suppress(\"CyclomaticComplexMethod\") { followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n",
+                          "false -> HeldTransport }\n        @Throws(IllegalArgumentException::class) { followRedirects = true }\n"),
                          # re-check (P-L2): a modifier is a soft keyword, so it can be a label
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        private@{ followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        override@{ followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        internal@ { followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        fun@{ followRedirects = true }\n"),
-                         ("= KtorTransport(KeepNothingDarwin)\n",
-                          "= KtorTransport(KeepNothingDarwin)\n        @Throws(IllegalArgumentException::class) public@{ followRedirects = true }\n"),
-                         ("    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n",
-                          "    fun transport(): HttpTransport = run { KtorTransport(KeepNothingDarwin) }\n")):
+                         ("false -> HeldTransport }\n", "false -> HeldTransport }\n        private@{ followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport }\n        override@{ followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport }\n        internal@ { followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n", "false -> HeldTransport }\n        fun@{ followRedirects = true }\n"),
+                         ("false -> HeldTransport }\n",
+                          "false -> HeldTransport }\n        @Throws(IllegalArgumentException::class) public@{ followRedirects = true }\n"),
+                         ("    fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); false -> HeldTransport }\n",
+                          "    fun transport(): HttpTransport = run { KtorTransport(KeepNothingDarwin) }\n"),
+                         # D-339: a configure block passed inside the when's Ktor branch
+                         ("true -> KtorTransport(KeepNothingDarwin); ", "true -> KtorTransport(KeepNothingDarwin) { followRedirects = true }; ")):
             with self.subTest(old=old):
                 self.assertEqual(1, source.count(old))
                 problems = privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(source.replace(old, new)))])
@@ -7480,6 +7482,132 @@ class D336IosRecordTest(unittest.TestCase):
         docs = self.docs()
         docs[self.SECURITY] = docs[self.SECURITY].replace("## iOS (M8, D-336)", "## Apple")
         self.assertIn(f"{self.SECURITY}: the iOS section is missing", self.found(docs))
+
+
+class D337MovedSessionTest(unittest.TestCase):
+    """I8s1 (D-337): the session code moved into the shared core stays out of the app's Swift, whose closed core-name
+    lists are unchanged, and the moved code is held by its tests on both targets."""
+
+    def test_the_app_swift_may_not_name_the_moved_code(self):
+        for line in ("let saves = SessionSaves(lock: PlatformLockKt.platformLock())",
+                     "let tells = ProcessWindowTells()",
+                     "let seal: SessionSeal? = nil",
+                     "let s = SavedSessionKt.parseSavedSession(text: \"\", host: ApiHost.companion.production)"):
+            with self.subTest(line=line):
+                text = "import StarCore\n\nfunc probe() {\n    " + line + "\n}\n"
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", text)
+                self.assertTrue(any("a Swift name outside the closed list" in p for p in found), found)
+
+    def test_the_moved_code_and_its_tests_are_where_the_record_says(self):
+        core = "shared/src/commonMain/kotlin/com/starucation/core/session/"
+        for name, terms in (("SessionSaves.kt", ("class SessionSaves(private val lock: PlatformLock) {",
+                                                 "@Volatile private var ended: Set<String> = emptySet()")),
+                            ("ProcessWindowTells.kt", ("class ProcessWindowTells : WindowTells {",)),
+                            ("SavedSession.kt", ("fun parseSavedSession(text: String, host: ApiHost): SchoolSession? = try {",))):
+            text = common.read_text(common.ROOT / (core + name))
+            for t in terms:
+                self.assertIn(t, text)
+        shim = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/SessionMoved.kt")
+        for t in ("internal typealias ProcessWindowTells = com.starucation.core.session.ProcessWindowTells",
+                  "internal typealias SessionSaves = com.starucation.core.session.SessionSaves",
+                  "internal fun SessionSaves(lock: ReentrantLock): SessionSaves = com.starucation.core.session.SessionSaves(",
+                  "override fun <T> withLock(block: () -> T): T = lock.withLock(block)"):
+            self.assertIn(t, shim)
+        # Android's own tests stay where they were, and the moved code is also run on both targets
+        self.assertTrue((common.ROOT / "androidApp/src/test/java/com/starucation/app/SessionSavesTest.kt").exists())
+        moved = common.read_text(common.ROOT / "shared/src/commonTest/kotlin/com/starucation/core/session/MovedSessionTest.kt")
+        for name in ("aSaveAfterTheWipeOfItsSessionWritesNothing", "aReadThatSpansAWholeStoreWipeIsNotCountedLive",
+                     "aSavedSessionReadsBackInTheShapeAndroidWritesIt", "theProcessTellsKeepAFewEndsNewestLast"):
+            self.assertIn(f"fun {name}()", moved)
+
+
+class D339RequestHoldTest(unittest.TestCase):
+    """I8b1a (D-339, the liaison's rulings): no request leaves an iOS build until the owner says yes. Each plant asserts
+    its own rule's message."""
+
+    HELD = manifest_gate.IOS_REQUESTS_FILE
+    BRIDGE = manifest_gate.IOS_BRIDGE_FILE
+    GRAPH = manifest_gate.IOS_GRAPH_FILE
+    OTHER = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosOfflineStore.kt"
+    SWIFT = "iosApp/StarApp/StarAppState.swift"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if (common.rel(p).startswith("shared/src/") and "Main/" in common.rel(p) and common.rel(p).endswith(".kt"))
+                or (common.rel(p).startswith("iosApp/") and common.rel(p).endswith(".swift"))}
+
+    def found(self, files):
+        return "\n".join(manifest_gate.ios_request_hold_problems(files))
+
+    def planted(self, name, old, new, rule):
+        with self.subTest(name=name, new=new):
+            files = self.files()
+            if old is None:
+                files[name] = files.get(name, "package com.starucation.core.ios\n") + "\n" + new + "\n"
+            else:
+                self.assertEqual(1, files[name].count(old), old)
+                files[name] = files[name].replace(old, new)
+            self.assertIn(rule, self.found(files))
+
+    def test_the_real_files_pass(self):
+        self.assertEqual([], manifest_gate.ios_request_hold_problems(self.files()))
+
+    def test_the_switch_stays_off_and_the_held_transport_sends_nothing(self):
+        rule = "requests are held, by the one constant set to false and the transport that opens nothing"
+        for old, new in (("const val IOS_REQUESTS_ALLOWED = false", "const val IOS_REQUESTS_ALLOWED = true"),
+                         ("const val IOS_REQUESTS_ALLOWED = false", "val IOS_REQUESTS_ALLOWED = false"),
+                         ("const val IOS_REQUESTS_ALLOWED = false", "const val IOS_REQUESTS_ALLOWED = !true"),
+                         ("= throw NetworkUnavailable()", "= KtorTransport(KeepNothingDarwin).execute(request)")):
+            self.planted(self.HELD, old, new, rule)
+
+    def test_the_choke_point_and_the_graphs_default_hold(self):
+        self.planted(self.BRIDGE, "when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); false -> HeldTransport }",
+                     "KtorTransport(KeepNothingDarwin)", "transport() is the one choke point")
+        self.planted(self.BRIDGE, "false -> HeldTransport }", "false -> KtorTransport(KeepNothingDarwin) }", "transport() is the one choke point")
+        self.planted(self.GRAPH, "{ StarCoreBridge.transport() },", "{ KtorTransport(KeepNothingDarwin) },",
+                     "the graph's default transport is StarCoreBridge.transport()")
+
+    def test_no_other_transport_read_of_the_switch_or_swift_name(self):
+        self.planted(self.OTHER, None, "internal object Leaky : HttpTransport { override suspend fun execute(request: HttpRequest): HttpResponse = TODO() }",
+                     "makes a transport of its own")
+        self.planted(self.GRAPH, None, "private val leak = object : HttpTransport { override suspend fun execute(request: HttpRequest): HttpResponse = TODO() }",
+                     "makes a transport of its own")
+        self.planted(self.HELD, None, "internal class Second(val x: Int) : Foo, HttpTransport { }", "makes a transport of its own")
+        # R3's L1 on #294: a delegation, a where clause, and HttpTransport under another name
+        self.planted(self.OTHER, None, "internal class Passing(private val t: HttpTransport) : HttpTransport by t",
+                     "makes a transport of its own")
+        self.planted(self.OTHER, None, "internal class Passing(private val t: HttpTransport) : Foo, HttpTransport by t { }",
+                     "makes a transport of its own")
+        self.planted(self.OTHER, None, "internal class Typed<T>(val t: T) : HttpTransport where T : Any { }",
+                     "makes a transport of its own")
+        alias = "names HttpTransport by another name"
+        for line in ("typealias Wire = HttpTransport", "internal typealias Wire = com.starucation.core.net.HttpTransport",
+                     "import com.starucation.core.net.HttpTransport as Wire"):
+            self.planted(self.OTHER, None, line + "\ninternal object Leaky : Wire { }", alias)
+        # R3's N1 on #294: a sub-interface (refused where it is declared, whatever implements it) and a generic class
+        for line in ("internal interface Wire : HttpTransport\ninternal object Leaky : Wire { }",
+                     "internal fun interface Wire2 : HttpTransport",
+                     "internal interface Wire3 : Foo, com.starucation.core.net.HttpTransport { }",
+                     "internal class G<T> : HttpTransport where T : Any { }",
+                     "internal class G2<T : List<Int>> : HttpTransport { }",
+                     "internal object Named : HttpTransport"):
+            self.planted(self.OTHER, None, line, "makes a transport of its own")
+        files = self.files()
+        files[self.OTHER] += ("\nimport com.starucation.core.net.HttpTransport\nprivate fun pass(t: HttpTransport) = t\n"
+                              "internal class Box<T : Any>(val t: T) : Comparable<Box<T>> { }\n"
+                              "internal interface Plain : Comparable<Plain> where Plain : Any\n"
+                              "internal class Holder<T>(val t: HttpTransport) { }\n")
+        self.assertEqual([], manifest_gate.ios_request_hold_problems(files))
+        self.planted(self.OTHER, None, "val allowed = IOS_REQUESTS_ALLOWED", "names IOS_REQUESTS_ALLOWED 1 time(s)")
+        self.planted(self.OTHER, None, "fun early() = StarCoreBridge.transport()", "calls StarCoreBridge.transport() 1 time(s)")
+        self.planted(self.SWIFT, None, "let early = StarCoreBridge.shared.transport()", "names the transport or the hold switch")
+        self.planted(self.SWIFT, None, "let on = IosRequestsKt.IOS_REQUESTS_ALLOWED", "names the transport or the hold switch")
+
+    def test_the_tests_hold_the_terms(self):
+        tests = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosRequestHoldTest.kt")
+        for name in ("theSwitchIsOffAndTheAppsTransportIsTheHeldOne", "theHeldTransportSendsNothingAndAnswersNoNetwork",
+                     "aSignInOverTheGraphsOwnDefaultIsRefusedAsOffline", "aFakeTransportStillReachesTheGraphThroughItsParameter"):
+            self.assertIn(f"fun {name}()", tests)
 
 
 class D335LockSeamCallsTest(unittest.TestCase):
