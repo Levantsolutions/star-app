@@ -2884,7 +2884,8 @@ class D316IosGatesTest(unittest.TestCase):
                 self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
         self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\n"))
         self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit", "Security"}, privacy_gate.SWIFT_IMPORTS)
-        self.assertEqual({"CryptoKit": {privacy_gate.SWIFT_SIGNATURE_FILE}, "Security": {privacy_gate.SWIFT_STORE_FILE}},
+        self.assertEqual({"CryptoKit": {privacy_gate.SWIFT_SIGNATURE_FILE, privacy_gate.SWIFT_FILES_FILE},  # D-330, Q2
+                          "Security": {privacy_gate.SWIFT_STORE_FILE}},
                          privacy_gate.SWIFT_IMPORT_FILES)  # D-322, D-324
 
     def test_code_no_gate_reads_fails_closed(self):
@@ -4096,7 +4097,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(17, len(app))  # D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(18, len(app))  # D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -5355,7 +5356,10 @@ class D324SecureStoreTest(unittest.TestCase):
                      "XCTAssertEqual(.unavailable, StarSecureStore.reading(errSecMissingEntitlement, nil))",
                      "XCTAssertNotEqual(StarSecureStore.reading(errSecItemNotFound, nil), StarSecureStore.reading(errSecInteractionNotAllowed, nil))"):
             self.assertIn(line, reading)
-        others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/") and not r.endswith("StarSecureStoreTests.swift"))
+        # The Keychain's tests stay in classes of their own, so a Keychain that refuses fails them alone; the offline files'
+        # tests (D-330) are the other such class, as their key is a Keychain item.
+        others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/")
+                         and not r.endswith(("StarSecureStoreTests.swift", "StarEncryptedFilesTests.swift")))
         self.assertNotIn("StarSecureStore", others)
 
 
@@ -5448,8 +5452,10 @@ class D325ConfigUpdateTest(unittest.TestCase):
         self.assertIn("assertTrue(IosConfigStore(freshRoot()).excludedFromBackup())", tests)
         swift = common.read_text(common.ROOT / "iosApp/StarAppTests/StarAppTests.swift")
         self.assertIn("let verifier: SignatureVerifier = StarSignatureCheck()", swift)
-        # CryptoKit stays the D-322 file's alone: no other Swift file imports it
-        others = [r for r in (common.rel(p) for p in common.tracked_files()) if r.endswith(".swift") and r != privacy_gate.SWIFT_SIGNATURE_FILE
+        # CryptoKit stays the D-322 file's and, on its closed list, the offline files' (D-330, Q2): no other Swift file
+        # imports it
+        others = [r for r in (common.rel(p) for p in common.tracked_files()) if r.endswith(".swift")
+                  and r not in (privacy_gate.SWIFT_SIGNATURE_FILE, privacy_gate.SWIFT_FILES_FILE)
                   and "import CryptoKit" in common.read_text(common.ROOT / r)]
         self.assertEqual([], others)
 
@@ -6832,7 +6838,7 @@ class D347ShellTodayTest(unittest.TestCase):
         second = kit_text.replace("    static func plain(", "    static func other(_ words: String) -> String {\n"
                                   "        String(words.unicodeScalars.filter { scalar in true })\n    }\n\n    static func plain(", 1)
         self.assertTrue([p for p in privacy_gate.swift_problems(kit, second) if "made into text" in p])
-        self.assertEqual(3, len(privacy_gate.SWIFT_TEXT_OF_VALUE_EXCUSED))
+        self.assertEqual(4, len(privacy_gate.SWIFT_TEXT_OF_VALUE_EXCUSED))  # D-330: the offline files' decode
         # R2's L2 on #275: a second copy of an excused text in its own file fails.
         for where, text in sorted(privacy_gate.SWIFT_TEXT_OF_VALUE_EXCUSED):
             with self.subTest(where=where):
@@ -6857,6 +6863,167 @@ class D347ShellTodayTest(unittest.TestCase):
         self.assertIn("used.map { pick in", counts)
         self.assertEqual([], privacy_gate.swift_problems(privacy_gate.SWIFT_COUNT_FILE, counts))
 
+
+class D330EncryptedFilesTest(unittest.TestCase):
+    """I5e (D-330, the liaison's Q1 to Q4): the offline copy's files. Each planted change asserts its own rule's message,
+    not only the whole pin."""
+
+    FILE = "iosApp/StarApp/Platform/EncryptedFiles.swift"
+    PIN = "must hold, as pinned, the whole file"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def found(self, old, new, name=None):
+        name = name or self.FILE
+        files = self.files()
+        self.assertEqual(1, files[name].count(old), old)
+        files[name] = files[name].replace(old, new)
+        return "\n".join(manifest_gate.ios_files_problems(files))
+
+    def test_the_real_files_pass(self):
+        files = self.files()
+        self.assertEqual([], manifest_gate.ios_files_problems(files))
+        self.assertEqual([], manifest_gate.ios_store_problems(files))
+        self.assertEqual([], privacy_gate.swift_problems(self.FILE, files[self.FILE]))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.FILE, files[self.FILE]))
+        self.assertEqual([], manifest_gate.ios_files_problems({}))
+        gone = dict(files)
+        del gone[self.FILE]
+        self.assertIn("missing", "\n".join(manifest_gate.ios_files_problems(gone)))
+
+    def test_every_write_is_atomic_with_complete_protection(self):
+        rule = "each file is written once, atomically, with complete file protection"
+        for new in ("= [.atomic]", "= [.completeFileProtection]", "= [.atomic, .completeFileProtectionUnlessOpen]"):
+            with self.subTest(new=new):
+                found = self.found("= [.atomic, .completeFileProtection]", new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+        # the liaison's ruling on run 53101320387: every write uses the one named constant the simulator's test checks
+        for old, new in (("options: StarEncryptedFiles.writeOptions", "options: [.atomic]"),
+                         ("options: StarEncryptedFiles.writeOptions", "options: [.atomic, .completeFileProtection]"),
+                         ("static let writeOptions: Data.WritingOptions", "static var writeOptions: Data.WritingOptions")):
+            with self.subTest(new=new):
+                found = self.found(old, new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+        found = self.found("        return (try? sealed.write(", "        try? sealed.write(to: file)\n        return (try? sealed.write(")
+        self.assertIn(rule, found)
+
+    def test_the_folder_is_out_of_backup(self):
+        found = self.found("        values.isExcludedFromBackup = true\n", "")
+        self.assertIn("the offline folder is excluded from backup", found)
+        self.assertIn(self.PIN, found)
+
+    def test_a_file_is_named_by_the_hash_alone(self):
+        rule = "a file here is named `offline-` and its entry name's SHA-256 hex alone"
+        # the liaison's Q3 plant: a name built from the entry's text
+        for old, new in (("appendingPathComponent(StarEncryptedFiles.fileName(entry))\n        guard FileManager",
+                          "appendingPathComponent(\"offline-\" + entry)\n        guard FileManager"),
+                         ('reduce(into: "offline-")', 'reduce(into: "offline-" + entry)'),
+                         ('appendingPathComponent("offline", isDirectory: true)', 'appendingPathComponent("Documents", isDirectory: true)')):
+            with self.subTest(new=new):
+                found = self.found(old, new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+
+    def test_each_seal_and_open_binds_the_entry_name(self):
+        rule = "each seal and open binds the entry's name as the authenticated data"
+        for old, new in (("using: key, authenticating: Data(entry.utf8)),\n              let sealed", "using: key),\n              let sealed"),
+                         ("AES.GCM.open(box, using: key, authenticating: Data(entry.utf8))", "AES.GCM.open(box, using: key)")):
+            with self.subTest(new=new):
+                found = self.found(old, new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+
+    def test_the_key_is_the_one_entry_made_once(self):
+        rule = "the key is the offline store's one key entry, made once at 256 bits and added, never replaced"
+        for old, new in (("SymmetricKey(size: .bits256)", "SymmetricKey(size: .bits128)"),
+                         (".add(StarStoreEntry.offlineKey, encoded)", ".add(StarStoreEntry.owner, encoded)"),
+                         # R3's E-L2 on #278: a kept key is used only when it is 32 bytes, else made anew
+                         ("data.count == 32 ? SymmetricKey(data: data) : nil", "SymmetricKey(data: data)"),
+                         ("data.count == 32 ?", "data.count >= 16 ?"),
+                         (".add(StarStoreEntry.offlineKey, encoded)", ".write(StarStoreEntry.offlineKey, encoded)"),
+                         ("guard StarSecureStore(store: StarStoreName.offline).delete(StarStoreEntry.offlineKey) else {\n                return nil\n            }\n",
+                          "")):
+            with self.subTest(new=new):
+                found = self.found(old, new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+        # the key entry is the files' alone
+        app = "iosApp/StarApp/ShellView.swift"
+        files = self.files()
+        files[app] = files[app] + "\nlet k = StarStoreEntry.offlineKey\n"
+        self.assertIn(f"{app}: names offlineKey", "\n".join(manifest_gate.ios_files_problems(files)))
+
+    def test_cryptokit_stays_on_its_closed_list(self):
+        rule = "CryptoKit chooses every nonce, and no other key, MAC, agreement, Keychain call or iCloud name is used here"
+        seal = "using: key, authenticating: Data(entry.utf8)),\n              let sealed"
+        for new in ("using: key, nonce: try AES.GCM.Nonce(data: Data(count: 12)), authenticating: Data(entry.utf8)),\n              let sealed",
+                    "using: key, authenticating: Data(entry.utf8)), let mac = Optional(HMAC<SHA256>.self),\n              let sealed",
+                    "using: key, authenticating: Data(entry.utf8)), let curve = Optional(P256.self),\n              let sealed",
+                    "using: key, authenticating: Data(entry.utf8)), let deal = Optional(KeyAgreement.self),\n              let sealed",
+                    "using: key, authenticating: Data(entry.utf8)), let cloud = Optional(FileManager.default.ubiquityIdentityToken),\n              let sealed"):
+            with self.subTest(new=new):
+                found = self.found(seal, new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+
+    def test_the_whole_file_is_pinned(self):
+        for old, new in (("            try? FileManager.default.removeItem(at: file)\n", ""),
+                         ("final class StarEncryptedFiles", "final class StarEncryptedfiles"),
+                         ('where listed.hasPrefix("offline-")', "")):
+            with self.subTest(new=new):
+                self.assertIn(self.PIN, self.found(old, new))
+        text = self.files()[self.FILE]
+        relaid = text.replace("    func clear() {\n", "    func clear() {  // the copy and its key\n", 1)
+        self.assertNotEqual(text, relaid)
+        self.assertEqual([], manifest_gate.ios_files_problems({**self.files(), self.FILE: relaid}))
+
+    def test_the_store_adds_its_key_and_never_replaces_it(self):
+        store = self.files()["iosApp/StarApp/Platform/SecureStore.swift"]
+        self.assertIn('case offlineKey = "offline-key"', store)
+        self.assertIn("return added == errSecDuplicateItem ? read(entry) : StarStoreRead.unavailable", store)
+        found = "\n".join(manifest_gate.ios_store_problems(dict(self.files(), **{"iosApp/StarApp/Platform/SecureStore.swift":
+                          store.replace("return added == errSecDuplicateItem ? read(entry) : StarStoreRead.unavailable",
+                                        "return added == errSecDuplicateItem && put(entry, secret) ? StarStoreRead.found(secret) : StarStoreRead.unavailable")})))
+        self.assertIn("must hold, as pinned, the whole store", found)
+
+    def test_the_tests_hold_the_terms(self):
+        tests = self.files()["iosApp/StarAppTests/StarEncryptedFilesTests.swift"]
+        for name in ("testEntriesRoundTripAndOverwrite", "testFileNamesAreAHashOnly", "testATamperedFileReadsAsNothingAndGoes",
+                     "testAFileMovedOntoAnotherEntryDoesNotOpen", "testClearShredsTheFilesAndTheKey", "testWithNoKeyNothingReads",
+                     "testTheKeyIsAddedOnceAndNeverReplaced", "testEachFileIsProtectedAndTheFolderIsOutOfBackup"):
+            with self.subTest(name=name):
+                self.assertIn(f"func {name}()", tests)
+        for soft in ("XCTSkip", "XCTExpectFailure"):
+            self.assertNotIn(soft, tests)
+        # the liaison's ruling on run 53101320387: the simulator checks the write's options, the folder and the file;
+        # a device alone reads the file's class, by the assertion as it was, and nothing is skipped
+        test = tests.split("func testEachFileIsProtectedAndTheFolderIsOutOfBackup()")[1].split("\n    func ")[0]
+        for part in ("XCTAssertTrue(StarEncryptedFiles.writeOptions.contains(.completeFileProtection))",
+                     "XCTAssertTrue(StarEncryptedFiles.writeOptions.contains(.atomic))",
+                     "XCTAssertEqual(true, values.isExcludedFromBackup)",
+                     "#if !targetEnvironment(simulator)\n"
+                     "        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL(\"copy:homework\").path)\n"
+                     "        XCTAssertEqual(FileProtectionType.complete, attributes[.protectionKey] as? FileProtectionType)\n"
+                     "        #endif\n"):
+            with self.subTest(part=part):
+                self.assertEqual(1, test.count(part))
+        self.assertEqual(1, tests.count("#if"))  # the one device-only block, in this one test
+        self.assertEqual(1, test.index("#if") > test.index("isExcludedFromBackup"))  # the simulator's half comes first
+        kotlin = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosOfflineStoreTest.kt")
+        for name in ("anotherAccountsCopyIsShreddedBeforeItIsClaimed", "nothingIsReadOrWrittenOnceTheSessionIsNotLive",
+                     "aCopyClaimedByAnotherAccountMeanwhileIsNotTouched", "theGraphUsesItsFilesAndOtherwiseKeepsNothing"):
+            with self.subTest(name=name):
+                self.assertIn(f"fun {name}()", kotlin)
+
+    def test_through_main(self):
+        files = self.files()
+        files[self.FILE] = files[self.FILE].replace("= [.atomic, .completeFileProtection]", "= [.atomic]")
+        code, out = run_main(manifest_gate, files)
+        self.assertEqual(1, code, out)
+        self.assertIn("each file is written once, atomically, with complete file protection", out)
 
 
 class D348TodayTest(unittest.TestCase):
