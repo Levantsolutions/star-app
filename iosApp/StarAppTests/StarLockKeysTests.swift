@@ -146,6 +146,8 @@ final class StarLockKeysTests: XCTestCase {
     func testTheEnclaveKeyIsTheEnclavesOrSealsNothing() async {
         let made = await offMain { StarEnclaveLockKey().makeKey() }
         let wrapped = await offMain { StarEnclaveLockKey().wrap(Data((0 ..< 32).map { UInt8($0) })) }
+        // D-333 (the liaison's low on #282): the branch taken, by name only, no key bytes and no tag, kept in the results
+        XCTContext.runActivity(named: made ? "Enclave key: made" : "Enclave key: not made on this device") { _ in }
         if made {
             // the liaison's ruling (3): a key that is made is the Secure Enclave's, and its public half seals
             XCTAssertEqual(kSecAttrTokenIDSecureEnclave as String, keptTokenID())
