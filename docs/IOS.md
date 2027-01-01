@@ -290,7 +290,7 @@ Failed (HANDOFF "Report for each PR").
   the second layer. Z3b (D-328): ShellCover's spoken label comes from the catalogue's brand_wordmark in the app's
   language, ستاريوكيشن in Arabic, with ShellCover's pin changed with it; the cover's device checks are in
   docs/DEVICE-ROUND.md section 7.
-- **I9** Shell: Today, More, Notifications, Settings, Language, Appearance; demo shell. In parts: I9a is D-343 (the empty state's picture) and D-344 (the one count helper with Western digits); I9b1 is D-346 (StarWords and the demo picker); I9b2 the shell frame with Today; I9b3 More and Notifications; the screens on ShellModel follow I8's app model on iOS, and Settings, Language and Appearance follow I5d and I5e.
+- **I9** Shell: Today, More, Notifications, Settings, Language, Appearance; demo shell. In parts: I9a is D-343 (the empty state's picture) and D-344 (the one count helper with Western digits); I9b1 is D-346 (StarWords and the demo picker); I9b2a is D-347 (no value made into text in app Swift; StarCounts in a shown language); I9b2b (D-348) the shell frame with Today; I9b3 More and Notifications; the screens on ShellModel follow I8's app model on iOS, and Settings, Language and Appearance follow I5d and I5e.
 - **I10** to **I15**, one area each: Family and Calendar; Learning and Teaching; Messages; Forms and Fees (checkout in
   `SFSafariViewController`); Staff (approvals, expenses with photos, leave); Signing and Safeguarding.
 - **I16** Universal Links (needs the site file and Q11).
