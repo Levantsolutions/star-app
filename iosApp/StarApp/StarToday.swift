@@ -10,6 +10,8 @@ struct StarTodayView: View {
     let shown: StarLanguage?
     /// The shell's change count: a new value draws Today again from the shell's state.
     let tick: Int
+    /// Opens a module's screen; the shell opens only those the app has built (D-349).
+    let onOpen: (Module) -> Void
     @State private var showAll = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
@@ -33,21 +35,24 @@ struct StarTodayView: View {
                     .padding(.top, StarSpace.xs)
                     .accessibilityAddTraits(.isHeader)
                 if saved.count == 2 {
-                    let moment: String = TodayFrameKt.fillSlots(
-                        catalogued: StarWords.phrase(StarWordKey.offlineDateTime, shown: words), args: saved)
-                    StarNotice(words: TodayFrameKt.fillSlots(
-                        catalogued: StarWords.phrase(StarWordKey.offlineLastUpdated, shown: words), args: [moment]),
-                               tone: StarTone.info, friendly: family)
+                    StarNotice(words: StarToday.offlineWords(saved, words), tone: StarTone.info, friendly: family)
                 }
                 if !day.children.isEmpty {
                     StarToday.chips(day.children, here, look)
                 }
-                StarToday.needsPart(day, here, say, words, look)
-                StarToday.comingUpPart(day, say, words, look, region, $showAll)
+                StarToday.needsPart(day, here, say, words, look, onOpen)
+                // The amber button does the first waiting thing (Android's NeedsYouCard): only when the app has the
+                // screen it opens, which the core holds behind actionLine (D-348, D-349).
+                if day.showsAmber {
+                    StarPrimaryButton(saying: say(day.amberShown), amber: true, friendly: family) {
+                        onOpen(day.amberTarget)
+                    }
+                }
+                StarToday.comingUpPart(day, say, words, look, region, $showAll, onOpen)
                 if !day.lessons.isEmpty {
                     StarToday.section(StarWords.phrase(StarWordKey.todayLessons, shown: words), look)
                     ForEach(day.lessons, id: \.itemId) { line in
-                        StarToday.row(line, say, look)
+                        StarToday.row(line, say, look, onOpen)
                     }
                 }
             }
@@ -73,6 +78,14 @@ enum StarToday {
         return names
     }
 
+    /// Android's OfflineNote (Components.kt:368-375): "You're offline. Last updated" with the saved date and time.
+    static func offlineWords(_ saved: [String], _ words: StarLanguage?) -> String {
+        let moment: String = TodayFrameKt.fillSlots(
+            catalogued: StarWords.phrase(StarWordKey.offlineDateTime, shown: words), args: saved)
+        return TodayFrameKt.fillSlots(catalogued: StarWords.phrase(StarWordKey.offlineLastUpdated, shown: words),
+                                      args: [moment])
+    }
+
     /// A line's words and its detail parts joined by " · ", as Android joins them.
     static func joinedDetail(_ line: TodayLine, _ say: (Words) -> String) -> String {
         let shownLine: TodayLine = line
@@ -87,16 +100,20 @@ enum StarToday {
         return joined
     }
 
-    /// One line as a card row: it opens nothing until its module is built, so it has no tap and no arrow (D-348).
-    static func row(_ line: TodayLine, _ say: (Words) -> String, _ look: StarLook) -> StarListRow {
+    /// One line as a card row: it opens its module when the app has built it, else it has no tap and no arrow
+    /// (D-348, D-349).
+    static func row(_ line: TodayLine, _ say: (Words) -> String, _ look: StarLook,
+                    _ onOpen: @escaping (Module) -> Void) -> StarListRow {
         let shownLine: TodayLine = line
         let seen: StarLook = look
         var shownLabel: String = ""
         if let given = shownLine.lineLabel {
             shownLabel = say(given)
         }
+        let goal: Module = shownLine.target
+        let tap: (() -> Void)? = shownLine.opens ? { onOpen(goal) } : nil
         return StarListRow(heading: say(shownLine.lineWords), note: joinedDetail(shownLine, say), above: shownLabel,
-                           friendly: seen.friendly)
+                           friendly: seen.friendly, onTap: tap)
     }
 
     static func section(_ heading: String, _ look: StarLook) -> some View {
@@ -134,7 +151,7 @@ enum StarToday {
     /// "Needs you today", a loading block, or why the day did not load (Android's Needs and LoadProblem).
     @ViewBuilder
     static func needsPart(_ shownDay: TodayFrame, _ here: IosShell, _ say: @escaping (Words) -> String,
-                          _ words: StarLanguage?, _ look: StarLook) -> some View {
+                          _ words: StarLanguage?, _ look: StarLook, _ onOpen: @escaping (Module) -> Void) -> some View {
         let day: TodayFrame = shownDay
         let seen: StarLook = look
         let colors: StarColorSet = seen.colors
@@ -146,7 +163,7 @@ enum StarToday {
                 .accessibilityHidden(true)
         } else if day.todayPhase == TodayPhase.failed, let trouble = day.problem {
             // A retry only where trying again can help, one try at a time (Android's LoadProblem).
-            let retry: (() async -> Void)? = day.problemRetries ? { here.refreshToday() } : nil
+            let retry: (() async -> Void)? = day.problemRetries ? { _ = try? await here.refreshToday() } : nil
             StarErrorState(saying: say(trouble), asInfo: day.problemIsRefusal,
                            retryLabel: StarWords.phrase(StarWordKey.attendanceTryAgain, shown: words),
                            friendly: seen.friendly, onRetry: retry)
@@ -157,10 +174,10 @@ enum StarToday {
             VStack(alignment: .leading, spacing: StarSpace.sm) {
                 section(StarWords.phrase(StarWordKey.homeNeedsYou, shown: words), look)
                 ForEach(day.needs, id: \.itemId) { line in
-                    row(line, say, look)
+                    row(line, say, look, onOpen)
                 }
-                if let more = day.needsMore {
-                    StarText(words: say(more), which: StarTextRole.bodySmall, paint: colors.textMuted, look: look)
+                if let others = day.needsMore {
+                    StarText(words: say(others), which: StarTextRole.bodySmall, paint: colors.textMuted, look: look)
                 }
             }
         }
@@ -169,7 +186,8 @@ enum StarToday {
     /// "Coming up": three lines, and "See all (n)" or "Show fewer" when there are more (Android's comingUp).
     @ViewBuilder
     static func comingUpPart(_ shownDay: TodayFrame, _ say: @escaping (Words) -> String, _ words: StarLanguage?,
-                             _ look: StarLook, _ place: Locale, _ showAll: Binding<Bool>) -> some View {
+                             _ look: StarLook, _ place: Locale, _ showAll: Binding<Bool>,
+                             _ onOpen: @escaping (Module) -> Void) -> some View {
         let day: TodayFrame = shownDay
         let seen: StarLook = look
         let rest: [TodayLine] = day.comingUp
@@ -178,7 +196,7 @@ enum StarToday {
             section(StarWords.phrase(StarWordKey.homeComingUp, shown: words), look)
             ForEach(showAll.wrappedValue || !many ? rest : Array(rest.prefix(Int(TodayFrameKt.COMING_UP_SHOWN))),
                     id: \.itemId) { line in
-                row(line, say, look)
+                row(line, say, look, onOpen)
             }
             if many {
                 StarQuietButton(words: showAll.wrappedValue

@@ -72,12 +72,14 @@ final class StarShellEnd {
     }
 }
 
-/// The shell's page in its shown language: the top bar, the demo line, a hairline, then the bar's one screen.
+/// The shell's page in its shown language: the top bar with the bell, the demo line, a hairline, the open screen, and
+/// the bar with Today and More (I9b3, D-349). Notifications opens from the bell, from More and from Today's line.
 struct StarShellPage: View {
     let app: IosApp
     let shell: IosShell
     let shown: StarLanguage?
     let tick: Int
+    @State private var tab = StarShellTab.homeTab
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
 
@@ -87,31 +89,144 @@ struct StarShellPage: View {
         let look: StarLook = StarLook.reading(scheme, region, friendly: false)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
+        let openModule: (Module) -> Void = { module in
+            if let next = StarShellTab.of(module, here) {
+                tab = next
+            }
+        }
         VStack(spacing: 0) {
             HStack(spacing: StarSpace.md) {
                 StarMark(32)
                 StarText(words: here.schoolName(), which: StarTextRole.titleMedium, paint: colors.ink, look: look,
                          ownDirection: true)
                     .accessibilityAddTraits(.isHeader)
+                if here.showsBell() {
+                    StarShellBell(waiting: Int(here.unread()), shown: words) {
+                        tab = StarShellTab.noticesTab
+                    }
+                }
             }
-            .padding(.horizontal, StarSpace.lg)
+            .padding(.leading, StarSpace.lg)
+            .padding(.trailing, StarSpace.xs)
             .padding(.vertical, StarSpace.sm)
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
             StarDemoLine(app: core, shown: words)
             Rectangle()
                 .fill(colors.line)
                 .frame(height: 1)
-            StarTodayView(shell: here, shown: words, tick: tick)
+            Group {
+                switch tab {
+                case StarShellTab.homeTab:
+                    StarTodayView(shell: here, shown: words, tick: tick, onOpen: openModule)
+                case StarShellTab.noticesTab:
+                    StarNotificationsView(shell: here, shown: words, tick: tick, onOpen: openModule)
+                case StarShellTab.moreTab:
+                    StarMoreView(shell: here, shown: words, onOpen: openModule)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
             Rectangle()
                 .fill(colors.line)
                 .frame(height: 1)
-            // The bar holds the modules the app has built: Today alone until I9b3 (D-348).
-            StarText(words: StarWords.phrase(StarWordKey.moduleToday, shown: words), which: StarTextRole.labelMedium,
-                     paint: colors.emerald, look: look)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .accessibilityAddTraits(.isSelected)
+            // The bar holds the modules the app has built, then More (D-349): Today and More until the next modules.
+            HStack(spacing: 0) {
+                StarShellBarItem(words: StarWords.phrase(StarWordKey.moduleToday, shown: words),
+                                 chosen: tab == StarShellTab.homeTab) {
+                    tab = StarShellTab.homeTab
+                }
+                StarShellBarItem(words: StarWords.phrase(StarWordKey.navMore, shown: words),
+                                 chosen: tab == StarShellTab.moreTab) {
+                    tab = StarShellTab.moreTab
+                }
+            }
         }
         .background(colors.canvas.ignoresSafeArea())
+    }
+}
+
+/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349).
+enum StarShellTab {
+    case homeTab
+    case noticesTab
+    case moreTab
+
+    /// The screen that shows [module], when the app has built it; none for any other (the hidden-module rule).
+    static func of(_ module: Module, _ here: IosShell) -> StarShellTab? {
+        let shell: IosShell = here
+        guard shell.opens(module: module) else { return nil }
+        if module == Module.notifications {
+            return StarShellTab.noticesTab
+        }
+        if module == Module.today {
+            return StarShellTab.homeTab
+        }
+        return nil
+    }
+}
+
+/// One bar item: its words, the reading colour when chosen, 56 pt tall; VoiceOver reads it as a selected tab.
+struct StarShellBarItem: View {
+    let words: String
+    let chosen: Bool
+    let onTap: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var region
+
+    var body: some View {
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let colors: StarColorSet = look.colors
+        Button {
+            onTap()
+        } label: {
+            StarText(words: words, which: StarTextRole.labelMedium, paint: chosen ? colors.emerald : colors.textMuted,
+                     look: look)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(StarPressStyle())
+        .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+/// The top bar's bell (Android's ToolButton with its badge, Shell.kt:428-436): a soft circle in a 44 pt target, the
+/// unread count on its corner, and a spoken label with the count in the catalogue's plural, Western digits.
+struct StarShellBell: View {
+    let waiting: Int
+    let shown: StarLanguage?
+    let onTap: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var region
+
+    var body: some View {
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let colors: StarColorSet = look.colors
+        Button {
+            onTap()
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "bell")
+                    .foregroundColor(colors.ink)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(colors.surfaceMuted))
+                if waiting > 0 {
+                    Circle()
+                        .fill(colors.error)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(colors.surface, lineWidth: 2))
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(StarPressStyle())
+        .accessibilityLabel(StarShellBell.spoken(waiting, shown, region))
+    }
+
+    /// "Notifications", and the unread count after a comma when there is one, as Android's notificationsLabel.
+    static func spoken(_ waitingCount: Int, _ shown: StarLanguage?, _ place: Locale) -> String {
+        let called: String = StarWords.phrase(StarWordKey.cdNotifications, shown: shown)
+        guard waitingCount > 0 else { return called }
+        return called + ", " + StarCounts.words(StarCountKey.unreadBadge, tally: waitingCount, place: place, shown: shown)
     }
 }
 
