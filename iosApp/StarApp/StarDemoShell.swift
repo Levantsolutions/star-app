@@ -7,33 +7,34 @@ import SwiftUI
 /// shows in the bar, and a line on Today whose module is not built opens nothing (the liaison's decision, D-348).
 struct StarDemoShell: View {
     let app: IosApp
+    /// The language chosen under More > Language (D-351), watched so a pick draws the shell again.
+    @ObservedObject var hold: StarLanguageHold
     @StateObject private var held: StarShellState
 
     /// Explicit, so the shell's file can build it (memberwise labels are this file's alone, D-341); on the main actor,
     /// as the state it makes is.
     @MainActor
-    init(app: IosApp) {
+    init(app: IosApp, hold: StarLanguageHold) {
         self.app = app
+        _hold = ObservedObject(wrappedValue: hold)
         _held = StateObject(wrappedValue: StarShellState(app: app))
     }
 
     var body: some View {
         let core: IosApp = app
         let state: StarShellState = held
-        let shown: StarLanguage? = StarDemoShell.shownLanguage(core)
+        let keeper: StarLanguageHold = hold
+        let school: DemoSchoolRow? = core.demoSchoolNow()
+        let shown: StarLanguage? = keeper.demoShown(school)
         Group {
             if let shell = state.shell {
-                StarShellPage(app: core, shell: shell, shown: shown, tick: state.tick)
+                StarShellPage(app: core, shell: shell, shown: shown, tick: state.tick, hold: keeper,
+                              used: keeper.rowInUse(school))
             }
         }
         .modifier(StarShownLanguage(shown: shown))
     }
 
-    /// The demo school's language, when the catalogue has it (a view's body may not assign, so it is worked out here).
-    static func shownLanguage(_ core: IosApp) -> StarLanguage? {
-        guard let school = core.demoSchoolNow() else { return nil }
-        return StarLanguage.school(school.languageTag)
-    }
 }
 
 /// The demo shell's state: the shared core's shell for the Demo screen, and a tick for each change of its state, so
@@ -79,6 +80,10 @@ struct StarShellPage: View {
     let shell: IosShell
     let shown: StarLanguage?
     let tick: Int
+    /// The language chosen under More > Language (D-351), and the row in use; nil hides More's Language row (a render
+    /// test of another screen), as Android's `language = null`.
+    var hold: StarLanguageHold? = nil
+    var used: StarLanguage? = nil
     @State private var tab = StarShellTab.homeTab
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
@@ -121,7 +126,15 @@ struct StarShellPage: View {
                 case StarShellTab.noticesTab:
                     StarNotificationsView(shell: here, shown: words, tick: tick, onOpen: openModule)
                 case StarShellTab.moreTab:
-                    StarMoreView(shell: here, shown: words, onOpen: openModule)
+                    StarMoreView(shell: here, shown: words, onOpen: openModule, languageNote: StarShellPage.languageNote(hold, used, words)) {
+                        tab = StarShellTab.languageTab
+                    }
+                case StarShellTab.languageTab:
+                    if let keeper = hold {
+                        StarLanguageView(hold: keeper, school: core.demoSchoolNow(), shown: words) {
+                            tab = StarShellTab.moreTab
+                        }
+                    }
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -134,21 +147,29 @@ struct StarShellPage: View {
                                  chosen: tab == StarShellTab.homeTab) {
                     tab = StarShellTab.homeTab
                 }
+                // Android's Shell.kt:212: More stays chosen while its Language screen is open
                 StarShellBarItem(words: StarWords.phrase(StarWordKey.navMore, shown: words),
-                                 chosen: tab == StarShellTab.moreTab) {
+                                 chosen: tab == StarShellTab.moreTab || tab == StarShellTab.languageTab) {
                     tab = StarShellTab.moreTab
                 }
             }
         }
         .background(colors.canvas.ignoresSafeArea())
     }
+
+    /// More's Language row's note, the language in use or "Same as phone"; nil hides the row (no hold).
+    static func languageNote(_ hold: StarLanguageHold?, _ used: StarLanguage?, _ words: StarLanguage?) -> String? {
+        guard hold != nil else { return nil }
+        return StarLanguageView.summary(used, words)
+    }
 }
 
-/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349).
+/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349), and More > Language (D-351).
 enum StarShellTab {
     case homeTab
     case noticesTab
     case moreTab
+    case languageTab
 
     /// The screen that shows [module], when the app has built it; none for any other (the hidden-module rule).
     static func of(_ module: Module, _ here: IosShell) -> StarShellTab? {

@@ -12,6 +12,9 @@ enum StarStoreRead: Equatable {
 
 enum StarStoreName: String, CaseIterable {
     case session, demo, pending, pending2, offline, checkout, lock
+    // I9c1 (D-351, the liaison's ruling 2): the person's choices on this phone, Android's preferences' counterpart;
+    // only the language's tag until I9c2's appearance choices. Cleared by every wipe, as clearAll clears every store.
+    case choices
 }
 
 enum StarStoreEntry: String, CaseIterable {
@@ -24,6 +27,8 @@ enum StarStoreEntry: String, CaseIterable {
     // I5f2a (D-333, the liaison's ruling under D-324): the lock's wrapped data key, Android LockLayer's WRAPPED
     // ("lock-data-key") in the lock store, base64 of the lock key's wrap and nothing else.
     case lockDataKey = "lock-data-key"
+    // I9c1 (D-351): the language chosen under More > Language, one of en, ar, fr and de, in the choices store
+    case chosenLanguage = "language"
 }
 
 final class StarSecureStore {
