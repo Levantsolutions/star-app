@@ -6970,3 +6970,21 @@ class D348TodayTest(unittest.TestCase):
                       if common.rel(p).startswith("iosApp/StarApp/") and common.rel(p).endswith(".swift"))
         self.assertEqual(set(re.findall(r"^enum (Star\w+)\b[^{\n]*\bCaseIterable\b", app, re.M)),
                          set(privacy_gate.SWIFT_CASE_ITERABLE))
+
+
+class D349OneTryTest(unittest.TestCase):
+    """D-349 (I9b3), R2's N1 on #276: Today's retry awaits the reload to its end, so the one-try guard holds till then."""
+
+    def test_the_retry_awaits_the_reload(self):
+        shell = common.read_text(common.ROOT / "shared/src/iosMain/kotlin/com/starucation/core/ios/IosShell.kt")
+        self.assertIn("suspend fun refreshToday() = model.refreshToday()", shell)
+        self.assertNotIn("launch", shell)  # nothing the shell starts outlives the call that asked for it
+        today = common.read_text(common.ROOT / "iosApp/StarApp/StarToday.swift")
+        self.assertIn("{ _ = try? await here.refreshToday() }", today)
+        kit = common.read_text(common.ROOT / "iosApp/StarApp/StarKit.swift")
+        guard = kit[kit.index("final class StarOneTry"):kit.index("/// A load that failed")]
+        for part in ("guard !running else { return }", "running = true", "await work()", "self?.running = false"):
+            self.assertIn(part, guard)
+        self.assertLess(guard.index("await work()"), guard.index("self?.running = false"))
+        self.assertIn("guardian.attempt(onRetry)", kit)
+        self.assertNotIn("@State var trying", kit)  # the old guard, inside the view, is gone

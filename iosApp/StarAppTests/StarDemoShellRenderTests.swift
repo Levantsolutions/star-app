@@ -100,4 +100,66 @@ final class StarDemoShellRenderTests: XCTestCase {
         XCTAssertEqual("", StarWords.resolve(Words(stringName: "no_such_key", args: [], count: nil), shown: .english, place: place))
         XCTAssertEqual("", StarWords.resolve(Words(stringName: "no_such_key", args: [], count: KotlinInt(int: 1)), shown: .english, place: place))
     }
+
+    /// R2's N1 on #276 (D-349): a second tap while a reload runs starts none, and the guard holds until it ends.
+    func testASecondTapDuringTheReloadStartsNone() async throws {
+        let tally = StarTryTally()
+        let once = StarOneTry()
+        once.attempt {
+            tally.started += 1
+            await withCheckedContinuation { tally.finish = $0 }
+        }
+        XCTAssertTrue(once.running)
+        try await waitUntil { tally.finish != nil }
+        once.attempt { tally.started += 1 }  // the second tap, while the first reload waits
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(1, tally.started, "a second tap during the reload started another")
+        XCTAssertTrue(once.running, "the guard let go before the reload ended")
+        tally.finish?.resume()
+        try await waitUntil { !once.running }
+        once.attempt { tally.started += 1 }  // after it ends, a tap tries again
+        try await waitUntil { !once.running && tally.started == 2 }
+        XCTAssertEqual(2, tally.started)
+    }
+
+    /// The real retry: Today's reload through the shell, awaited to its end, with the guard held all the while.
+    func testTheRetryHoldsTheGuardUntilTodayReloads() async throws {
+        let core = try makeApp()
+        defer { core.close() }
+        let shell = try openShell(core, "river-guardian")
+        defer { shell.close() }
+        let tally = StarTryTally()
+        let once = StarOneTry()
+        for _ in 0..<2 {
+            once.attempt {
+                tally.started += 1
+                _ = try? await shell.refreshToday()
+                tally.ended += 1
+            }
+        }
+        XCTAssertTrue(once.running)
+        try await waitUntil { !once.running }
+        XCTAssertEqual(1, tally.started)
+        XCTAssertEqual(1, tally.ended, "the guard let go before the reload ended")
+        XCTAssertEqual(TodayPhase.ready,
+                       shell.today(months: StarToday.monthsShort(nil), datePattern: "{d} {m} {y}").todayPhase)
+    }
+
+    private func waitUntil(_ done: () -> Bool) async throws {
+        let until = Date().addingTimeInterval(10)
+        while !done() {
+            guard Date() < until else {
+                XCTFail("timed out")
+                return
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+}
+
+/// What the one-try tests count: the tries started and ended, and the way to let the first one end.
+private final class StarTryTally {
+    var started = 0
+    var ended = 0
+    var finish: CheckedContinuation<Void, Never>?
 }

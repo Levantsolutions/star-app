@@ -624,6 +624,22 @@ struct StarEmptyState: View {
     }
 }
 
+/// One try at a time (Android's LoadProblem): a start while one runs does nothing, and the guard holds until the work,
+/// awaited to its end, returns, so a second tap during a reload starts no second one (R2's N1 on #276, D-349).
+@MainActor
+final class StarOneTry: ObservableObject {
+    @Published private(set) var running = false
+
+    func attempt(_ work: @escaping () async -> Void) {
+        guard !running else { return }
+        running = true
+        Task { @MainActor [weak self] in
+            await work()
+            self?.running = false
+        }
+    }
+}
+
 /// A load that failed (Android's LoadProblem): what went wrong in the screen's words, and "Try again" when trying
 /// again can help. A refusal reads as information, never as an error to retry.
 struct StarErrorState: View {
@@ -633,7 +649,7 @@ struct StarErrorState: View {
     var friendly = false
     /// Only when trying again can help (no network, a busy service); a screen passes nil for any other problem.
     var onRetry: (() async -> Void)? = nil
-    @State var trying = false
+    @StateObject private var once = StarOneTry()
 
     /// Explicit, so a screen's file can build it; its labels are no member's name, so the memberwise labels stay the
     /// kit file's alone (D-341; Today, D-348).
@@ -651,13 +667,9 @@ struct StarErrorState: View {
             StarNotice(words: words, tone: refusal ? StarTone.info : StarTone.error, friendly: friendly)
             if let onRetry, !refusal, !retryWords.isEmpty {
                 // One try at a time, as Android's LoadProblem: a second tap while one runs does nothing.
+                let guardian: StarOneTry = once
                 StarSecondaryButton(words: retryWords, friendly: friendly) {
-                    guard !trying else { return }
-                    trying = true
-                    Task { @MainActor in
-                        await onRetry()
-                        trying = false
-                    }
+                    guardian.attempt(onRetry)
                 }
             }
         }

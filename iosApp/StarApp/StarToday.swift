@@ -146,7 +146,7 @@ enum StarToday {
                 .accessibilityHidden(true)
         } else if day.todayPhase == TodayPhase.failed, let trouble = day.problem {
             // A retry only where trying again can help, one try at a time (Android's LoadProblem).
-            let retry: (() async -> Void)? = day.problemRetries ? { here.refreshToday() } : nil
+            let retry: (() async -> Void)? = day.problemRetries ? { _ = try? await here.refreshToday() } : nil
             StarErrorState(saying: say(trouble), asInfo: day.problemIsRefusal,
                            retryLabel: StarWords.phrase(StarWordKey.attendanceTryAgain, shown: words),
                            friendly: seen.friendly, onRetry: retry)
