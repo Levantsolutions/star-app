@@ -282,7 +282,7 @@ Failed (HANDOFF "Report for each PR").
   files (D-330: the offline copy only, AES-GCM under a Keychain key; sealing each copy under the app lock, D-142, is
   I5f's) and I5f the app lock with LocalAuthentication (Q6), in three parts: I5f1 the Secure Enclave key (D-332), I5f2
   the lock's logic (I5f2a, D-333: the away rule shared, the data-key layer, the lock key in the launch wipe; I5f2b after
-  I8b's session store: the SessionLock proper, D-333's conditions), I5f3 the prompt, the one usage text and the switch.
+  I8b's session store: the SessionLock proper, D-333's conditions), I5f3 the prompt, the one usage text and the switch. D-335 holds the seam's turnOn and openKey to their declaration until I5f2b pins their call sites (R3's L4 on #283, moved from I5f2b's list).
   Conditions on I5f2 (D-332): makeKey is called only under the graph's accountLock, off the main thread, at one call site a
   gate rule pins, with a test; no caller waits on the main thread for makeKey or unwrap (no semaphore, DispatchGroup.wait
   or the like), only a callback or async (R3's L2); the launch wipe after a reinstall deletes the lock key too, with a
