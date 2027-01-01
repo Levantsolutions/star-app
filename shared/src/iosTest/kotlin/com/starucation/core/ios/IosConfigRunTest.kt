@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlin.random.Random
@@ -64,7 +65,8 @@ class IosConfigRunTest {
     private fun stored(text: String, demo: String? = OTHER_DEMO) = StoredConfig(ConfigVersion(1, 1), text, demo)
 
     @Test
-    fun theAppsOwnRunHasNoKeysAsksNothingAndUsesNothingStored() = runSuspend {
+    // runBlocking, not runSuspend: the app's run answers on Dispatchers.Default, so the test waits for it (run 53169764411)
+    fun theAppsOwnRunHasNoKeysAsksNothingAndUsesNothingStored() = runBlocking<Unit> {
         // The app's one run (IosConfig.run): unpinned, so the run ends with no summary and there is nothing to read.
         assertNull(IosConfig.run.refresh().await())
         assertNull(IosConfig.run.verified())
@@ -108,7 +110,8 @@ class IosConfigRunTest {
     }
 
     @Test
-    fun everyGraphSharesTheProcesssOneRunAndItsOneUpdate() = runSuspend {
+    // runBlocking, not runSuspend: eight threads are awaited (run 53169764411)
+    fun everyGraphSharesTheProcesssOneRunAndItsOneUpdate() = runBlocking<Unit> {
         val first = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0")
         val second = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0")
         assertSame(IosConfig.run, first.config)
