@@ -7228,6 +7228,162 @@ class D332LockKeysTest(unittest.TestCase):
         self.assertEqual(1, code, out)
         self.assertIn("the key is permanent under the passcode and user presence", out)
 
+class D334ConfigRunTest(unittest.TestCase):
+    """I6b (D-334, the liaison's conditions): the config update is wired and asks nothing in a build with no pinned keys;
+    the process's one run is started at refresh alone; the graph reads the verified config at two places. Each planted
+    change asserts its own rule's message."""
+
+    UPDATE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigUpdate.kt"
+    GRAPH = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt"
+    OTHER = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosOfflineStore.kt"
+    RUN = "the process's one config run is the unpinned update, started at refresh alone on its background scope"
+    READS = "the update-required read and the demo come from the verified config alone"
+
+    def kotlin(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if common.rel(p).startswith("shared/src/") and "Main/" in common.rel(p) and common.rel(p).endswith(".kt")}
+
+    def found(self, files):
+        return "\n".join(manifest_gate.ios_config_run_problems(files))
+
+    def planted(self, name, rule, pairs):
+        for old, new in pairs:
+            with self.subTest(name=name, new=new):
+                files = self.kotlin()
+                self.assertEqual(1, files[name].count(old), old)
+                files[name] = files[name].replace(old, new)
+                self.assertIn(rule, self.found(files))
+
+    def added(self, name, line, rule):
+        with self.subTest(name=name, line=line):
+            files = self.kotlin()
+            files[name] = files.get(name, "package com.starucation.core.ios\n") + "\n" + line + "\n"
+            self.assertIn(f"{name}: {rule}", self.found(files))
+
+    def test_the_real_files_pass(self):
+        self.assertEqual([], manifest_gate.ios_config_run_problems(self.kotlin()))
+        swift = {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                 if common.rel(p).startswith("iosApp/") and common.rel(p).endswith(".swift")}
+        self.assertEqual([], manifest_gate.ios_config_swift_problems(swift))
+        self.assertEqual([], manifest_gate.ios_cover_problems({k: v for k, v in swift.items() if k.startswith("iosApp/StarApp/")}))
+
+    def test_the_apps_run_is_the_unpinned_update_started_at_refresh_alone(self):
+        self.planted(self.UPDATE, self.RUN, (
+            ("IosConfigRun({ IosConfigUpdate.unpinned() })",
+             'IosConfigRun({ IosConfigUpdate.create(StarCoreBridge.transport(), ApiHost.production, "0.1.0", null, Refuse) })'),
+            ("IosConfigUpdate(store = null, updater = null, nowMillis = ::systemNowMillis)",
+             "IosConfigUpdate(store = IosConfigStore.inApplicationSupport(), updater = null, nowMillis = ::systemNowMillis)"),
+            ("return scope.async { update.runIfDue() }", "return scope.async { update.runIfDue() }.also { kotlinx.coroutines.runBlocking { it.await() } }"),
+            ("private val scope = CoroutineScope(SupervisorJob() + background)",
+             "private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)"),
+            ("    background: CoroutineDispatcher = Dispatchers.Default,\n", "    background: CoroutineDispatcher = Dispatchers.Main,\n"),
+            # off the pinned background without naming the main thread
+            ("    background: CoroutineDispatcher = Dispatchers.Default,\n", "    background: CoroutineDispatcher = Dispatchers.IO,\n"),
+            ("private val scope = CoroutineScope(SupervisorJob() + background)",
+             'private val scope = CoroutineScope(SupervisorJob() + newSingleThreadContext("config"))')))
+
+    def test_the_graph_reads_the_verified_config_alone(self):
+        self.planted(self.GRAPH, self.READS, (
+            ("val min = config.verified()?.config?.minAppVersionIos ?: return false", 'val min = AppVersion.parse("9.0.0")'),
+            ("checkNotNull(config.verified()?.demo ?: bundledDemo)", "checkNotNull(bundledDemo)"),
+            ("val offersDemo: Boolean get() = bundledDemo != null",
+             "val offersDemo: Boolean get() = (config.verified()?.demo ?: bundledDemo) != null"),
+            ("internal val config: IosConfigRun = IosConfig.run,", "internal val config: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() }),")))
+
+    def test_no_ios_file_names_the_keys_or_makes_another_update(self):
+        apple = "shared/src/appleMain/kotlin/com/starucation/core/platform/Keys.kt"
+        for name in (self.OTHER, self.GRAPH, apple):
+            self.added(name, 'val pinned = com.starucation.core.update.PinnedKeys("prod", emptyMap())', "names the pinned keys")
+        self.added(self.OTHER, 'fun early() = IosConfigUpdate.create(StarCoreBridge.transport(), ApiHost.production, "0", null, Refuse)',
+                   "makes a config update with keys")
+        self.added(self.OTHER, "fun second() = IosConfigRun({ IosConfigUpdate.unpinned() })", "makes a config update or run")
+        self.added(self.OTHER, "fun third() = IosConfigUpdate.unpinned().let { IosConfigUpdate(null, null, { 0L }) }",
+                   "makes a config update or run")
+        self.added(self.OTHER, "suspend fun now(u: IosConfigUpdate) = u.runIfDue()", "runs the config update")
+        # inside the update's own file: the shared run made with create, or a second run
+        self.planted(self.UPDATE, "makes a config update with keys", (
+            ("IosConfigRun({ IosConfigUpdate.unpinned() })",
+             'IosConfigRun({ create(StarCoreBridge.transport(), ApiHost.production, "0.1.0", null, Refuse) })'),))
+        self.planted(self.UPDATE, "runs the config update", (
+            ("    fun verified(): IosConfigUpdate.VerifiedConfig? = update.verified()\n",
+             "    fun verified(): IosConfigUpdate.VerifiedConfig? = update.verified()\n    suspend fun again() = update.runIfDue()\n"),))
+        # a second refresh, a store made outside its one home, or the home named outside create
+        self.added(self.OTHER, "fun again() = IosConfig.run.refresh()", "names refresh")
+        # R3's m10 on #286: another iOS file reading the verified config, and a third read in the graph
+        self.added("shared/src/iosMain/kotlin/com/starucation/core/ios/IosEarly.kt",
+                   "fun minNow() = IosConfig.run.verified()?.config?.minAppVersionIos", "reads the verified config")
+        self.added(self.GRAPH, "fun minNow() = config.verified()?.config?.minAppVersionIos", "reads the verified config")
+        self.added(self.OTHER, "fun store() = IosConfigStore(kotlinx.io.files.Path(\"x\"))", "makes the config store")
+        self.added(self.OTHER, "fun store() = IosConfigStore.inApplicationSupport()", "makes the config store")
+        self.planted(self.UPDATE, "makes the config store", (
+            ("    val run: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() })\n",
+             "    val run: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() })\n    val kept = IosConfigStore.inApplicationSupport()\n"),))
+        # commonMain's ConfigUpdater is the shared core's (Android's too): not read
+        files = self.kotlin()
+        self.assertIn("PinnedKeys", files["shared/src/commonMain/kotlin/com/starucation/core/update/ConfigUpdater.kt"])
+
+    def swift(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if common.rel(p).startswith("iosApp/") and common.rel(p).endswith(".swift")}
+
+    def test_starapp_asks_twice_and_no_other_swift_file_asks(self):
+        app = manifest_gate.IOS_APP
+        rule = "the config run is asked at the process start and at each return to the foreground, once each"
+        for old, new in (("        _ = IosConfig.shared.refresh()\n    }\n", "    }\n"),
+                         ("            if next == .active {\n", "            if next != .background {\n"),
+                         # a call in another form, and the name held for a later call
+                         ("        _ = IosConfig.shared.refresh()\n    }\n", "        IosConfig.shared.run.refresh()\n    }\n"),
+                         ("        _ = IosConfig.shared.refresh()\n    }\n",
+                          "        _ = IosConfig.shared.refresh()\n        let later = IosConfig.shared.refresh\n    }\n"),
+                         ("            if next == .active {\n                _ = IosConfig.shared.refresh()\n",
+                          "            if next == .active {\n                _ = IosConfig.shared.refresh()\n                _ = IosConfig.shared.refresh()\n")):
+            with self.subTest(new=new):
+                files = self.swift()
+                self.assertEqual(1, files[app].count(old), old)
+                files[app] = files[app].replace(old, new)
+                self.assertIn(rule, "\n".join(manifest_gate.ios_config_swift_problems(files)))
+                # and the scene's pin (D-321's rule, now holding the two calls) fails with it
+                self.assertIn("exactly as pinned", "\n".join(manifest_gate.ios_cover_problems(
+                    {k: v for k, v in files.items() if k.startswith("iosApp/StarApp/")})))
+        for name, line in (("iosApp/StarApp/StarAppState.swift", "let early = IosConfig.shared.refresh()"),
+                           ("iosApp/StarApp/ShellView.swift", "let seen = IosConfig.shared.run.verified()"),
+                           ("iosApp/StarAppTests/StarAppTests.swift", "let early = IosConfig.shared.refresh()")):
+            with self.subTest(name=name):
+                files = self.swift()
+                files[name] = files[name] + "\n" + line + "\n"
+                self.assertIn(f"{name}: runs or reads the config update", "\n".join(manifest_gate.ios_config_swift_problems(files)))
+        self.assertIn('XCTAssertEqual(2, run.asked(), "the process start and the first activation, once each")',
+                      self.swift()["iosApp/StarAppTests/StarAppTests.swift"])
+        # the one SDK label allowance: its exact text, in StarApp.swift alone. The same text in another file, or the label
+        # on another value or another call in StarApp.swift, is refused
+        probe = "\nstruct Probe: View { var body: some View { EmptyView().onChange(of: phase) { _ in } } }\n"
+        for name, text in (("iosApp/StarApp/ShellView.swift", self.swift()["iosApp/StarApp/ShellView.swift"] + probe),
+                           (app, self.swift()[app].replace(".onChange(of: phase)", ".onChange(of: self.phase)")),
+                           (app, self.swift()[app].replace(".onChange(of: phase)", ".onChange(of: phase, perform: nil)")),
+                           (app, self.swift()[app] + "\nlet probe = [1].firstIndex(of: 1)\n"),
+                           (app, self.swift()[app].replace(".onChange(of: phase)", ".onReceive(of: phase)"))):
+            with self.subTest(name=name, text=text[-80:]):
+                self.assertTrue(any("a Swift name outside the closed list: of " in p
+                                    for p in privacy_gate.swift_allowlist_problems(name, text)), name)
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(app, self.swift()[app]))
+
+    def test_the_tests_hold_the_terms(self):
+        tests = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosConfigRunTest.kt")
+        for name in ("everyGraphSharesTheProcesssOneRunAndItsOneUpdate", "aLaunchAsksTwiceAndRunsOnce","theAppsOwnRunHasNoKeysAsksNothingAndUsesNothingStored",
+                     "withNoPinnedKeysTheRunReachesTheUpdateAndTheFetchIsNeverCalled",
+                     "aSecondRunWhileOneIsGoingAsksNothingAndTheCallerNeverWaits",
+                     "aVerifiedConfigAsksForANewerAppAndGivesItsDemo", "aVerifiedConfigForThisVersionAsksNothing",
+                     "aStoreHoldingNoneGivesTheBundledDemoAndFalse", "aDamagedConfigGivesTheBundledDemoAndFalse",
+                     "aRefusedConfigGivesTheBundledDemoAndFalse", "aVerifiedConfigWhoseDemoDoesNotParseGivesTheBundledDemo",
+                     "aRunWhileADemoIsOpenChangesNothingItShows"):
+            self.assertIn(f"fun {name}()", tests)
+        self.assertIn('assertTrue(sent.isEmpty(), "no pinned keys: no request")', tests)
+        self.assertIn("import kotlinx.coroutines.CompletableDeferred\n", tests)
+        # D-334's known difference: offersDemo counts the bundled copy alone, and the bundled copy parses (D-345's test)
+        state = common.read_text(common.ROOT / "iosApp/StarAppTests/StarAppStateTests.swift")
+        self.assertIn('XCTAssertTrue(app.model.demoEnabled, "the bundled demo-v1.json does not parse")', state)
+
+
 class D333LockLayerTest(unittest.TestCase):
     """I5f2a (D-333, the liaison's rulings): the lock's data-key layer, its values' seal, the launch wipe of the lock
     key, and the lock key's one Kotlin call site. Each planted change asserts its own rule's message."""

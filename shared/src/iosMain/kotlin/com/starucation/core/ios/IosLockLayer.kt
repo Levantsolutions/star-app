@@ -41,10 +41,13 @@ interface LockLayerSeam {
 }
 
 /**
- * Where the graph runs the lock's work (D-333): the account lock every offline-copy and lock-layer call holds, and the
- * background dispatcher the lock key is made on, never the main thread. A test passes its own of either.
+ * Where the graph runs the lock's work (D-333): the account lock every offline-copy and lock-layer call holds, the
+ * background dispatcher the lock key is made on, never the main thread, and the lock's data-key layer, Swift's
+ * StarLockLayer (null keeps no lock key; carried here since D-334, so the graph's constructor stays within detekt's
+ * limit). A test passes its own of any.
  */
 class LockRun(
     val lock: PlatformLock = platformLock(),
     val background: CoroutineDispatcher = Dispatchers.Default,
+    val layer: LockLayerSeam? = null,
 )

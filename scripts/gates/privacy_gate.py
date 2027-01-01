@@ -1519,7 +1519,13 @@ SWIFT_ALLOWED_API = frozenset({
 # no private key and no signing (the liaison's terms).
 SWIFT_COUNT_FILE = "iosApp/StarApp/StarCounts.swift"  # D-344: the one count helper
 SWIFT_WORDS_FILE = "iosApp/StarApp/StarWords.swift"  # D-346: the one catalogue reader
+# D-334: an SDK call's argument label that the app also declares as a name of its own (StarLook.of), so it cannot join
+# the SDK's list (S1): passed only in this exact text, the Scene's onChange on the app's phase, in that one file.
+SWIFT_SDK_LABELS = {"iosApp/StarApp/StarApp.swift": frozenset({(".onChange(", "of", ": phase)")})}
 SWIFT_FILE_API = {
+    # I6b (D-334): the config run at the process start and at each return to the foreground, by the app's aggregate phase
+    # (the iOS 14 Scene onChange, read in Apple's documentation): the core's one IosConfig, in StarApp.swift alone.
+    "iosApp/StarApp/StarApp.swift": frozenset({"IosConfig", "refresh", "onChange"}),
     # I5f1 (D-332, the liaison's Q-rulings): the Secure Enclave key, its access control (the passcode, then biometry or
     # the passcode), and the one ECIES algorithm, checked before each use. The algorithm's name is read in Apple's
     # documentation; its semantics are Unverified until the SDK header is read on the macOS job.
@@ -1844,7 +1850,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarAccentColors": frozenset({"soft", "solid", "strong",}),
     "StarAccents": frozenset({"all", "blueAccent", "greenAccent", "oliveAccent", "orangeAccent", "pick",
                               "pinkAccent", "purpleAccent", "redAccent", "skyAccent", "slateAccent", "tealAccent",}),
-    "StarApp": frozenset({"body",}),
+    "StarApp": frozenset({"body", "phase",}),  # D-334: the app's aggregate phase, for the config run
     "StarAppState": frozenset({"app", "ending", "marketingVersion", "pickerSchool", "screen", "stop",}),
     "StarCardFrame": frozenset({"body", "friendly", "region", "scheme",}),
     "StarColorSet": frozenset({"action", "actionBorder", "actionHover", "actionInk", "actionPressed", "actionSoft",
@@ -2359,6 +2365,10 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                 # R2 M1: only in the file that declares the type, so no other file builds one with values of its own
                 # (a StarTextStyle with another face); other files take the values the type's own file makes
                 ok = callee in types and callee in declared_types and name in members.get(callee, frozenset())
+                # D-334: the SDK call's own label, in its exact text (`.onChange(of: phase)`), in its one file alone
+                ok = ok or any(label == name and code[max(0, m.start() - len(before)):m.start()] == before
+                               and code.startswith(after, m.end())
+                               for before, label, after in SWIFT_SDK_LABELS.get(r, frozenset()))
         if ok and any(name in only and r != where for where, only in SWIFT_FILE_ONLY.items()) \
                 and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE and _swift_in_cover(code, m.start())):
             ok = False  # #259 review: a name one file alone may use
