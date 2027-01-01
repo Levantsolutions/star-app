@@ -7636,3 +7636,32 @@ class D351LanguageTest(unittest.TestCase):
                 self.assertIn(f'name="{key}"', common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml"))
         for key in ("language_system", "settings_language", "language_note"):
             self.assertIn(f'name="{key}"', common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml"))
+
+    # The liaison's ruling on MainActivity.kt:316: it stays in I9c1, and the core's copy of its pick rule is pinned to it
+    # by the texts of both, so neither changes without the other; I9c3 may route it through the core.
+    ANDROID_PICK = "onChoose = { c -> if (c == null && chosen == null) demoFollowsPhone = true else setLanguage(c) },"
+    CORE_PICK = ("if (inDemo && pickTag == null && keptTag == null) LanguagePickOutcome.FOLLOW_PHONE_IN_DEMO "
+                 "else LanguagePickOutcome.KEEP")
+
+    @classmethod
+    def pick_problems(cls, android: str, core: str) -> list:
+        out = []
+        if android.count(cls.ANDROID_PICK) != 1:
+            out.append("MainActivity.kt: the demo's pick line is not the one LanguagePick.kt copies (D-351)")
+        if core.count(cls.CORE_PICK) != 1:
+            out.append("LanguagePick.kt: languagePick is not the copy of MainActivity.kt's pick line (D-351)")
+        return out
+
+    def test_the_pick_rule_is_pinned_to_androids_line(self):
+        android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
+        core = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/state/LanguagePick.kt")
+        self.assertEqual([], self.pick_problems(android, core))
+        # Planted: Android's line changed alone, and the core's copy changed alone; each fails with its own message
+        moved = android.replace("if (c == null && chosen == null)", "if (c == null)", 1)
+        self.assertNotEqual(android, moved)
+        self.assertEqual(["MainActivity.kt: the demo's pick line is not the one LanguagePick.kt copies (D-351)"],
+                         self.pick_problems(moved, core))
+        drifted = core.replace("inDemo && pickTag == null && keptTag == null", "inDemo && pickTag == null", 1)
+        self.assertNotEqual(core, drifted)
+        self.assertEqual(["LanguagePick.kt: languagePick is not the copy of MainActivity.kt's pick line (D-351)"],
+                         self.pick_problems(android, drifted))
