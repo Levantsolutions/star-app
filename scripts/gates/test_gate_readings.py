@@ -3968,7 +3968,14 @@ class D318ReviewL1L2Test(unittest.TestCase):
         for kept in ("model.send(.tap)", "x.connect()", "s.recv(x)", "s.send(x)", 'NavigationLink("x") { Text("y") }', 'Button("Send") { }',
                      "let a = AttributedString(s)", "let d = Data(bytes)"):
             with self.subTest(kept=kept):
-                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+                found = privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n")
+                # D-349 (the liaison's condition a): an AttributedString is no network call, but it is text read as more
+                # than plain text, which that rule alone now refuses; every other form here passes whole.
+                if kept == "let a = AttributedString(s)":
+                    self.assertEqual(1, len(found), found)
+                    self.assertIn("text read as markdown, a link or a key in app code (AttributedString)", found[0])
+                else:
+                    self.assertEqual([], found)
 
     def test_gitattributes_in_any_case_fails(self):
         for name in (".GITATTRIBUTES", "x/.GitAttributes", ".GITMODULES"):
@@ -4089,7 +4096,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(16, len(app))  # D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today
+        self.assertEqual(17, len(app))  # D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -6988,3 +6995,58 @@ class D349OneTryTest(unittest.TestCase):
         self.assertLess(guard.index("await work()"), guard.index("self?.running = false"))
         self.assertIn("guardian.attempt(onRetry)", kit)
         self.assertNotIn("@State var trying", kit)  # the old guard, inside the view, is gone
+
+    # The liaison's condition a on I9b3: a notification's body, or any text, is never read as markdown, a link or a key.
+    def test_text_read_as_markdown_or_a_key_fails(self):
+        shell = "iosApp/StarApp/StarNotifications.swift"
+        head = "import SwiftUI\nstruct ShellView: View {\n    let words: String\n    var body: some View {\n        "
+        for body in ("Text(LocalizedStringKey(words))", "Text(try! AttributedString(markdown: words))",
+                     "Text(AttributedString(words))", "let s = NSAttributedString(string: words)",
+                     "Text(`LocalizedStringKey`(words))", "let r = LocalizedStringResource(stringLiteral: words)",
+                     "field.dataDetectorTypes = .all", "let a = try? NSAttributedString(markdown : words)"):
+            with self.subTest(body=body):
+                found = "\n".join(privacy_gate.swift_problems(shell, head + body + "\n    }\n}\n"))
+                self.assertIn("text read as markdown, a link or a key in app code", found)
+        for body in ("Text(words)", "Text(verbatim: words)", "let markdownish = words", "let m = words.isEmpty"):
+            with self.subTest(body=body):
+                found = "\n".join(privacy_gate.swift_problems(shell, head + body + "\n    }\n}\n"))
+                self.assertNotIn("text read as markdown", found)
+        self.assertIn("StarListRow(heading: shownLine.bodyText,", common.read_text(common.ROOT / shell))
+
+    # Condition b: More's search text lives in the view's state alone: never logged, kept or named to accessibility.
+    def test_the_search_text_stays_in_the_view(self):
+        more = common.read_text(common.ROOT / "iosApp/StarApp/StarNotifications.swift")
+        view = more[more.index("struct StarMoreView"):more.index("enum StarShellNames")]
+        self.assertIn('@State private var entered = ""', view)
+        self.assertEqual(3, len(re.findall(r"\bentered\b", view)), "declared, searched with, and the field's binding")
+        self.assertIn("here.moreRows(typed: entered)", view)
+        self.assertIn("holding: $entered,", view)
+        for kept in ("@AppStorage", "@SceneStorage", "UserDefaults", "accessibilityIdentifier", "print(", "NSLog",
+                     "Logger", "os_log"):
+            self.assertNotIn(kept, view)
+        app = "".join(common.read_text(p) for p in common.tracked_files()
+                      if common.rel(p).startswith("iosApp/StarApp/") and common.rel(p).endswith(".swift"))
+        self.assertNotIn("accessibilityIdentifier", app)
+        core = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/state/NotificationsFrame.kt")
+        self.assertIn("fun clampQuery(text: String): String = text.take(MORE_QUERY_MAX)", core)
+        self.assertNotRegex(core, r"\b(println|Log\.|logger)\b")
+        # Android's search is `rememberSaveable` in MoreScreen with no saveable state holder in the shell, so it goes
+        # when More leaves the screen; iOS keeps it in @State, which goes with the view.
+        android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/screens/Shell.kt")
+        self.assertIn('var query by rememberSaveable { mutableStateOf("") }', android)
+        self.assertNotIn("SaveableStateHolder", android)
+
+    # Condition c: marking read changes the demo in memory only: the app's demo store is the memory one, and the new
+    # screens write nothing to a file, the Keychain or the defaults.
+    def test_marking_read_stays_in_memory(self):
+        state = common.read_text(common.ROOT / "iosApp/StarApp/StarAppState.swift")
+        self.assertIn("demoStore: MemoryDemoProgressStore())", state)
+        graph = common.read_text(common.ROOT / "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt")
+        store = graph[graph.index("class MemoryDemoProgressStore"):]
+        store = store[:store.index("\n}\n")]
+        self.assertIn("override fun save(json: String) { this.json = json }", store)
+        for name in ("StarNotifications.swift", "StarDemoShell.swift", "StarToday.swift"):
+            with self.subTest(name=name):
+                text = common.read_text(common.ROOT / "iosApp/StarApp" / name)
+                for kept in ("UserDefaults", "FileManager", "SecItem", "StarSecureStore", "write(to", "@AppStorage"):
+                    self.assertNotIn(kept, text)

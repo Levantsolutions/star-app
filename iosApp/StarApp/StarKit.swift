@@ -624,6 +624,22 @@ struct StarEmptyState: View {
     }
 }
 
+extension StarPrimaryButton {
+    /// For a screen's own file (memberwise labels are the kit file's alone, D-341): the call to action, in the brand's
+    /// amber when [amber] (Today's first waiting thing, D-349).
+    init(saying: String, amber: Bool, friendly: Bool = false, onTap: @escaping () -> Void) {
+        self.init(words: saying, brand: amber, friendly: friendly, onTap: onTap)
+    }
+}
+
+extension StarTextField {
+    /// For a screen's own file (memberwise labels are the kit file's alone, D-341): a field with its label above, the
+    /// text in [holding], of [kind] (More's search, D-349).
+    init(labelled: String, holding: Binding<String>, kind: StarFieldKind, friendly: Bool = false) {
+        self.init(fieldName: labelled, entry: holding, kind: kind, friendly: friendly)
+    }
+}
+
 /// One try at a time (Android's LoadProblem): a start while one runs does nothing, and the guard holds until the work,
 /// awaited to its end, returns, so a second tap during a reload starts no second one (R2's N1 on #276, D-349).
 @MainActor
