@@ -2718,6 +2718,29 @@ SYSTEM_ZONE_HOMES = {
     "androidApp/src/main/java/com/starucation/app/ui/screens/LoadProblem.kt": 1,
     "androidApp/src/main/java/com/starucation/app/ui/components/Components.kt": 1,
 }
+# R3's M1 on the fallback (71260770): the count alone kept a swap of the phone's zone for UTC that left the count at 4
+# (`SchoolZone.Phone -> zoneOf("UTC")` and a string or an unused val naming localTimeZone). With the iOS tests that set
+# a default gone, the gate is the one iOS-side guard, so the three uses that read the device's zone in the iOS clock
+# are pinned as exact whole lines, each once, in its comment-stripped code (a whole line, so nothing can follow the
+# reading on it, such as `.run { zoneOf("UTC")!! }`); the count still holds the file and any other one.
+IOS_CLOCK_HOME = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClock.ios.kt"
+IOS_CLOCK_ZONE_PINS = (
+    "SchoolZone.Phone -> NSTimeZone.localTimeZone",
+    "private fun nowZoneOf(zone: String?): NSTimeZone = zoneOf(zone) ?: NSTimeZone.localTimeZone",
+    "override fun hourOfDay(): Int = (localMillis(NSTimeZone.localTimeZone).mod(MILLIS_PER_DAY) / MILLIS_PER_HOUR).toInt()",
+)
+
+
+def ios_clock_zone_pin_problems(r: str, code: str) -> list:
+    """The iOS clock [r]'s three device-zone readings, each exactly once as a whole line ([code]: comments out)."""
+    if r != IOS_CLOCK_HOME:
+        return []
+    lines = [line.strip() for line in code.splitlines()]
+    return [f"{r}: the device's zone reading `{pin}` is missing, changed or doubled ({lines.count(pin)} of 1); the iOS "
+            f"clock reads the device's zone by localTimeZone there (D-371, R3's M1)" for pin in IOS_CLOCK_ZONE_PINS
+            if lines.count(pin) != 1]
+
+
 # The app's Swift looks no zone up by its text at all (D-319's allowlist refuses the names too; this rule says why).
 SWIFT_ZONE_LOOKUP = re.compile(
     r"(?<![\w$])(?:TimeZone\s*(?:\.\s*init\s*)?\(\s*(?:identifier|abbreviation|secondsFromGMT)\s*:|NSTimeZone\s*\(|timeZoneWithName"
@@ -2746,7 +2769,8 @@ def zone_lookup_problems(r: str, code: str, shipped: bool) -> list:
     aliases = [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: a zone class imported under another name, which would hide "
                f"its look-ups from the closed list: import it by its own name (D-371)" for m in ZONE_ALIAS.finditer(code)]
     return (_closed_homes(r, code, ZONE_LOOKUP, ZONE_LOOKUP_HOMES, "a zone looked up by its text")
-            + _closed_homes(r, code, SYSTEM_ZONE, SYSTEM_ZONE_HOMES, "the device's zone named") + aliases)
+            + _closed_homes(r, code, SYSTEM_ZONE, SYSTEM_ZONE_HOMES, "the device's zone named") + aliases
+            + ios_clock_zone_pin_problems(r, code))
 
 
 # R3's L1 on #293: a `SchoolZone.Named` is made by the rule alone (readSchoolZone), once, in SchoolZone.kt; its

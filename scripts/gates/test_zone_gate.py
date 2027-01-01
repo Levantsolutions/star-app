@@ -111,6 +111,39 @@ class D371ZoneLookupTest(unittest.TestCase):
                 self.assertIn(added_line(planted, "val again ="), lines_of(found))
                 self.assertEqual(2, added_line(planted, "val again ="))
 
+    def test_the_ios_clock_reads_the_devices_zone_where_it_is_pinned(self):
+        # R3's M1 on the fallback: a swap of the phone's zone for UTC that keeps the count at 4 fails, by exact text.
+        text = common.read_text(common.ROOT / IOS)
+        self.assertEqual([], privacy_gate.zone_lookup_problems(IOS, code(text), True))
+        phone = "SchoolZone.Phone -> NSTimeZone.localTimeZone"
+        swapped = text.replace(phone, 'SchoolZone.Phone -> zoneOf("UTC")')
+        self.assertNotEqual(text, swapped)
+        for name, planted in (
+                ("R3's first: a string keeps the count", swapped + '\nprivate const val KEEP = "localTimeZone"\n'),
+                ("R3's second: an unused val keeps the count", swapped + "\nprivate val keep get() = NSTimeZone.localTimeZone\n"),
+                ("the swap alone", swapped)):
+            with self.subTest(name=name):
+                found = privacy_gate.zone_lookup_problems(IOS, code(planted), True)
+                self.assertTrue(any(f"`{phone}` is missing, changed or doubled" in f for f in found), found)
+        for pin in privacy_gate.IOS_CLOCK_ZONE_PINS:
+            with self.subTest(pin=pin, plant="changed"):
+                self.assertEqual(1, text.count(pin))
+                changed = text.replace(pin, pin.replace("NSTimeZone.localTimeZone", "NSTimeZone.systemTimeZone"))
+                self.assertNotEqual(text, changed)
+                found = privacy_gate.zone_lookup_problems(IOS, code(changed), True)
+                self.assertIn(f"{IOS}: the device's zone reading `{pin}` is missing, changed or doubled (0 of 1)", "\n".join(found))
+            with self.subTest(pin=pin, plant="doubled"):
+                found = privacy_gate.zone_lookup_problems(IOS, code(text + "\nval twice = 1 // " + pin + "\n    " + pin + "\n"), True)
+                self.assertIn(f"`{pin}` is missing, changed or doubled (2 of 1)", "\n".join(found))
+        # Something after the reading on its line changes the line, so it fails too (a whole-line pin).
+        tail = text.replace(phone, phone + '.run { zoneOf("UTC")!! }')
+        found = privacy_gate.zone_lookup_problems(IOS, code(tail), True)
+        self.assertTrue(any(f"`{phone}` is missing, changed or doubled (0 of 1)" in f for f in found), found)
+        # A comment naming the pinned text is none: the pins are read with comments out.
+        commented = text.replace(phone, 'SchoolZone.Phone -> zoneOf("UTC") // ' + phone)
+        self.assertTrue(privacy_gate.zone_lookup_problems(IOS, code(commented), True))
+        self.assertEqual([], privacy_gate.ios_clock_zone_pin_problems(ANDROID, code(common.read_text(common.ROOT / ANDROID))))
+
     def test_a_zone_class_is_never_imported_under_another_name(self):
         app = "androidApp/src/main/java/com/starucation/app/ui/screens/Events.kt"
         for text in ("import java.time.ZoneId as Z\nval z = Z.of(x)\n", "import java.util.TimeZone as T\n",
