@@ -2,7 +2,7 @@ package com.starucation.core.state
 
 import com.starucation.core.platform.parseIsoInstantMillis
 import com.starucation.core.platform.platformLock
-import com.starucation.core.platform.systemSchoolClock
+import com.starucation.core.platform.SchoolClock
 import com.starucation.core.platform.isoUtcMillisText
 import com.starucation.core.session.AccountKeyHashes
 import com.starucation.core.session.AccountRefusals
@@ -542,7 +542,7 @@ class AppModel(
         // Reading works offline from an encrypted copy (prompt section 18); actions always go to the platform.
         val source = OfflineSource(
             PlatformSource(
-                graph.api(), token = { session.token }, today = { today() },
+                graph.api(), token = { session.token }, today = { today(platform.schoolClock) },
                 capabilityFetcher = { graph.api().capabilities(session.token) },
                 schoolDay = platform.schoolDay,
                 security = AccountSecurityApi(graph.api(), recoveryCodeUsedBy(session.token)),
@@ -1098,10 +1098,10 @@ class AppModel(
         val data = graph.demoDataset()
         val zone = data.personas.firstOrNull { it.id == personaId }?.let { p -> data.school(p.schoolId).timeZone }
         val source = DemoSource(
-            data, graph.demoProgress, personaId, { today(zone) },
+            data, graph.demoProgress, personaId, { today(platform.schoolClock, zone) },
             nowIso = { hoursAgo -> isoUtcMillisText(platform.now() - hoursAgo * MILLIS_PER_HOUR) },
-            nowTime = { nowTime(zone) },
-            atSchoolTime = { day, clock -> schoolInstant(zone, day, clock) },
+            nowTime = { nowTime(platform.schoolClock, zone) },
+            atSchoolTime = { day, clock -> schoolInstant(platform.schoolClock, zone, day, clock) },
         )
         _screen.value = Screen.Demo(personaId, source)
     }
@@ -1133,20 +1133,18 @@ private suspend fun AppServices.signOutsSettled() {
     withTimeoutOrNull(AppModel.SIGN_OUT_WAIT_MILLIS) { awaitSignOutsSettled() }
 }
 
-/** The school clock (D-309): `java.time` on Android, as before, behind the shared seam. */
-private val schoolClock = systemSchoolClock()
-
-/** "HH:mm" in the school's zone (the device zone if unknown). */
-private fun nowTime(zone: String?): String = schoolClock.timeOfDay(zone)
+/** "HH:mm" on the school [clock] (D-309; AppPlatform's since D-350) in the school's zone (the device zone if unknown). */
+private fun nowTime(clock: SchoolClock, zone: String?): String = clock.timeOfDay(zone)
 
 /**
  * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
  * will (school.timeZone). Until then real mode uses the device zone.
  */
-private fun today(zone: String? = null): CalendarDate = schoolClock.today(zone)
+private fun today(clock: SchoolClock, zone: String? = null): CalendarDate = clock.today(zone)
 
 /** The instant of [clock] ("HH:mm") on [day] in the school's zone (the device zone if unknown), as the platform writes it. */
-private fun schoolInstant(zone: String?, day: CalendarDate, clock: String): String = schoolClock.instantOf(zone, day, clock)
+private fun schoolInstant(school: SchoolClock, zone: String?, day: CalendarDate, clock: String): String =
+    school.instantOf(zone, day, clock)
 
 
 /**

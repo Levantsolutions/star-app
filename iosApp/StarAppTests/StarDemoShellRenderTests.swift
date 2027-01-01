@@ -3,18 +3,27 @@ import StarCore
 import SwiftUI
 import XCTest
 
-/// I9b2b (D-348): the demo's shell with Today, drawn with ImageRenderer for a guardian, a teacher and a student in
-/// light and dark; the test plan's English and Arabic runs give each image in both (attachments named
-/// demo_shell_<persona>_<light|dark>_<en|ar>). The bar holds Today alone, no line opens a module the app has not built,
-/// and the amber button is absent while its module is not built. The shell takes its school's language whatever the
-/// app's: the Arabic school in an English app is right to left, an English school in an Arabic app left to right.
+/// I9b2b (D-348): the demo's shell with Today for a guardian, a teacher, a student and the Arabic school's guardian, in
+/// light and dark, drawn as the app draws it (StarScreenPicture, D-350) on a fixed clock and hour; the test plan's
+/// English and Arabic runs give each image in both (attachments named demo_shell_<persona>_<light|dark>_<en|ar>), the
+/// same in both by design. Only built modules show or open, and the amber button is absent while its module is not
+/// built. The shell takes its school's language whatever the app's.
 @MainActor
 final class StarDemoShellRenderTests: XCTestCase {
     private var arabic: Bool { (ProcessInfo.processInfo.environment["STAR_EXPECTED_LANGUAGE"] ?? "en") == "ar" }
 
-    private func makeApp() throws -> IosApp {
+    /// Tuesday 5 January 2027, 16:30 UTC (D-350; 09:30 at the River school by iOS 18.5's zone data): the demo's dates,
+    /// its times and the greeting's hour come from this one instant and hour, so every run draws the same pictures on
+    /// any simulator.
+    static let fixedAt: Int64 = 1_799_166_600_000
+    /// The greeting's hour, fixed too: the app's comes from the phone's zone, which a simulator need not share.
+    static let fixedHour: Int32 = 9
+
+    private func makeApp(_ store: MemoryDemoProgressStore = MemoryDemoProgressStore()) throws -> IosApp {
         let text = try XCTUnwrap(DemoBundleKt.bundledDemoText(), "demo-v1.json is not in the app's bundle")
-        return IosApp(demoText: text, appVersion: StarAppState.marketingVersion, demoStore: MemoryDemoProgressStore())
+        return IosApp(demoText: text, appVersion: StarAppState.marketingVersion, demoStore: store,
+                      schoolClock: IosShellKt.fixedSchoolClock(atMillis: StarDemoShellRenderTests.fixedAt,
+                                                                hour: StarDemoShellRenderTests.fixedHour))
     }
 
     /// The demo started as [persona] and its shell, once Today has loaded (the main queue runs the shell's work).
@@ -34,11 +43,16 @@ final class StarDemoShellRenderTests: XCTestCase {
 
     func testDrawTheShell() throws {
         let language = arabic ? "ar" : "en"
-        for persona in ["river-guardian", "river-tch-3", "river-student", "arabic-guardian"] {
+        let personas = ["river-guardian", "river-tch-3", "river-student", "arabic-guardian"]
+        var drawnTodays: [Bool: [Data]] = [:]
+        for persona in personas {
             let core = try makeApp()
             defer { core.close() }
             let shell = try openShell(core, persona)
             defer { shell.close() }
+            let day = shell.today(months: StarToday.monthsShort(nil), datePattern: "{d} {m} {y}")
+            XCTAssertFalse((day.needs + day.comingUp + day.lessons).isEmpty && !day.allClear,
+                           "\(persona): Today has neither lines nor the all-clear to draw")
             let shown = core.demoSchoolNow().flatMap { StarLanguage.school($0.languageTag) }
             for isDark in [false, true] {
                 let page = StarShellPage(app: core, shell: shell, shown: shown, tick: 0)
@@ -47,15 +61,26 @@ final class StarDemoShellRenderTests: XCTestCase {
                     .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
                     .environment(\.locale, Locale(identifier: language))
                     .environment(\.colorScheme, isDark ? .dark : .light)
-                let renderer = ImageRenderer(content: page)
-                renderer.scale = 2
-                let image = try XCTUnwrap(renderer.uiImage, "the shell did not draw for \(persona)")
+                // D-350: drawn as the app draws it (D-331's helper); ImageRenderer leaves a ScrollView's content out
+                let image = try StarScreenPicture.draw(page, width: 390, height: 1400, isDark: isDark)
                 XCTAssertGreaterThan(image.size.height, 1000)
+                // Today's lines drew, under the bars and the greeting (points 280 to 840 of 1400): a shell with no
+                // lines, or one drawn as its background alone, is flat canvas there
+                XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.2, bottom: 0.6),
+                              "\(persona): Today under the greeting drew nothing, dark \(isDark)")
+                // R2's L2 on #281: Today itself, the band alone, so bars and a greeting that differ cannot pass for it
+                drawnTodays[isDark, default: []].append(try StarDemoShellRenderTests.band(image, top: 0.2, bottom: 0.6))
                 let attachment = XCTAttachment(image: image)
                 attachment.name = "demo_shell_\(persona)_\(isDark ? "dark" : "light")_\(language)"
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
+        }
+        // A blank or placeholder drawing would make every persona's Today the same image: each differs from the
+        // others, in each look (D-350, as D-331 holds the picker's steps)
+        for (isDark, todays) in drawnTodays {
+            XCTAssertEqual(personas.count, todays.count)
+            XCTAssertEqual(personas.count, Set(todays).count, "two personas drew the same Today, dark \(isDark)")
         }
     }
 
@@ -177,8 +202,7 @@ final class StarDemoShellRenderTests: XCTestCase {
     /// Condition c: marking read changes the demo in memory only; the app's demo store is the memory one.
     func testMarkingReadStaysInMemory() throws {
         let store = MemoryDemoProgressStore()
-        let text = try XCTUnwrap(DemoBundleKt.bundledDemoText())
-        let core = IosApp(demoText: text, appVersion: StarAppState.marketingVersion, demoStore: store)
+        let core = try makeApp(store)
         defer { core.close() }
         let shell = try openShell(core, "river-guardian")
         defer { shell.close() }
@@ -212,6 +236,35 @@ final class StarDemoShellRenderTests: XCTestCase {
             let said = StarShellBell.spoken(count, .arabic, arabic)
             XCTAssertNil(said.rangeOfCharacter(from: CharacterSet(charactersIn: "٠١٢٣٤٥٦٧٨٩")), "Western digits at \(count)")
         }
+    }
+
+    /// D-350: the shell draws from the fixed clock: the same day and greeting on every run, whatever the wall clock.
+    func testTheShellReadsTheFixedClock() throws {
+        let core = try makeApp()
+        defer { core.close() }
+        let shell = try openShell(core, "river-guardian")
+        defer { shell.close() }
+        let first = shell.today(months: StarToday.monthsShort(nil), datePattern: "{d} {m} {y}")
+        XCTAssertEqual(StarDemoShellRenderTests.fixedAt, shell.model.nowMillis)
+        XCTAssertEqual("home_greeting_morning", first.greeting.stringName, "09:00 greets good morning in any zone")
+        let again = try makeApp()
+        defer { again.close() }
+        let second = try openShell(again, "river-guardian")
+        defer { second.close() }
+        let next = second.today(months: StarToday.monthsShort(nil), datePattern: "{d} {m} {y}")
+        XCTAssertEqual(first.greeting.stringName, next.greeting.stringName)
+        XCTAssertEqual(first.needs.map { $0.itemId }, next.needs.map { $0.itemId })
+        XCTAssertEqual(first.comingUp.map { $0.itemId }, next.comingUp.map { $0.itemId })
+    }
+
+    /// The PNG of [image]'s band from [top] to [bottom], as fractions of its height: the part the distinct check compares.
+    static func band(_ image: UIImage, top: CGFloat, bottom: CGFloat) throws -> Data {
+        let picture = try XCTUnwrap(image.cgImage, "the image has no bitmap")
+        let first = Int(CGFloat(picture.height) * top)
+        let last = Int(CGFloat(picture.height) * bottom)
+        let cut = try XCTUnwrap(picture.cropping(to: CGRect(x: 0, y: first, width: picture.width, height: last - first)),
+                                "the band did not crop")
+        return try XCTUnwrap(UIImage(cgImage: cut).pngData(), "the band has no PNG")
     }
 
     /// [openShell] for an async test: it waits with Task.sleep, which gives the main queue back, so the core's

@@ -162,7 +162,13 @@ class TodayFrameTest {
         val rest = todayFrame(state(items), Role.STAFF, 9, months, setOf(Module.TODAY)).comingUp
         assertEquals(listOf("h1", "m1", "n1", "l1", "e1"), rest.map { it.itemId })
         assertTrue(rest.none { it.opens })
-        val (homework, messages, notices, leave, expense) = rest
+        // Each line by its id, named (D-350: detekt's DestructuringDeclarationWithTooManyEntries, at most three)
+        val line = { id: String -> rest.single { it.itemId == id } }
+        val homework = line("h1")
+        val messages = line("m1")
+        val notices = line("n1")
+        val leave = line("l1")
+        val expense = line("e1")
         assertEquals("", homework.lineWords.stringName)
         assertEquals(listOf("Title h1"), homework.lineWords.args)
         assertEquals(listOf("Detail h1"), homework.lineDetail.map { it.args.single() })

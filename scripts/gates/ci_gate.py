@@ -395,13 +395,16 @@ IOS_CI_SCRIPT_SOURCE = (
     '    # no clock, so the two images must be the same: a difference means the app language leaked into the demo\n'
     '    "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",\n'
     '    "demo_picker_arabic_light", "demo_picker_arabic_dark",\n'
-    '}\n'
-    'clock_dependent = {\n'
-    '    # the demo shell draws in its school language (D-348), but its greeting follows the hour and its dates the day\n'
-    '    # of the wall clock (ShellModel hourOfDay and schoolClock), so the two runs may differ: not compared, noted\n'
+    '    # the demo shell draws in its school language (D-348) on the fixed clock and hour of the render tests (D-350), so its\n'
+    '    # two images must be the same too\n'
     '    "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",\n'
     '    "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",\n'
     '    "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",\n'
+    '}\n'
+    'clock_dependent = {\n'
+    '    # images the wall clock draws, only noted: none since the demo shell runs on a fixed clock (D-350); the `*()` keeps\n'
+    '    # it a set while it is empty, as `{}` would be a dict\n'
+    '    *(),\n'
     '}\n'
     'no_language = {\n'
     '    # images drawn in no language, allowed without an _en or _ar twin: none today\n'
@@ -502,17 +505,19 @@ IOS_CI_PAIR_CHECK = (
 )
 # The liaison's rulings on c3406263 and 1469a8c0 (G8): every en/ar pair is compared, fail closed, except on three exact
 # lists (and a fourth, compared: R2's L1 on #279). Same by design: a school role step, drawn in its demo school's language whatever the app's and reading no
-# clock, so its two images must be byte-identical (D-346). Clock-dependent: the demo shell, in its school's language
-# too, but its greeting and dates follow the wall clock, so it is only noted (D-348). No language: an image allowed
+# clock, so its two images must be byte-identical (D-346). Clock-dependent: an image the wall clock draws, only
+# noted; none since the demo shell's tests run on a fixed clock (D-350, which moved its pairs to the same by design). No language: an image allowed
 # without a twin, none today.
 IOS_CI_PAIR_LISTS = {
     "same_by_design": frozenset({
         "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",
-        "demo_picker_arabic_light", "demo_picker_arabic_dark"}),
-    "clock_dependent": frozenset({
+        "demo_picker_arabic_light", "demo_picker_arabic_dark",
+        # D-350: the demo shell, on the render tests' fixed clock and hour, is the same in both runs too
         "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",
         "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
         "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark"}),
+    # D-350: none since the demo shell runs on a fixed clock; the rule stays for an image the wall clock draws
+    "clock_dependent": frozenset(),
     "no_language": frozenset(),
     # R2's L1 on #279: the pairs that must be exported and must differ, each drawn in the run's language and direction
     "compared": frozenset({"tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light",

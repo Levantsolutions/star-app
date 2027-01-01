@@ -8,7 +8,9 @@ import com.starucation.core.demo.pickerSchool
 import com.starucation.core.demo.pickerSchools
 import com.starucation.core.offline.StoreThread
 import com.starucation.core.platform.parseIsoInstantMillis
+import com.starucation.core.platform.SchoolClock
 import com.starucation.core.platform.schoolClockAt
+import com.starucation.core.platform.systemSchoolClock
 import com.starucation.core.state.AppModel
 import com.starucation.core.state.AppPlatform
 import com.starucation.core.state.Screen
@@ -33,7 +35,17 @@ class IosApp(
     appVersion: String,
     /** Where the demo's progress is kept: memory only until I5e. */
     demoStore: DemoProgressStore = MemoryDemoProgressStore(),
+    /**
+     * The one school clock of the demo and its shell (D-350): the demo's "today", times and instants, and the shell's
+     * greeting hour and day. The system's in the app; a render test passes a fixed one, so its pictures are the same
+     * on every run.
+     */
+    private val schoolClock: SchoolClock,
 ) {
+    /** The app's own: the system clock (Swift sees no Kotlin default, so this is the constructor the app calls). */
+    constructor(demoText: String?, appVersion: String, demoStore: DemoProgressStore) :
+        this(demoText, appVersion, demoStore, systemSchoolClock())
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val graph = IosAppGraph(demoText, demoStore, appVersion)
 
@@ -45,6 +57,9 @@ class IosApp(
             clearConcern = {},
             schoolDay = { iso, zone -> parseIsoInstantMillis(iso)?.let { at -> schoolClockAt { at }.today(zone) } },
             demoEnabled = graph.offersDemo,
+            schoolClock = schoolClock,
+            // The demo's "now" (its messages' and notices' times) from the same clock: the system's in the app.
+            now = schoolClock::nowMillis,
         ),
     )
 
@@ -57,7 +72,7 @@ class IosApp(
     fun openDemoShell(): IosShell? {
         val demo = model.screen.value as? Screen.Demo ?: return null
         val role = model.demoDataset().personas.firstOrNull { it.id == demo.personaId }?.role ?: return null
-        return IosShell(demo.source, role).also { it.start() }
+        return IosShell(demo.source, role, schoolClock).also { it.start() }
     }
 
     /** The demo role's name key and the demo school's language, for the demo bar (Demo.kt:99-170). */
