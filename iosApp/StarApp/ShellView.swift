@@ -54,11 +54,13 @@ struct ShellWordmark: View {
 }
 
 /// The cover (I5a, D-321): the wordmark on the system background, filling the window, over whatever screen is open
-/// while the scene is not active. System colours and fonts only until the design system (I7).
+/// while the scene is not active. System colours and fonts only until the design system (I7). Z3b: VoiceOver reads the
+/// wordmark from the catalogue's brand_wordmark in the app's language (ستاريوكيشن in Arabic), not the Latin letters.
 struct ShellCover: View {
     var body: some View {
         Text(verbatim: "STARUCATION")
             .font(.largeTitle.bold())
+            .accessibilityLabel(StarWords.phrase(StarWordKey.brandWordmark, shown: nil))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.background)
     }

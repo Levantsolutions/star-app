@@ -1087,6 +1087,8 @@ IOS_APP_SCENE = ("@main struct StarApp: App { init() { StarSecureStore.prepare()
 # strings and comments blanked.
 IOS_PINNED_SWIFT_DIRECTIVE = re.compile(r"#\s*(?:if|elseif|else|endif|sourceLocation)\b")
 IOS_COVER = ('struct ShellCover: View { var body: some View { Text(verbatim: "STARUCATION") .font(.largeTitle.bold()) '
+             # Z3b: VoiceOver reads the wordmark in the app's language, from the catalogue (ستاريوكيشن in Arabic)
+             ".accessibilityLabel(StarWords.phrase(StarWordKey.brandWordmark, shown: nil)) "
              ".frame(maxWidth: .infinity, maxHeight: .infinity) .background(.background) } }")
 
 

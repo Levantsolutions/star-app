@@ -4736,6 +4736,20 @@ class D321CoverTest(unittest.TestCase):
         files = dict(self.files(), **{manifest_gate.IOS_COVER_FILE: "/* " + manifest_gate.IOS_COVER + " */\n"})
         self.assertTrue(manifest_gate.ios_cover_problems(files))
 
+    def test_the_cover_speaks_the_catalogues_wordmark(self):
+        # Z3b: VoiceOver reads the wordmark from brand_wordmark in the app's language (ستاريوكيشن in Arabic)
+        cover = self.files()[manifest_gate.IOS_COVER_FILE]
+        label = "            .accessibilityLabel(StarWords.phrase(StarWordKey.brandWordmark, shown: nil))\n"
+        self.assertEqual(1, cover.count(label))
+        for why, new in (("taken out", ""), ("the Latin letters", '            .accessibilityLabel("STARUCATION")\n'),
+                         ("another key", label.replace("brandWordmark", "demoBadge")),
+                         ("a language passed in", label.replace("shown: nil", "shown: StarLanguage.english")),
+                         ("hidden from VoiceOver", "            .accessibilityHidden(true)\n")):
+            with self.subTest(why=why):
+                files = dict(self.files(), **{manifest_gate.IOS_COVER_FILE: cover.replace(label, new)})
+                self.assertIn("ShellCover must be the wordmark", "\n".join(manifest_gate.ios_cover_problems(files)))
+        self.assertEqual([], manifest_gate.ios_cover_problems(self.files()))
+
     def test_the_main_reads_it(self):
         code, out = run_main(manifest_gate, {manifest_gate.IOS_APP: "import SwiftUI\n@main\nstruct StarApp: App { var body: some Scene { WindowGroup { ShellView() } } }\n"})
         self.assertIn("must lay ShellCover()", out)
