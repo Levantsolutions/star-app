@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import StarCore
 
 /// I5f1 (D-332): the app lock's key, the counterpart of Android's AndroidLockKeys (D-142). An asymmetric key: the
 /// public half seals the lock's data key with no prompt (that it does so while the phone itself is locked is Unverified:

@@ -7320,7 +7320,32 @@ class D333LockLayerTest(unittest.TestCase):
         kotlin = self.kotlin()
         other = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosOfflineStore.kt"
         kotlin[other] = kotlin[other] + "\ninternal fun early(layer: LockLayerSeam) = layer.makeKey()\n"
-        self.assertIn(f"{other}: calls makeKey 1 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        self.assertIn(f"{other}: names makeKey 1 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        # R3's M1 on #283: a function reference is a call, and a wait for the key in another file is found
+        kotlin = self.kotlin()
+        kotlin[other] = kotlin[other] + "\ninternal fun early(layer: LockLayerSeam) = (layer::makeKey)()\n"
+        self.assertIn(f"{other}: names makeKey 1 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        kotlin = self.kotlin()
+        kotlin[self.GRAPH] = kotlin[self.GRAPH].replace("layer.makeKey() } } }", "(layer::makeKey)() } } }", 1)
+        self.assertEqual([], [p for p in manifest_gate.ios_lock_call_site_problems(kotlin) if "names makeKey" in p])
+        self.assertIn(rule, "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        kotlin = self.kotlin()
+        kotlin[other] = kotlin[other] + "\ninternal fun waitForKey(graph: IosAppGraph) = kotlinx.coroutines.runBlocking { graph.prepareLockKey()?.join() }\n"
+        self.assertIn(f"{other}: names prepareLockKey", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        kotlin = self.kotlin()
+        layer = manifest_gate.IOS_LOCK_LAYER_FILE
+        kotlin[layer] = kotlin[layer].replace("    fun makeKey(): Boolean\n", "    fun makeKey(): Boolean\n    fun makeKeyTwice(): Boolean = makeKey()\n", 1)
+        self.assertIn(f"{layer}: names makeKey 2 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+
+    def test_no_other_app_file_uses_the_lock_layer(self):
+        # R3's M2 on #283: the layer is LockKeys.swift's; no other app file makes one or calls it
+        state = "iosApp/StarApp/StarAppState.swift"
+        for line in ("\nlet early = StarLockLayer().turnOn()\n", "\nlet early = StarLockLayer().makeKey()\n"):
+            with self.subTest(line=line):
+                ios = self.ios()
+                self.assertIn(state, ios)
+                ios[state] = ios[state] + line
+                self.assertIn(f"{state}: makes or names a key", "\n".join(manifest_gate.ios_lock_problems(ios)))
 
     def test_the_tests_hold_the_terms(self):
         tests = self.ios()

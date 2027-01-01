@@ -1457,11 +1457,11 @@ IOS_LOCK_TESTS = "iosApp/StarAppTests/StarLockKeysTests.swift"
 IOS_LOCK_WIPE = ("wipe: () -> Bool = { let stores = StarSecureStore.clearAll(); let key = StarEnclaveLockKey().delete(); "
                  "return stores && key }")
 IOS_LOCK_SOURCE = (
-    'import Foundation import Security protocol StarLockKeyProvider { func makeKey() -> Bool func wrap(_ '
-    'dataKey: Data) -> Data? func unwrap(_ wrapped: Data) -> Data? func delete() -> Bool } enum '
-    'StarLockKeyRead { case found(SecKey), absent, unavailable } enum StarLockAlgorithm { static let '
-    'wrapping: SecKeyAlgorithm = .eciesEncryptionCofactorVariableIVX963SHA256AESGCM } final class '
-    'StarEnclaveLockKey: StarLockKeyProvider { static let keyTag = '
+    'import Foundation import Security import StarCore protocol StarLockKeyProvider { func makeKey() -> '
+    'Bool func wrap(_ dataKey: Data) -> Data? func unwrap(_ wrapped: Data) -> Data? func delete() -> '
+    'Bool } enum StarLockKeyRead { case found(SecKey), absent, unavailable } enum StarLockAlgorithm { '
+    'static let wrapping: SecKeyAlgorithm = .eciesEncryptionCofactorVariableIVX963SHA256AESGCM } final '
+    'class StarEnclaveLockKey: StarLockKeyProvider { static let keyTag = '
     'Data("com.starucation.app.lock-key".utf8) private func query() -> [CFString: Any] { [kSecClass: '
     'kSecClassKey, kSecAttrApplicationTag: StarEnclaveLockKey.keyTag, kSecAttrKeyType: '
     'kSecAttrKeyTypeECSECPrimeRandom, kSecAttrTokenID: kSecAttrTokenIDSecureEnclave] } private func '
@@ -1604,7 +1604,7 @@ def ios_lock_problems(files: dict) -> list:
         if name == IOS_STORE_FILE:  # D-333: the launch wipe's one exact text, there alone
             seen = " ".join(seen.split()).replace(IOS_LOCK_WIPE, "", 1)
         if name.endswith(".swift") and other and name.startswith("iosApp/StarApp/") and name != IOS_LOCK_FILE \
-                and re.search(r"(?<![\w$])(SecKey\w*|kSecClassKey|kSecAttrTokenID\w*|StarEnclaveLockKey|StarLockAlgorithm|StarLockKeyProvider|StarLockKeyRead)(?![\w$])",
+                and re.search(r"(?<![\w$])(SecKey\w*|kSecClassKey|kSecAttrTokenID\w*|StarEnclaveLockKey|StarLockAlgorithm|StarLockKeyProvider|StarLockKeyRead|StarLockLayer)(?![\w$])",
                               seen):
             out.append(f"{name}: makes or names a key; the app lock's key is LockKeys.swift's alone, and a software key the "
                        f"test target's (the liaison's Q3, D-332)")
@@ -1633,10 +1633,15 @@ def ios_lock_call_site_problems(files: dict) -> list:
             or re.search(r"(?<![\w$])(runBlocking|Dispatchers\.Main|Dispatchers\.Unconfined|\.join\(\))", code + " " + run):
         out.append(f"{IOS_GRAPH_FILE}: the lock key is made at prepareLockKey alone, on the background dispatcher, under the "
                    f"account lock, and nothing waits for it (D-333)")
+    # R3's M1 on #283: the bare word, so a function reference counts; the declaration in IosLockLayer.kt, the one call in
+    # IosAppGraph.kt, nothing else. prepareLockKey is named in IosAppGraph.kt alone until I5f2b pins its one wiring site.
     for name, text in sorted(files.items()):
-        uses = len(re.findall(r"\.makeKey\(\)", code_only(text)))
-        if uses != (1 if name == IOS_GRAPH_FILE else 0):
-            out.append(f"{name}: calls makeKey {uses} time(s); the lock key is made at IosAppGraph.prepareLockKey alone (D-333)")
+        kept = code_only(text)
+        uses = len(re.findall(r"(?<![\w$])makeKey(?![\w$])", kept))
+        if uses != (1 if name in (IOS_GRAPH_FILE, IOS_LOCK_LAYER_FILE) else 0):
+            out.append(f"{name}: names makeKey {uses} time(s); the lock key is made at IosAppGraph.prepareLockKey alone (D-333)")
+        if name != IOS_GRAPH_FILE and re.search(r"(?<![\w$])prepareLockKey(?![\w$])", kept):
+            out.append(f"{name}: names prepareLockKey; it is IosAppGraph's alone until I5f2b pins its one wiring site (D-333)")
     return out
 
 def _swift_collapsed(text: str) -> str:
