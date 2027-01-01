@@ -6,7 +6,6 @@ import com.starucation.core.platform.JavaTimeSchoolClock
 import com.starucation.core.platform.SchoolMoment
 import com.starucation.core.platform.parseIsoInstantMillis
 import java.time.Instant
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.random.Random
@@ -95,11 +94,13 @@ class SchoolMomentParityTest {
 
     @Test
     fun thePhonesZoneIsTheSeamsToo() {
-        // Both read a null or unknown zone as the phone's own (ZoneId.systemDefault), so they agree wherever it is.
-        val phone = ZoneId.systemDefault().id
+        // Both read a missing zone as the phone's own (ZoneId.systemDefault), so they agree wherever it is; both give
+        // none for a zone text that is not a region name (D-371).
         for (iso in listOf("2026-12-29T07:30:00Z", "2027-01-05T16:30:00.000Z")) {
-            assertEquals(iso, android(iso, phone), seam.momentOf(iso, null))
-            assertEquals(iso, android(iso, null), seam.momentOf(iso, "Not/A_Zone"))
+            assertNotNull(iso, seam.momentOf(iso, null))
+            assertEquals(iso, android(iso, null), seam.momentOf(iso, null))
+            assertNull(iso, android(iso, "Not/A_Zone"))
+            assertNull(iso, seam.momentOf(iso, "Not/A_Zone"))
         }
     }
 }

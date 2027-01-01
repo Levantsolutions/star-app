@@ -1119,6 +1119,8 @@ IOS_PLATFORM_NAMES = frozenset({
     "Foundation.NSDate", "Foundation.NSRecursiveLock", "Foundation.NSTimeZone", "Foundation.NSURLComponents",
     "Foundation.dateWithTimeIntervalSince1970", "Foundation.localTimeZone", "Foundation.timeIntervalSince1970",
     "Foundation.timeZoneWithName",
+    # I10-0b (D-371): Foundation's exact-case list of zone names, so a case variant is refused as java.time refuses it
+    "Foundation.knownTimeZoneNames",
     # I5c (D-323): the Darwin session that keeps nothing (no cache, cookie or credential)
     "Foundation.NSURLSessionConfiguration", "Foundation.NSURLRequestReloadIgnoringLocalCacheData",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
@@ -2669,6 +2671,66 @@ def test_clock_problems(r: str, code: str, shipped: bool) -> list:
             f"iosApp/StarAppTests: the app and the shipped core keep the system clock (D-350)" for m in found]
 
 
+# D-371 (the liaison's ruling on I10-0b): a school's zone text reaches a platform's zone look-up only through the common
+# rule (readSchoolZone, SchoolZone.kt), so a text that is not a region name never reads as the device's zone. The
+# look-ups by text are a closed list of homes, each with its exact count: java.time's in the Android clock (javaZoneOf)
+# and Foundation's in the iOS clock (its import and its one call in zoneOf). Every other shipped Kotlin names none.
+ZONE_LOOKUP = re.compile(
+    r"(?<![\w$])(?:(?:ZoneId\s*(?:\.|::)\s*(?:of|ofOffset|from)|ZoneOffset\s*(?:\.|::)\s*of|TimeZone\s*(?:\.|::)\s*getTimeZone"
+    r"|ZonedDateTime\s*(?:\.|::)\s*parse|ZoneRulesProvider"
+    r"|SHORT_IDS|timeZoneWithName|timeZoneWithAbbreviation|timeZoneForSecondsFromGMT|initWithName|knownTimeZoneNames"
+    r"|abbreviationDictionary)(?![\w$])|NSTimeZone\s*\(|android\s*\.\s*icu\s*\.\s*util\s*\.\s*TimeZone)")
+ZONE_LOOKUP_HOMES = {
+    "shared/src/androidMain/kotlin/com/starucation/core/platform/SchoolClock.android.kt": 1,
+    "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClock.ios.kt": 4,
+}
+# A zone class brought in under another name (`import java.time.ZoneId as Z`) would hide every look-up from the list
+# above, so the zone classes are never imported under an alias in shipped Kotlin (the #-review of D-371, M1).
+ZONE_ALIAS = re.compile(r"(?m)^\s*import\s+[\w.]*\b(?:ZoneId|ZoneOffset|ZonedDateTime|TimeZone|NSTimeZone|ZoneRulesProvider)\s+as\b")
+# The device's zone is named only where it is the fallback of a school's zone or the phone's own clock (R3 on D-371):
+# the Android clock (the greeting's hour, the "now" fallback and Phone), the two screen helpers' default, the load
+# problem's saved time and the offline note's default. A closed list by file, each with its count.
+SYSTEM_ZONE = re.compile(r"(?<![\w$])systemDefault(?![\w$])")
+SYSTEM_ZONE_HOMES = {
+    "shared/src/androidMain/kotlin/com/starucation/core/platform/SchoolClock.android.kt": 3,
+    "androidApp/src/main/java/com/starucation/app/ui/screens/Family.kt": 1,
+    "androidApp/src/main/java/com/starucation/app/ui/screens/Calendar.kt": 1,
+    "androidApp/src/main/java/com/starucation/app/ui/screens/LoadProblem.kt": 1,
+    "androidApp/src/main/java/com/starucation/app/ui/components/Components.kt": 1,
+}
+# The app's Swift looks no zone up by its text at all (D-319's allowlist refuses the names too; this rule says why).
+SWIFT_ZONE_LOOKUP = re.compile(
+    r"(?<![\w$])(?:TimeZone\s*(?:\.\s*init\s*)?\(\s*(?:identifier|abbreviation|secondsFromGMT)\s*:|NSTimeZone\s*\(|timeZoneWithName"
+    r"|timeZoneWithAbbreviation|knownTimeZoneIdentifiers|abbreviationDictionary)")
+
+
+def _closed_homes(r: str, code: str, pattern, homes: dict, what: str) -> list:
+    found = list(pattern.finditer(code))
+    allowed = homes.get(r, 0)
+    if len(found) < allowed:
+        return [f"{r}: {what} is missing or moved ({len(found)} of {allowed}); D-371 holds it here"]
+    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: {what} ({m.group(0)}) outside its closed list of places: "
+            f"a school's zone text goes through readSchoolZone (D-371)" for m in found[allowed:]]
+
+
+def zone_lookup_problems(r: str, code: str, shipped: bool) -> list:
+    """[r]'s look-ups of a zone by its text, and its names of the device's zone ([code]: comments out, strings kept,
+    so a string that names one fails closed; backtick names plain), outside the closed lists or past their counts (D-371)."""
+    if not shipped:
+        return []
+    aliases = [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: a zone class imported under another name, which would hide "
+               f"its look-ups from the closed list: import it by its own name (D-371)" for m in ZONE_ALIAS.finditer(code)]
+    return (_closed_homes(r, code, ZONE_LOOKUP, ZONE_LOOKUP_HOMES, "a zone looked up by its text")
+            + _closed_homes(r, code, SYSTEM_ZONE, SYSTEM_ZONE_HOMES, "the device's zone named") + aliases)
+
+
+def swift_zone_problems(r: str, code: str, shipped: bool) -> list:
+    """The app's Swift [r] ([code]: comments and strings' text blanked) looks up no zone by its text (D-371)."""
+    if not shipped:
+        return []
+    return _closed_homes(r, code, SWIFT_ZONE_LOOKUP, {}, "a zone looked up by its text")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[], type=pathlib.Path)  # read_bytes takes a Path (D-270)
@@ -2813,11 +2875,13 @@ def main() -> None:
                 problems += kotlin_demo_read_problems(r, code_only(source))
                 problems += kotlin_config_store_problems(r, unwrap_names(code_only(source))[0])
                 problems += test_clock_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
+                problems += zone_lookup_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
                 problems += test_clock_problems(r, swift_code_text(source), not r.startswith(SWIFT_TESTS))
+                problems += swift_zone_problems(r, swift_code_text(source), not r.startswith(SWIFT_TESTS))
                 if not r.startswith(SWIFT_TESTS):
                     app_swift.append((r, source))
             for d in NOT_YET:

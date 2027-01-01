@@ -81,10 +81,11 @@ class SchoolMomentTest {
     }
 
     @Test
-    fun anUnknownOrMissingZoneIsTheDevicesZone() {
+    fun aMissingZoneIsTheDevicesAndAnUnknownOneIsNone() {
         val iso = "2026-12-29T07:30:00Z"
         assertNotNull(clock.momentOf(iso, null))
-        assertEquals(clock.momentOf(iso, null), clock.momentOf(iso, "Not/A_Zone"))
+        // D-371: a zone text that is not a region name gives no moment, never the device's zone.
+        assertNull(clock.momentOf(iso, "Not/A_Zone"))
         // The clock's own instant read in the device's zone is its today and time of day there.
         assertEquals(SchoolMoment(clock.today(null), clock.timeOfDay(null)), clock.momentOf(iso, null))
     }
