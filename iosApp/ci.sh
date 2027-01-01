@@ -83,6 +83,82 @@ print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + ("
 ' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"
 [ "$tests_status" -eq 0 ] || exit "$tests_status"
 
+# D-331: the render tests' images (the test plan's English and Arabic runs) are the AR/EN evidence until I8b gives the
+# launch screen words. They are exported from tests.xcresult and their names read from the manifest written beside them.
+# Every image named <name>_en or <name>_ar needs its twin, and the two must differ; the exact lists below, each with its
+# reason, hold the pairs that must be the same, those the wall clock draws and those that must be there and differ; a
+# listed pair must be exported whole, an image with no language fails unless listed, and at least one pair is compared.
+render="$out/render"
+mkdir -p "$render"
+notice "xcresulttool" "$(xcrun xcresulttool version 2>&1 | head -1)"
+xcrun xcresulttool export attachments --path "$out/tests.xcresult" --output-path "$render"
+python3 -c '
+import hashlib, json, os, re, sys
+same_by_design = {
+    # a school role step draws in that school language and direction, whatever the app language (D-346); it reads
+    # no clock, so the two images must be the same: a difference means the app language leaked into the demo
+    "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",
+    "demo_picker_arabic_light", "demo_picker_arabic_dark",
+}
+clock_dependent = {
+    # the demo shell draws in its school language (D-348), but its greeting follows the hour and its dates the day
+    # of the wall clock (ShellModel hourOfDay and schoolClock), so the two runs may differ: not compared, noted
+    "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",
+    "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
+    "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",
+}
+no_language = {
+    # images drawn in no language, allowed without an _en or _ar twin: none today
+}
+compared = {
+    # drawn in the run language and direction, so each pair must be exported and must differ (R2 L1 on #279)
+    "tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light", "demo_picker_schools_dark",
+}
+folder = sys.argv[1]
+manifest = os.path.join(folder, "manifest.json")
+if not os.path.isfile(manifest):
+    sys.exit("::error title=Screenshot pairs::no manifest.json was written")
+images, problems, fields = {}, [], set()
+for test in json.load(open(manifest)):
+    for item in test.get("attachments", []):
+        fields.update(item)
+        shown, kept = item.get("suggestedHumanReadableName", ""), item.get("exportedFileName", "")
+        m = re.match(r"(.+)_(en|ar)(?=$|[_.])", shown)
+        if not m:
+            if re.sub(r"(_\d+_[0-9A-Fa-f-]+)?\.\w+$", "", shown) not in no_language:
+                problems.append(shown + ": an image with no _en or _ar name, and not on the no-language list")
+            continue
+        path = os.path.join(folder, kept)
+        if not kept or not os.path.isfile(path):
+            problems.append(shown + ": the manifest names no exported file")
+        elif m.group(2) in images.setdefault(m.group(1), {}):
+            problems.append(shown + ": a second image for " + m.group(1) + "_" + m.group(2))
+        else:
+            images[m.group(1)][m.group(2)] = hashlib.sha256(open(path, "rb").read()).hexdigest()
+pairs = 0
+for stem, twins in sorted(images.items()):
+    if set(twins) != {"en", "ar"}:
+        problems.append(stem + ": no " + ("ar" if "en" in twins else "en") + " twin")
+    elif stem in same_by_design and twins["en"] != twins["ar"]:
+        problems.append(stem + ": drawn in its demo school language, yet en and ar differ; en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])
+    elif stem in same_by_design:
+        print("::notice title=Screenshot pair::" + stem + ": the same by design, sha256 " + twins["en"])
+    elif stem in clock_dependent:
+        print("::notice title=Screenshot pair::" + stem + ": not compared, the wall clock draws it; en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])
+    elif twins["en"] == twins["ar"]:
+        problems.append(stem + ": en and ar are the same image, sha256 " + twins["en"])
+    else:
+        pairs += 1
+        print("::notice title=Screenshot pair::" + stem + ": en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])
+for stem in sorted((same_by_design | clock_dependent | compared) - set(images)):
+    problems.append(stem + ": listed but not exported")
+if pairs < 1:
+    problems.append("no en and ar pair compared; the manifest gave the fields " + ", ".join(sorted(fields)))
+for problem in problems:
+    print("::error title=Screenshot pairs::" + problem)
+sys.exit(1 if problems else 0)
+' "$render"
+
 # Screenshots of the shell: light and dark, English and Arabic (HANDOFF "Pull requests").
 app="$derived/Build/Products/Debug-iphonesimulator/StarApp.app"
 xcrun simctl boot "$udid" 2>/dev/null || true
@@ -101,5 +177,5 @@ for look in light dark; do
 done
 xcrun simctl shutdown "$udid" || true
 for shot in "$out"/shell_*.png; do
-  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"
+  notice "Launch screenshot" "$(basename "$shot") (launch screen, no words until I8b), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"
 done

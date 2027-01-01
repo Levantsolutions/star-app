@@ -3,7 +3,7 @@ import StarCore
 import SwiftUI
 import XCTest
 
-/// I9b1 (D-346): the demo picker drawn with ImageRenderer, the school list and each school's role step, in light and
+/// I9b1 (D-346): the demo picker drawn as the app draws it (StarScreenPicture, D-331), the school list and each school's role step, in light and
 /// dark; the test plan's English and Arabic runs give each image in both (attachments named demo_picker_<step>_<light|
 /// dark>_<en|ar>). The role step takes its school's language whatever the app's: an Arabic school in an English app is
 /// right to left with the Arabic face, an English school in an Arabic app left to right (the liaison's cross cases).
@@ -20,6 +20,7 @@ final class StarDemoPickerRenderTests: XCTestCase {
         let core = try makeApp()
         defer { core.close() }
         let language = arabic ? "ar" : "en"
+        var drawnSteps: [Bool: [Data]] = [:]
         for school in [nil, "river", "lycee", "arabic"] as [String?] {
             for isDark in [false, true] {
                 let picker = StarDemoPicker(app: core, chosenSchool: school)
@@ -27,15 +28,24 @@ final class StarDemoPickerRenderTests: XCTestCase {
                     .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
                     .environment(\.locale, Locale(identifier: language))
                     .environment(\.colorScheme, isDark ? .dark : .light)
-                let renderer = ImageRenderer(content: picker)
-                renderer.scale = 2
-                let image = try XCTUnwrap(renderer.uiImage, "the picker did not draw")
+                // D-331: drawn as the app draws it; ImageRenderer leaves a ScrollView's content out
+                let image = try StarScreenPicture.draw(picker, width: 390, height: 1000, isDark: isDark)
                 XCTAssertGreaterThan(image.size.height, 600)
+                // R2's L3 on #279: the list under the header drew, not the title alone (points 200 to 500 of 1000)
+                XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.2, bottom: 0.5),
+                              "the picker's list under its header drew nothing, \(school ?? "schools"), dark \(isDark)")
+                drawnSteps[isDark, default: []].append(try XCTUnwrap(image.pngData(), "the picker has no PNG"))
                 let attachment = XCTAttachment(image: image)
                 attachment.name = "demo_picker_\(school ?? "schools")_\(isDark ? "dark" : "light")_\(language)"
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
+        }
+        // D-331 (R2's L2 on #279): a blank or placeholder drawing would make every step the same image; the school
+        // list and the three role steps must each differ from the others, in each look
+        for (isDark, steps) in drawnSteps {
+            XCTAssertEqual(4, steps.count)
+            XCTAssertEqual(4, Set(steps).count, "the picker's four steps drew the same image, dark \(isDark)")
         }
     }
 

@@ -283,7 +283,7 @@ Failed (HANDOFF "Report for each PR").
   I5f's) and I5f the app lock with LocalAuthentication (Q6).
 - **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes). I6 is D-325: the store, the verifier through `SignatureVerifier` and the launch and foreground update, not wired yet (the step that first builds `IosAppGraph` from Swift wires them); no background run while Q5 is open.
 - **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML. I7a is D-340 (tokens, the type scale and the fonts); I7b is D-341 (the components); I7c is D-342 (the wording catalogue, generated from the Android XML).
-- **I8** Onboarding: welcome, sign-in, two-step, set-up, refusals, update required, demo picker. In parts (I2's chain since G8): I8a is D-345 (the app model and its iOS graph for the demo path); I8b the welcome and sign-in screens after I5d and I5e.
+- **I8** Onboarding: welcome, sign-in, two-step, set-up, refusals, update required, demo picker. In parts (I2's chain since G8): I8a is D-345 (the app model and its iOS graph for the demo path); I8b the welcome and sign-in screens after I5d and I5e. I8b also adds the launch screenshots to the macOS job's en/ar pair check (D-331): until Welcome has its own view with words, the launch screen is the same image in both languages, and the demo picker's render images are the job's AR/EN evidence.
   Before the first modal screen holding a pupil's data, the cover (D-321) must reach presentations too: a sheet,
   full-screen cover, popover or alert sits above the root's overlay (#259 review Z3), so cover at the window level or
   in each presented view. Done in Z3 (D-327): a cover window per scene at `UIWindow.Level.alert + 1`, holding
