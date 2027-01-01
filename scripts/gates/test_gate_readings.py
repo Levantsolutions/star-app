@@ -7003,7 +7003,9 @@ class D349OneTryTest(unittest.TestCase):
         for body in ("Text(LocalizedStringKey(words))", "Text(try! AttributedString(markdown: words))",
                      "Text(AttributedString(words))", "let s = NSAttributedString(string: words)",
                      "Text(`LocalizedStringKey`(words))", "let r = LocalizedStringResource(stringLiteral: words)",
-                     "field.dataDetectorTypes = .all", "let a = try? NSAttributedString(markdown : words)"):
+                     "field.dataDetectorTypes = .all", "let a = try? NSAttributedString(markdown : words)",
+                     # R3's P-L1 on #280: the `markdown:` label alone, through an implicit `.init`, with no type named
+                     "Text(try! .init(markdown: words))"):
             with self.subTest(body=body):
                 found = "\n".join(privacy_gate.swift_problems(shell, head + body + "\n    }\n}\n"))
                 self.assertIn("text read as markdown, a link or a key in app code", found)
