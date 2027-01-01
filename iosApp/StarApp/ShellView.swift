@@ -17,10 +17,15 @@ struct ShellView: View {
         let wordmark: StarTextStyle = StarType.style(StarTextRole.headlineMedium, friendly: false, arabic: false)
         let amount: StarTextStyle = StarType.style(StarTextRole.titleMedium, friendly: false, arabic: false)
         if held.screen == ScreenKind.demoPicker {
-            // I9b1 (D-346): the demo picker; the demo itself and the other screens keep the wordmark until I9b2 and I8b.
+            // I9b1 (D-346): the demo picker; the other screens keep the wordmark until their own views (I8b).
             // One picker per step: the reset notice is the step's own, as Android keys it to the school (Demo.kt:66).
             StarDemoPicker(app: held.app, chosenSchool: held.pickerSchool)
                 .id(held.pickerSchool ?? "")
+        } else if held.screen.isDemoShell {
+            // I9b2b (D-348): the demo's shell with Today; a new shell for each role started, as Android keys one per
+            // persona, and its work ends when the screen goes.
+            StarDemoShell(app: held.app)
+                .id(held.app.demoRoleRow()?.personaId ?? "")
         } else {
             ShellWordmark(colors: colors, wordmark: wordmark, amount: amount, sample: sample)
         }

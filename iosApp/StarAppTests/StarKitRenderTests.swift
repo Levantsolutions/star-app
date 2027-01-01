@@ -278,9 +278,9 @@ private struct StarKitGallery: View {
             StarNotice(words: pick("Signed", "تم التوقيع"), tone: .success)
             StarNotice(words: pick("The school service is busy. Try again in a minute.",
                                    "خدمة المدرسة مشغولة. حاول مرة أخرى بعد دقيقة."), tone: .warning)
-            StarErrorState(words: pick("The school service is busy. Try again in a minute.",
-                                       "خدمة المدرسة مشغولة. حاول مرة أخرى بعد دقيقة."),
-                           retryWords: pick("Try again", "إعادة المحاولة"), onRetry: {})
+            StarErrorState(saying: pick("The school service is busy. Try again in a minute.",
+                                        "خدمة المدرسة مشغولة. حاول مرة أخرى بعد دقيقة."),
+                           retryLabel: pick("Try again", "إعادة المحاولة"), onRetry: {})
             StarEmptyState(title: pick("Nothing to sign right now", "لا يوجد ما يلزم توقيعه الآن"))
             Color.clear.frame(height: 72)
                 .modifier(StarToastHost(words: .constant(pick("Sign out?", "تسجيل الخروج؟"))))

@@ -50,6 +50,30 @@ class IosApp(
 
     fun screenKind(): ScreenKind = model.screen.value.kind()
 
+    /**
+     * The demo's shell for the Demo screen now, or null on any other screen (I9b2b, D-348): a new one for each role
+     * started, as Android's DemoShell remembers one per persona. The caller closes it when the screen goes.
+     */
+    fun openDemoShell(): IosShell? {
+        val demo = model.screen.value as? Screen.Demo ?: return null
+        val role = model.demoDataset().personas.firstOrNull { it.id == demo.personaId }?.role ?: return null
+        return IosShell(demo.source, role).also { it.start() }
+    }
+
+    /** The demo role's name key and the demo school's language, for the demo bar (Demo.kt:99-170). */
+    fun demoRoleRow(): DemoRoleRow? {
+        val demo = model.screen.value as? Screen.Demo ?: return null
+        val persona = model.demoDataset().personas.firstOrNull { it.id == demo.personaId } ?: return null
+        return DemoRoleRow(persona.role, persona.id, persona.name)
+    }
+
+    /** The demo school of the Demo screen now, for its language; null elsewhere. */
+    fun demoSchoolNow(): DemoSchoolRow? {
+        val demo = model.screen.value as? Screen.Demo ?: return null
+        val persona = model.demoDataset().personas.firstOrNull { it.id == demo.personaId } ?: return null
+        return model.demoDataset().pickerSchool(persona.schoolId)
+    }
+
     /** The demo picker's school when it is on a school's role step, else null (I9b1, D-346). */
     fun pickerSchoolId(): String? = (model.screen.value as? Screen.DemoPicker)?.schoolId
 
