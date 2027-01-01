@@ -416,6 +416,9 @@ IOS_CI_SCRIPT_SOURCE = (
     '    "language_light", "language_dark",\n'
     '    # D-352: the kit choices and the family tile, in the run language\n'
     '    "kit_choices_light", "kit_choices_dark",\n'
+    '    # D-353: the Appearance sheet, at the standard size and Extra large, and the shell at Extra large, in the run language\n'
+    '    "appearance_light", "appearance_dark", "appearance_xl_light", "appearance_xl_dark",\n'
+    '    "demo_shell_xl_light", "demo_shell_xl_dark",\n'
     '}\n'
     'folder = sys.argv[1]\n'
     'manifest = os.path.join(folder, "manifest.json")\n'
@@ -529,7 +532,10 @@ IOS_CI_PAIR_LISTS = {
                            # D-351: More > Language, in the run language
                            "language_light", "language_dark",
                            # D-352: the kit choices and the family tile, in the run language
-                           "kit_choices_light", "kit_choices_dark"}),
+                           "kit_choices_light", "kit_choices_dark",
+                           # D-353: the Appearance sheet and the shell at Extra large, in the run language
+                           "appearance_light", "appearance_dark", "appearance_xl_light", "appearance_xl_dark",
+                           "demo_shell_xl_light", "demo_shell_xl_dark"}),
 }
 
 

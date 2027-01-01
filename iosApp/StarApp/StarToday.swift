@@ -15,12 +15,13 @@ struct StarTodayView: View {
     @State private var showAll = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
         let here: IosShell = shell
         let words: StarLanguage? = shown
         let family: Bool = here.familyFace
-        let look: StarLook = StarLook.reading(scheme, region, friendly: family)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: family, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let monthWords: [String] = StarToday.monthsShort(words)
         let order: String = StarWords.phrase(StarWordKey.dateDayMonthYear, shown: words)

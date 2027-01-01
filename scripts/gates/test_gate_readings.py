@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(21, len(app))  # D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(23, len(app))  # D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -5362,7 +5362,8 @@ class D324SecureStoreTest(unittest.TestCase):
         # layer keeps its wrapped key in the lock store.
         others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/")
                          and not r.endswith(("StarSecureStoreTests.swift", "StarEncryptedFilesTests.swift", "StarLockKeysTests.swift",
-                                             "StarLanguageKeepTests.swift")))  # D-351: the chosen language's entry
+                                             "StarLanguageKeepTests.swift",  # D-351: the chosen language's entry
+                                             "StarAppearanceKeepTests.swift")))  # D-353: the appearance's entries
         self.assertNotIn("StarSecureStore", others)
 
 
@@ -7937,7 +7938,7 @@ class D352ChoicesTest(unittest.TestCase):
         "                    .frame(width: 20, height: 20)\n                    .accessibilityHidden(true)\n",
         "            .background(Capsule().fill(colors.onSolid))\n            .accessibilityHidden(true)\n",
         "        .accessibilityAddTraits(.isButton)\n",
-        "                    .minimumScaleFactor(0.6)\n",
+        "                    .minimumScaleFactor(StarTile.readableFloor(0.6, twoLines / baseLines))\n",  # D-353: D-160's floor
     )
 
     def test_r2s_details_hold(self):
@@ -7976,8 +7977,127 @@ class D353AppearanceTest(unittest.TestCase):
         # classic blue, as Android's StarMark does ("Never redrawn, recoloured or themed", Components.kt:306-316)
         named = {common.rel(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/StarApp/")
                  and common.rel(p).endswith(".swift") and "StarThemes." in common.read_text(p)}
-        self.assertEqual({"iosApp/StarApp/StarKit.swift", "iosApp/StarApp/StarPictures.swift"}, named)
+        # D-353: and the appearance's own default theme, before anything is chosen
+        self.assertEqual({"iosApp/StarApp/StarKit.swift", "iosApp/StarApp/StarPictures.swift",
+                          "iosApp/StarApp/StarAppearance.swift"}, named)
         pictures = common.read_text(common.ROOT / "iosApp/StarApp/StarPictures.swift")
         self.assertEqual(1, pictures.count("StarThemes.accents(StarThemeName.classic)"))
         android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/components/Components.kt")
         self.assertIn("val blue = StarThemes.accents.getValue(StarThemeName.CLASSIC).brand", android)
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def test_every_look_reads_the_chosen_theme(self):
+        # the liaison's ruling Q3: each struct that builds a look reads \.starTheme, and passes it
+        files = self.files()
+        for name, text in sorted(files.items()):
+            if not name.startswith("iosApp/StarApp/") or "StarLook.reading(" not in text:
+                continue
+            with self.subTest(name=name):
+                calls = text.count("StarLook.reading(")
+                self.assertEqual(calls, text.count(", theme: chosenTheme)"), name)
+                self.assertEqual(calls, text.count("@Environment(\\.starTheme) private var chosenTheme")
+                                 + text.count("@Environment(\\.starTheme) var chosenTheme"), name)
+        # Planted: a view that builds a look from the default theme; the compile refuses a missing theme, and this
+        # holds the environment read to each call
+        kit = files["iosApp/StarApp/StarKit.swift"]
+        planted = kit.replace(", theme: chosenTheme)", ", theme: StarThemes.defaultTheme)", 1)
+        self.assertNotEqual(kit, planted)
+        self.assertNotEqual(planted.count("StarLook.reading("), planted.count(", theme: chosenTheme)"))
+
+    def test_the_appearance_entries_hold_their_terms(self):
+        files = self.files()
+        self.assertEqual([], manifest_gate.ios_appearance_problems(files))
+        home = "iosApp/StarApp/StarAppearance.swift"
+        cases = {
+            "a write on a read": ("        switch stored {\n        case \"CLASSIC\": return StarThemeName.classic",
+                                  "        _ = StarSecureStore(store: StarStoreName.choices).delete(StarStoreEntry.chosenTheme)\n"
+                                  "        switch stored {\n        case \"CLASSIC\": return StarThemeName.classic"),
+            "a fourth put": ("    static func keepSizes(", "    static func keepMore() -> Bool {\n        StarSecureStore(store: "
+                             "StarStoreName.choices).put(StarStoreEntry.chosenTheme, \"x\")\n    }\n\n    static func keepSizes("),
+            "another entry": ("StarStoreEntry.chosenDarkMode, StarAppearanceKeep.modeTag(picked))",
+                              "StarStoreEntry.chosenLanguage, StarAppearanceKeep.modeTag(picked))"),
+            "a free value kept": ("StarStoreEntry.chosenTheme, StarAppearanceKeep.themeTag(picked))",
+                                  "StarStoreEntry.chosenTheme, \"neon\")"),
+            "a second hash": ("        AccountKeyHashes.shared.displaySizeKey(who: who)\n",
+                              "        _ = AccountKeyHashes.shared.account(person: who)\n        return AccountKeyHashes.shared.displaySizeKey(who: who)\n"),
+        }
+        cases["another store"] = ("enum StarAppearanceKeep {\n", "enum StarAppearanceKeep {\n    static let spare = StarStoreName.session\n")
+        messages = {"a write on a read": "writes to the Keychain or is not the pinned reader",
+                    "a fourth put": "each pick is one put", "another entry": "the choices store's appearance entries",
+                    "a free value kept": "each pick is one put", "a second hash": "comes only from the shared core's hash",
+                    "another store": "the choices store's appearance entries"}
+        for name, (old, new) in cases.items():
+            with self.subTest(name=name):
+                planted = dict(files)
+                self.assertEqual(1, planted[home].count(old), old)
+                planted[home] = planted[home].replace(old, new)
+                self.assertIn(messages[name], "\n".join(manifest_gate.ios_appearance_problems(planted)))
+        # an appearance entry, or the hash, named in another app file
+        planted = dict(files)
+        planted["iosApp/StarApp/StarToday.swift"] += "\nlet kept = StarStoreEntry.displaySizes\n"
+        self.assertIn("names an appearance entry", "\n".join(manifest_gate.ios_appearance_problems(planted)))
+
+    def test_the_cover_reads_the_hold_in_memory_alone(self):
+        # the liaison's ruling 1: CoverWindow.swift stays as pinned (D-327) and ShellCover reads the hold, never the Keychain
+        files = self.files()
+        self.assertEqual([], manifest_gate.ios_cover_window_problems(files))
+        shell = "iosApp/StarApp/ShellView.swift"
+        self.assertIn("@ObservedObject private var looks: StarAppearanceHold = StarAppearanceHold.current ?? "
+                      "StarAppearanceHold.untouched", files[shell])
+        for old, new in (("StarAppearanceHold.current ?? StarAppearanceHold.untouched", "StarAppearanceHold.onPhone()"),
+                         ("        let keeper: StarAppearanceHold = looks\n",
+                          "        let keeper: StarAppearanceHold = looks\n        let _ = StarAppearanceKeep.readMode()\n")):
+            with self.subTest(new=new.strip()[:40]):
+                planted = dict(files)
+                planted[shell] = planted[shell].replace(old, new, 1)
+                self.assertNotEqual(files[shell], planted[shell])
+                self.assertIn("the cover reads the appearance hold in memory alone",
+                              "\n".join(manifest_gate.ios_appearance_problems(planted)))
+
+    def test_the_sheets_wrapping_text_sets_no_line_limit(self):
+        # the liaison's ruling 3: the note, the preview line and the section titles wrap
+        view = common.read_text(common.ROOT / "iosApp/StarApp/StarAppearanceView.swift")
+        for head in ("StarWords.phrase(StarWordKey.displaySizeNote", "StarWords.phrase(StarWordKey.appearancePreviewText",
+                     "struct StarSectionTitle: View {"):
+            with self.subTest(head=head):
+                at = view.index(head)
+                part = view[at:view.index("\n\n", at) if "struct" in head else view.index("\n", view.index(")", at) + 1) + 200]
+                self.assertNotIn("lineLimit", part.split("StarAppearancePreview(")[0] if "Note" in head else part)
+        self.assertNotIn("haptics", view.lower())  # the ruling Q5: no vibration row yet
+        self.assertEqual(1, view.count(".accessibilityHidden(true)"))  # the preview card, hidden from VoiceOver
+
+    def test_the_sheets_words_are_androids(self):
+        words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+        english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+        arabic = common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml")
+        block = words[words.index("// D-353: the Appearance sheet"):words.index("}", words.index("// D-353: the Appearance sheet"))]
+        keys = re.findall(r'case (\w+)(?: = "(\w+)")?', block)
+        self.assertEqual(19, len(keys))
+        for case, raw in keys:
+            key = raw or case
+            with self.subTest(key=key):
+                self.assertIn(f'name="{key}"', english)
+                self.assertIn(f'name="{key}"', arabic)
+
+    def test_one_environment_value_and_three_exempt_names(self):
+        code = "extension EnvironmentValues {\n    var other: Int { get { 1 } }\n}\n"
+        self.assertTrue(privacy_gate.swift_environment_problems("iosApp/StarApp/StarToday.swift", code))
+        self.assertTrue(privacy_gate.swift_environment_problems(privacy_gate.SWIFT_APP_ENVIRONMENT_HOME, code))
+        home = common.read_text(common.ROOT / privacy_gate.SWIFT_APP_ENVIRONMENT_HOME)
+        self.assertEqual([], privacy_gate.swift_environment_problems(privacy_gate.SWIFT_APP_ENVIRONMENT_HOME,
+                                                                     privacy_gate.swift_code_text(home)))
+        # a weight's name after another receiver, or in another file, still fails
+        for r, line in (("iosApp/StarApp/StarToday.swift", "let s = DynamicTypeSize.medium\n"),
+                        ("iosApp/StarApp/StarToday.swift", "let s = ColorScheme.light\n"),
+                        ("iosApp/StarApp/StarAppearance.swift", "let s = PresentationDetent.medium\n"),
+                        ("iosApp/StarApp/StarAppearance.swift", "let w = Font.Weight.medium\n")):
+            with self.subTest(r=r):
+                self.assertTrue(any("medium" in p or "light" in p for p in privacy_gate.swift_allowlist_problems(r, line)))
+        # and the three exact forms pass in their own files
+        for r, line in (("iosApp/StarApp/StarAppearance.swift", "let s = DynamicTypeSize.medium\n"),
+                        ("iosApp/StarApp/StarAppearance.swift", "let s = ColorScheme.light\n"),
+                        ("iosApp/StarApp/StarDemoShell.swift", "let s = PresentationDetent.medium\n")):
+            with self.subTest(allowed=line):
+                self.assertFalse(any("medium" in p or "light" in p for p in privacy_gate.swift_allowlist_problems(r, line)))

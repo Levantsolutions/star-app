@@ -110,6 +110,26 @@ enum StarWordKey: String, CaseIterable {
     case languageDe = "language_de"
     // D-352: a tile's count past 99
     case badgeOverflow = "badge_overflow"
+    // D-353: the Appearance sheet, Android's own strings (Appearance.kt, Shell.kt's themeName)
+    case appearance
+    case displaySize = "display_size"
+    case displaySmall = "display_small"
+    case displayDefault = "display_default"
+    case displayLarge = "display_large"
+    case displayExtraLarge = "display_extra_large"
+    case displaySizeNote = "display_size_note"
+    case appearancePreview = "appearance_preview"
+    case appearancePreviewText = "appearance_preview_text"
+    case coloursMode = "colours_mode"
+    case coloursSystem = "colours_system"
+    case coloursLight = "colours_light"
+    case coloursDark = "colours_dark"
+    case appearanceTheme = "appearance_theme"
+    case themeClassic = "theme_classic"
+    case themeOcean = "theme_ocean"
+    case themePlum = "theme_plum"
+    case themeGraphite = "theme_graphite"
+    case moduleHomework = "module_homework"
 }
 
 /// The app's one reader of the wording catalogue (D-346, the liaison's G8 terms): a key's words in the shown language

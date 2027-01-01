@@ -120,6 +120,9 @@ compared = {
     "language_light", "language_dark",
     # D-352: the kit choices and the family tile, in the run language
     "kit_choices_light", "kit_choices_dark",
+    # D-353: the Appearance sheet, at the standard size and Extra large, and the shell at Extra large, in the run language
+    "appearance_light", "appearance_dark", "appearance_xl_light", "appearance_xl_dark",
+    "demo_shell_xl_light", "demo_shell_xl_dark",
 }
 folder = sys.argv[1]
 manifest = os.path.join(folder, "manifest.json")

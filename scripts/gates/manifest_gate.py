@@ -1074,6 +1074,7 @@ def main() -> None:
     problems += ios_lock_call_site_problems({name: read_text(path) for name, path in files.items()
                                              if name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt")})
     problems += ios_language_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
+    problems += ios_appearance_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     finish("Manifest gate", problems)
 
 
@@ -1091,10 +1092,16 @@ IOS_APP_SCENE = ("@main struct StarApp: App { init() { StarSecureStore.prepare()
 # while another branch builds), and the app has exactly one entry point, in StarApp.swift. Read on the code alone,
 # strings and comments blanked.
 IOS_PINNED_SWIFT_DIRECTIVE = re.compile(r"#\s*(?:if|elseif|else|endif|sourceLocation)\b")
-IOS_COVER = ('struct ShellCover: View { var body: some View { Text(verbatim: "STARUCATION") .font(.largeTitle.bold()) '
-             # Z3b: VoiceOver reads the wordmark in the app's language, from the catalogue (ستاريوكيشن in Arabic)
-             ".accessibilityLabel(StarWords.phrase(StarWordKey.brandWordmark, shown: nil)) "
-             ".frame(maxWidth: .infinity, maxHeight: .infinity) .background(.background) } }")
+IOS_COVER = (
+    # D-353 (the liaison's ruling 1): the cover takes the chosen light or dark from the hold in memory, opaque and
+    # full-bleed; Z3b: VoiceOver reads the wordmark in the app's language, from the catalogue (ستاريوكيشن in Arabic)
+    'struct ShellCover: View { @ObservedObject private var looks: StarAppearanceHold = StarAppearanceHold'
+    '.current ?? StarAppearanceHold.untouched @Environment(\\.colorScheme) private var phone var body: som'
+    'e View { let keeper: StarAppearanceHold = looks Text(verbatim: "STARUCATION") .font(.largeTitle.bold'
+    '()) .accessibilityLabel(StarWords.phrase(StarWordKey.brandWordmark, shown: nil)) .frame(maxWidth: .i'
+    'nfinity, maxHeight: .infinity) .background(.background) .environment(\\.colorScheme, keeper.scheme ??'
+    ' phone) } }'
+)
 
 
 # I5d (D-324): the Keychain store, pinned where it holds the owner's terms: Android's seven store files and twelve
@@ -1113,7 +1120,7 @@ IOS_STORE_SOURCE = (
     '"session-key", held, checkoutHeld = "checkout:held", lockInfo = "lock-info" case appLock, '
     'appLockOwner = "appLock.owner", appLockEarlierOwner = "appLock.earlierOwner", expiredTryAt, owner '
     'case demoProgress = "demo-progress", pendingSignOut = "pending-sign-out" case offlineKey = '
-    '"offline-key" case lockDataKey = "lock-data-key" case chosenLanguage = "language" } final class StarSecureStore { static let '
+    '"offline-key" case lockDataKey = "lock-data-key" case chosenLanguage = "language" case chosenTheme = "theme" case chosenDarkMode = "darkMode" case displaySizes } final class StarSecureStore { static let '
     'servicePrefix = "com.starucation.app.store." private let store: StarStoreName init(store: '
     'StarStoreName) { self.store = store } private func query(_ entry: StarStoreEntry?) -> [CFString: '
     'Any] { var base: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: '
@@ -1706,9 +1713,71 @@ def ios_language_problems(files: dict) -> list:
     for name, other in files.items():
         if other is None or name == IOS_LANGUAGE_FILE or not name.startswith("iosApp/StarApp/") or not name.endswith(".swift"):
             continue
-        if re.search(r"StarStoreName\.choices\b|StarStoreEntry\.chosenLanguage\b", _swift_collapsed(other)):
+        # D-353: the appearance's file keeps its own three entries in the choices store, never the language's
+        names = r"StarStoreEntry\.chosenLanguage\b" if name == IOS_APPEARANCE_FILE else r"StarStoreName\.choices\b|StarStoreEntry\.chosenLanguage\b"
+        if re.search(names, _swift_collapsed(other)):
             out.append(f"{name}: names the choices store or the chosen language's entry, which StarLanguageView.swift "
                        f"alone keeps (D-351)")
+    return out
+
+
+# I9c2b (D-353, the liaison's rulings): the appearance's three entries of the choices store, kept and read in
+# StarAppearance.swift alone. A read writes nothing, whatever it finds; each pick is one put of a value from a closed
+# set; the display size's key comes only from the shared core's hash, at one call; and the cover reads the hold in
+# memory, never the Keychain.
+IOS_APPEARANCE_FILE = "iosApp/StarApp/StarAppearance.swift"
+IOS_APPEARANCE_ENTRIES = ("StarStoreEntry.chosenTheme", "StarStoreEntry.chosenDarkMode", "StarStoreEntry.displaySizes")
+IOS_APPEARANCE_READS = ("static func theme(_ given: StarStoreRead)", "static func mode(_ given: StarStoreRead)",
+                        "static func sizes(_ given: StarStoreRead)",
+                        "static func readTheme()", "static func readMode()", "static func readSizes()",
+                        "static func onPhone() -> StarAppearanceHold")
+IOS_APPEARANCE_KEEPS = (
+    "static func keepTheme(_ picked: StarThemeName) -> Bool { StarSecureStore(store: StarStoreName.choices)"
+    ".put(StarStoreEntry.chosenTheme, StarAppearanceKeep.themeTag(picked)) }",
+    "static func keepMode(_ picked: StarDarkMode) -> Bool { StarSecureStore(store: StarStoreName.choices)"
+    ".put(StarStoreEntry.chosenDarkMode, StarAppearanceKeep.modeTag(picked)) }",
+    "static func keepSizes(_ book: [DisplaySizeLine]) -> Bool { StarSecureStore(store: StarStoreName.choices)"
+    ".put(StarStoreEntry.displaySizes, DisplaySizesKt.writeDisplaySizes(keptLines: book)) }",
+)
+IOS_APPEARANCE_KEY = "AccountKeyHashes.shared.displaySizeKey(who: who)"
+IOS_COVER_FILE = "iosApp/StarApp/ShellView.swift"
+
+
+def ios_appearance_problems(files: dict) -> list:
+    """The appearance's Keychain entries and the cover hold the liaison's terms (I9c2b, D-353). [files]: path to text."""
+    if IOS_APP not in files and IOS_APPEARANCE_FILE not in files:
+        return []  # no iOS app in this tree
+    text = files.get(IOS_APPEARANCE_FILE)
+    if text is None:
+        return [f"{IOS_APPEARANCE_FILE}: missing; the appearance's choices are kept there (D-353)"]
+    out = []
+    kept = _swift_collapsed(text)
+    if sorted(set(re.findall(r"StarStoreEntry\.\w+", kept))) != sorted(IOS_APPEARANCE_ENTRIES) \
+            or re.search(r"StarStoreName\.(?!choices\b)\w+", kept):
+        out.append(f"{IOS_APPEARANCE_FILE}: the choices store's appearance entries are the theme, light or dark, and the "
+                   f"display sizes, and no other store (D-353)")
+    for head in IOS_APPEARANCE_READS:
+        if IOS_STORE_WRITES.search(_swift_function(kept, head)) or kept.count(head) != 1:
+            out.append(f"{IOS_APPEARANCE_FILE}: {head.split('(')[0].split()[-1]} writes to the Keychain or is not the "
+                       f"pinned reader; a read writes nothing, whatever it finds (D-353)")
+    if any(kept.count(keep) != 1 for keep in IOS_APPEARANCE_KEEPS) or kept.count(".put(") != 3 \
+            or re.search(r"\.(?:add|delete|clear)\(", kept):
+        out.append(f"{IOS_APPEARANCE_FILE}: each pick is one put of a value from its closed set, as pinned, and nothing "
+                   f"else is stored (D-353)")
+    if kept.count("AccountKeyHashes") != 1 or kept.count(IOS_APPEARANCE_KEY) != 1:
+        out.append(f"{IOS_APPEARANCE_FILE}: the display size's key comes only from the shared core's hash, at one call (D-353)")
+    for name, other in files.items():
+        if other is None or name == IOS_APPEARANCE_FILE or not name.startswith("iosApp/StarApp/") or not name.endswith(".swift"):
+            continue
+        code = _swift_collapsed(other)
+        if re.search(r"StarStoreEntry\.(?:chosenTheme|chosenDarkMode|displaySizes)\b|AccountKeyHashes", code):
+            out.append(f"{name}: names an appearance entry or the display size's hash, which StarAppearance.swift alone "
+                       f"keeps (D-353)")
+    cover = _swift_collapsed(files.get(IOS_COVER_FILE) or "")
+    path = _swift_function(cover, "struct ShellCover: View")
+    if "= StarAppearanceHold.current ?? StarAppearanceHold.untouched" not in path \
+            or re.search(r"StarSecureStore|StarAppearanceKeep|onPhone|\.read\(|SecItem", path):
+        out.append(f"{IOS_COVER_FILE}: the cover reads the appearance hold in memory alone, never the Keychain (D-353)")
     return out
 
 

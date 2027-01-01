@@ -106,10 +106,11 @@ struct StarLanguageView: View {
     let onBack: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
         let words: StarLanguage? = shown
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let keeper: StarLanguageHold = hold
         let marked: String? = keeper.rowInUse(school)?.rawValue
@@ -170,9 +171,10 @@ struct StarLanguageChoiceRow: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         // the look's brand accent, swapped in dark as Android's forDark (LanguageScreen.kt's selectedColor), so it is
         // the chosen theme's once the look reads it (R2's note on #285, D-353)

@@ -9,14 +9,17 @@ struct StarDemoShell: View {
     let app: IosApp
     /// The language chosen under More > Language (D-351), watched so a pick draws the shell again.
     @ObservedObject var hold: StarLanguageHold
+    /// The appearance chosen on this phone (D-353), for the top bar's Appearance sheet.
+    @ObservedObject var looks: StarAppearanceHold
     @StateObject private var held: StarShellState
 
     /// Explicit, so the shell's file can build it (memberwise labels are this file's alone, D-341); on the main actor,
     /// as the state it makes is.
     @MainActor
-    init(app: IosApp, hold: StarLanguageHold) {
+    init(app: IosApp, hold: StarLanguageHold, looks: StarAppearanceHold) {
         self.app = app
         _hold = ObservedObject(wrappedValue: hold)
+        _looks = ObservedObject(wrappedValue: looks)
         _held = StateObject(wrappedValue: StarShellState(app: app))
     }
 
@@ -29,7 +32,8 @@ struct StarDemoShell: View {
         Group {
             if let shell = state.shell {
                 StarShellPage(app: core, shell: shell, shown: shown, tick: state.tick, hold: keeper,
-                              used: keeper.rowInUse(school))
+                              used: keeper.rowInUse(school), looks: looks,
+                              sizeKey: StarAppearanceKeep.sizeKey("demo:" + (core.demoRoleRow()?.personaId ?? "")))
             }
         }
         .modifier(StarShownLanguage(shown: shown))
@@ -84,14 +88,22 @@ struct StarShellPage: View {
     /// test of another screen), as Android's `language = null`.
     var hold: StarLanguageHold? = nil
     var used: StarLanguage? = nil
+    /// The appearance chosen on this phone and this person's display-size key (D-353); nil hides the Appearance button
+    /// (a render test of another screen).
+    var looks: StarAppearanceHold? = nil
+    var sizeKey: String = ""
     @State private var tab = StarShellTab.homeTab
+    @State private var appearanceOpen = false
+    /// The text size the page is drawn at: the root's display size already stepped, which the sheet takes as it is.
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
         let core: IosApp = app
         let here: IosShell = shell
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
         let openModule: (Module) -> Void = { module in
@@ -105,6 +117,11 @@ struct StarShellPage: View {
                 StarText(words: here.schoolName(), which: StarTextRole.titleMedium, paint: colors.ink, look: look,
                          ownDirection: true)
                     .accessibilityAddTraits(.isHeader)
+                if looks != nil {
+                    StarAppearanceButton(shown: words) {
+                        appearanceOpen = true
+                    }
+                }
                 if here.showsBell() {
                     StarShellBell(waiting: Int(here.unread()), shown: words) {
                         tab = StarShellTab.noticesTab
@@ -155,6 +172,18 @@ struct StarShellPage: View {
             }
         }
         .background(colors.canvas.ignoresSafeArea())
+        // D-353 (the liaison's ruling Q6): the Appearance sheet, following the root's display size, theme and scheme
+        .sheet(isPresented: $appearanceOpen) {
+            if let given = looks {
+                let keeper: StarAppearanceHold = given
+                StarAppearanceView(hold: keeper, sizeKey: sizeKey, shown: words)
+                    .modifier(StarShownLanguage(shown: words))
+                    .dynamicTypeSize(typeSize)
+                    .environment(\.starTheme, keeper.theme)
+                    .preferredColorScheme(keeper.scheme)
+                    .presentationDetents([PresentationDetent.medium, PresentationDetent.large])
+            }
+        }
     }
 
     /// More's Language row's note, the language in use or "Same as phone"; nil hides the row (no hold).
@@ -192,9 +221,10 @@ struct StarShellBarItem: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         Button {
             onTap()
@@ -217,9 +247,10 @@ struct StarShellBell: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         Button {
             onTap()
@@ -258,10 +289,11 @@ struct StarDemoLine: View {
     let shown: StarLanguage?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
         let core: IosApp = app
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
         let who: String = StarDemoLine.roleName(core, words)
