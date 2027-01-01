@@ -7391,6 +7391,45 @@ class D334ConfigRunTest(unittest.TestCase):
         self.assertIn('XCTAssertTrue(app.model.demoEnabled, "the bundled demo-v1.json does not parse")', state)
 
 
+class D335LockSeamCallsTest(unittest.TestCase):
+    """D-335 (R3's L4 on #283, moved from I5f2b's list): turnOn and openKey are named in shared/'s main Kotlin at the
+    seam's declaration alone until I5f2b pins their call sites. Each plant asserts the rule's own message."""
+
+    LAYER = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosLockLayer.kt"
+    GRAPH = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt"
+
+    def kotlin(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if common.rel(p).startswith("shared/src/") and "Main/" in common.rel(p) and common.rel(p).endswith(".kt")}
+
+    def found(self, files):
+        return "\n".join(manifest_gate.ios_lock_call_site_problems(files))
+
+    def test_the_real_files_pass(self):
+        self.assertEqual([], manifest_gate.ios_lock_call_site_problems(self.kotlin()))
+        self.assertEqual(("turnOn", "openKey"), manifest_gate.IOS_LOCK_SEAM_GUARDED)
+
+    def test_a_call_or_reference_outside_the_declaration_is_found(self):
+        early = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosEarly.kt"
+        common_file = "shared/src/commonMain/kotlin/com/starucation/core/session/Early.kt"
+        for name, line, member, times in (
+                # R3's x5: a new iosMain file turning the lock on early
+                (early, "fun turnOnEarly(layer: LockLayerSeam): Boolean = layer.turnOn()", "turnOn", 1),
+                (early, "fun openEarly(layer: LockLayerSeam): Boolean = (layer::openKey)()", "openKey", 1),
+                (common_file, "fun early(open: () -> Boolean) = open().also { val openKey = 1 }", "openKey", 1),
+                (self.GRAPH, "    fun early(): Boolean? = lockLayer?.turnOn()", "turnOn", 1),
+                (self.LAYER, "fun LockLayerSeam.openTwice(): Boolean = openKey() && openKey()", "openKey", 3)):
+            with self.subTest(name=name, line=line):
+                files = self.kotlin()
+                files[name] = files.get(name, "package com.starucation.core.ios\n") + "\n" + line + "\n"
+                self.assertIn(f"{name}: names {member} {times} time(s)", self.found(files))
+
+    def test_a_comment_is_no_call(self):
+        files = self.kotlin()
+        files[self.GRAPH] = files[self.GRAPH] + "\n// turnOn and openKey come with I5f2b\n"
+        self.assertEqual([], manifest_gate.ios_lock_call_site_problems(files))
+
+
 class D333LockLayerTest(unittest.TestCase):
     """I5f2a (D-333, the liaison's rulings): the lock's data-key layer, its values' seal, the launch wipe of the lock
     key, and the lock key's one Kotlin call site. Each planted change asserts its own rule's message."""

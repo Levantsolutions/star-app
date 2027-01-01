@@ -1632,6 +1632,8 @@ IOS_LOCK_CALL_SITE = ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lo
 IOS_LOCK_SCOPE = "private val lockScope = CoroutineScope(SupervisorJob() + lockRun.background)"
 IOS_LOCK_LAYER_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosLockLayer.kt"
 IOS_LOCK_BACKGROUND = "val background: CoroutineDispatcher = Dispatchers.Default,"
+# D-335: the seam members no main Kotlin file calls until I5f2b pins where
+IOS_LOCK_SEAM_GUARDED = ("turnOn", "openKey")
 
 
 def ios_lock_call_site_problems(files: dict) -> list:
@@ -1656,6 +1658,14 @@ def ios_lock_call_site_problems(files: dict) -> list:
             out.append(f"{name}: names makeKey {uses} time(s); the lock key is made at IosAppGraph.prepareLockKey alone (D-333)")
         if name != IOS_GRAPH_FILE and re.search(r"(?<![\w$])prepareLockKey(?![\w$])", kept):
             out.append(f"{name}: names prepareLockKey; it is IosAppGraph's alone until I5f2b pins its one wiring site (D-333)")
+        # D-335 (R3's L4 on #283): turnOn makes the lock key inside Swift and openKey unwraps the data key, so, as makeKey,
+        # each is named as a bare word in shared/'s main Kotlin at the seam's declaration alone (IosLockLayer.kt) until
+        # I5f2b pins its call sites; a call, a function reference or a second declaration anywhere is found
+        for member in IOS_LOCK_SEAM_GUARDED:
+            named = len(re.findall(rf"(?<![\w$]){member}(?![\w$])", kept))
+            if named != (1 if name == IOS_LOCK_LAYER_FILE else 0):
+                out.append(f"{name}: names {member} {named} time(s); it is the seam's declaration alone until I5f2b pins its "
+                           f"call sites (D-335)")
     return out
 
 
