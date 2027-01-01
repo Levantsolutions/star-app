@@ -121,7 +121,7 @@ SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$]
 SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper|OutputStream|InputStream|fopen|"
                       r"fileURLWithPath|filePath|contentsOfFile|contentsOf|toFile|atomically|createFile|"
                       r"documentsDirectory|cachesDirectory|temporaryDirectory|applicationSupportDirectory|"
-                      r"forResource|download|objc_\w+|class_\w+|method_\w+|sel_\w+|NSStringFromClass|Selector|"
+                      r"forResource|preferredLocalizations|developmentLocalization|preferredLanguages|download|objc_\w+|class_\w+|method_\w+|sel_\w+|NSStringFromClass|Selector|"
                       r"unsafeBitCast|forKey|forKeys|forKeyPath|setValue|setValuesForKeys|UserDefaults|AppStorage|"
                       r"SceneStorage|SecItem\w*|CFPreferences\w*|NSUbiquitousKeyValueStore|NSKeyedArchiver|"
                       r"NSKeyedUnarchiver|URLCache|HTTPCookieStorage|UIPasteboard|NSHomeDirectory|NSTemporaryDirectory|"
@@ -1479,13 +1479,13 @@ SWIFT_ALLOWED_API = frozenset({
     "App", "Array", "AttributeName", "Binding", "Button", "ButtonStyle", "CGPoint", "CGRect", "Canvas", "Circle",
     "Color", "ColorScheme", "Configuration", "Content", "Context", "Environment", "FocusState", "Font", "ForEach",
     "GeneralCategory", "GraphicsContext", "Group", "HStack", "Identifier", "Image", "LayoutDirection", "Locale",
-    "Module", "NSObject", "NSRange", "NSString", "Notification", "ObservableObject", "Path", "Published",
-    "Rectangle", "RoundedRectangle", "ScaledMetric", "Scene", "ScrollView", "Spacer", "State", "StateObject",
-    "StrokeStyle", "Text", "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor",
-    "UIFontMetrics", "UIMenu", "UIMenuElement", "UITextContentType", "UITextField", "UITextFieldDelegate",
-    "UIViewRepresentable", "Unicode", "VStack", "View", "ViewBuilder", "ViewModifier", "Weight", "WindowGroup",
-    "ZStack", "_held", "_scale", "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden",
-    "accessibilityLabel", "active", "addLine", "addQuadCurve", "addingAttributes",
+    "Module", "NSObject", "NSRange", "NSString", "Notification", "ObservableObject", "ObservedObject", "Path",
+    "Published", "Rectangle", "RoundedRectangle", "ScaledMetric", "Scene", "ScrollView", "Spacer", "State",
+    "StateObject", "StrokeStyle", "Text", "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont",
+    "UIFontDescriptor", "UIFontMetrics", "UIMenu", "UIMenuElement", "UITextContentType", "UITextField",
+    "UITextFieldDelegate", "UIViewRepresentable", "Unicode", "VStack", "View", "ViewBuilder", "ViewModifier",
+    "Weight", "WindowGroup", "ZStack", "_held", "_hold", "_scale", "accessibilityAddTraits", "accessibilityElement",
+    "accessibilityHidden", "accessibilityLabel", "active", "addLine", "addQuadCurve", "addingAttributes",
     "adjustsFontForContentSizeCategory", "alert", "alignment", "announcement", "append", "argument", "async",
     "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await", "background",
     "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center",
@@ -1509,7 +1509,7 @@ SWIFT_ALLOWED_API = frozenset({
     "tracking", "trailing", "undoManager", "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim",
     "vertical", "weight", "width", "with", "writingToolsBehavior", "x", "y",
     # StarCore (the shared core, gated as Kotlin)
-    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag", "Words", "stringName", "args", "count", "TodayFrameKt", "fillSlots", "catalogued", "TodayFrame", "TodayLine", "TodayPhase", "ChildChip", "greeting", "children", "todayPhase", "needs", "needsMore", "allClear", "comingUp", "lessons", "problem", "problemIsRefusal", "problemRetries", "lineWords", "lineDetail", "lineLabel", "itemId", "isChosen", "loading", "failed", "COMING_UP_SHOWN", "IosShell", "openDemoShell", "demoRoleRow", "demoSchoolNow", "isDemoShell", "today", "offlineParts", "selectChild", "refreshToday", "schoolName", "watchChanges", "familyFace", "months", "datePattern", "switchDemoRole", "notifications", "unread", "noticeLines", "bodyText", "moreRows", "target", "showsBell", "opens", "notificationsOfflineParts", "markRead", "markAllRead", "loadMoreNotifications", "refreshNotifications", "NotificationsFrame", "NotificationLine", "listPhase", "isEmpty", "marksAll", "readProblem", "moreProblem", "hasMore", "tappable", "opensModule", "showsAmber", "amberShown", "amberTarget", "typed",
+    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag", "Words", "stringName", "args", "count", "TodayFrameKt", "fillSlots", "catalogued", "TodayFrame", "TodayLine", "TodayPhase", "ChildChip", "greeting", "children", "todayPhase", "needs", "needsMore", "allClear", "comingUp", "lessons", "problem", "problemIsRefusal", "problemRetries", "lineWords", "lineDetail", "lineLabel", "itemId", "isChosen", "loading", "failed", "COMING_UP_SHOWN", "IosShell", "openDemoShell", "demoRoleRow", "demoSchoolNow", "isDemoShell", "today", "offlineParts", "selectChild", "refreshToday", "schoolName", "watchChanges", "familyFace", "months", "datePattern", "switchDemoRole", "notifications", "unread", "noticeLines", "bodyText", "moreRows", "target", "showsBell", "opens", "notificationsOfflineParts", "markRead", "markAllRead", "loadMoreNotifications", "refreshNotifications", "NotificationsFrame", "NotificationLine", "listPhase", "isEmpty", "marksAll", "readProblem", "moreProblem", "hasMore", "tappable", "opensModule", "showsAmber", "amberShown", "amberTarget", "typed", "LanguagePickKt", "keptLanguage", "storedTag", "languagePick", "pickTag", "keptTag", "inDemo", "LanguagePickOutcome", "followPhoneInDemo", "demoLanguageTag", "showingTag", "schoolTag", "languageRows", "usedTag", "LanguageRow", "wordKey", "languageSummaryKey", "DemoSchoolRow",
 })
 # I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
 # no private key and no signing (the liaison's terms).
@@ -1721,6 +1721,8 @@ SWIFT_WORDS_LOOKUPS = (
     "folder.flatMap { place in Bundle(path: place) }?.localizedString(forKey: key.rawValue, value: nil, table: nil)",
     'Bundle.main.path(forResource: tongue, ofType: "lproj")',
     "Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)",
+    # D-351: the app's own language, the localisation the system chose for the app's bundle
+    'Bundle.main.preferredLocalizations.first ?? "en"',
 )
 # The I9b1 review's L1: the forms are excused only inside these two functions, exactly as written, so what feeds them
 # (the language's code from the closed enum, the table's folder from the one look-up) cannot be changed around them.
@@ -1746,6 +1748,14 @@ SWIFT_WORDS_BLOCK = (
     "    static func own(_ key: StarWordKey) -> String? {\n"
     f"        let found: String = {SWIFT_WORDS_LOOKUPS[2]}\n"
     "        return answer(found, key.rawValue)\n"
+    "    }\n"
+    "\n"
+    # D-351: the app's own language, one of the closed enum's cases or English
+    "    /// The app's own language (D-351, Android's currentLanguage): the catalogue's language the system chose for the\n"
+    "    /// app, or English when it is none of the four.\n"
+    "    static func appLanguage() -> StarLanguage {\n"
+    f"        let picked: String = {SWIFT_WORDS_LOOKUPS[3]}\n"
+    "        return StarLanguage.school(picked) ?? StarLanguage.english\n"
     "    }\n"
 )
 
@@ -1789,21 +1799,23 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 SWIFT_APP_TYPES = frozenset({
     "ShellCover", "ShellRoot", "ShellView", "ShellWordmark", "StarAccentColors", "StarAccents", "StarApp",
     "StarAppState", "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarCoverWindow",
-    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection", "StarEnclaveLockKey", "StarEncryptedFiles", "StarLockAlgorithm", "StarLockKeyProvider", "StarLockKeyRead",
-    "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts", "StarLanguage", "StarListRow", "StarLook",
-    "StarMark", "StarMoreView", "StarNothingWaitingPicture", "StarNotice", "StarNotifications",
-    "StarNotificationsView", "StarOneTry", "StarPressStyle", "StarPrimaryButton", "StarPrivateField",
-    "StarQuietButton", "StarRadius", "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSecureStore",
-    "StarShellBarItem", "StarShellBell", "StarShellEnd", "StarShellNames", "StarShellPage", "StarShellState",
-    "StarShellTab", "StarShownLanguage", "StarSignatureCheck", "StarSketch", "StarSpace", "StarStoreEntry",
-    "StarStoreName", "StarStoreRead", "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole",
-    "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarToday",
-    "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
+    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection",
+    "StarEmptyState", "StarEnclaveLockKey", "StarEncryptedFiles", "StarErrorState", "StarFieldKind", "StarFonts",
+    "StarLanguage", "StarLanguageChoiceRow", "StarLanguageHold", "StarLanguageKeep", "StarLanguageView",
+    "StarListRow", "StarLockAlgorithm", "StarLockKeyProvider", "StarLockKeyRead", "StarLook", "StarMark",
+    "StarMoreView", "StarNothingWaitingPicture", "StarNotice", "StarNotifications", "StarNotificationsView",
+    "StarOneTry", "StarPressStyle", "StarPrimaryButton", "StarPrivateField", "StarQuietButton", "StarRadius",
+    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSecureStore", "StarShellBarItem",
+    "StarShellBell", "StarShellEnd", "StarShellNames", "StarShellPage", "StarShellState", "StarShellTab",
+    "StarShownLanguage", "StarSignatureCheck", "StarSketch", "StarSpace", "StarStoreEntry", "StarStoreName",
+    "StarStoreRead", "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle",
+    "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarToday", "StarTodayView",
+    "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
     "ShellRoot": frozenset({"body", "phase",}),
-    "ShellView": frozenset({"body", "sample", "scheme", "state",}),
+    "ShellView": frozenset({"body", "sample", "scheme", "state", "tongue",}),
     "ShellWordmark": frozenset({"amount", "body", "colors", "sample", "wordmark",}),
     "StarAccentColors": frozenset({"soft", "solid", "strong",}),
     "StarAccents": frozenset({"all", "blueAccent", "greenAccent", "oliveAccent", "orangeAccent", "pick",
@@ -1825,31 +1837,38 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "todayUnreadMessages", "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"latin", "words",}),
     "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),
-    "StarEnclaveLockKey": frozenset({"delete", "keyTag", "kept", "makeKey", "opening", "query", "reading", "sealing",
-                                     "unwrap", "wrap",}),  # D-332: the lock key
-    "StarLockAlgorithm": frozenset({"wrapping",}),  # D-332: the one algorithm
-    "StarLockKeyRead": frozenset({"absent", "found", "unavailable",}),  # R3's M1 on #282: the key's three-way read
-    "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),  # D-332: the provider's contract
-    "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "madeKey", "put", "read",
-                                     "reading", "symmetric", "writeOptions",}),  # D-330: the offline copy's files
     "StarDemoLine": frozenset({"app", "body", "region", "roleName", "scheme", "shown",}),
-    "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
+    "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "hold", "onDrawn", "shownLanguage", "wasReset",}),
     "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
                                      "shown", "wasReset",}),
     "StarDemoRoleStep": frozenset({"app", "body", "chosenSchool", "region", "roleKey", "scheme", "shown", "wasReset",}),
-    "StarDemoShell": frozenset({"app", "body", "held", "shownLanguage",}),
+    "StarDemoShell": frozenset({"app", "body", "held", "hold",}),
     "StarDirection": frozenset({"plain", "resolved",}),
     "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
+    "StarEnclaveLockKey": frozenset({"delete", "kept", "keyTag", "makeKey", "opening", "query", "reading", "sealing",
+                                     "unwrap", "wrap",}),
+    "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "madeKey", "put",
+                                     "read", "reading", "symmetric", "writeOptions",}),
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "once", "refusal", "retryWords", "words",}),
     "StarFieldKind": frozenset({"accountName", "existingPassword", "freeText", "freshPassword", "privateText",
                                 "signInCode",}),
     "StarFonts": frozenset({"arabicName", "face", "familyName", "lines", "naturalLine", "ready", "register",
                             "uiName",}),
     "StarLanguage": frozenset({"arabic", "english", "french", "german", "school",}),
+    "StarLanguageChoiceRow": frozenset({"body", "markColor", "marked", "onTap", "region", "scheme", "words",}),
+    "StarLanguageHold": frozenset({"choose", "demoShown", "keeping", "onPhone", "phoneFollowedAt", "picked",
+                                   "rowInUse",}),
+    "StarLanguageKeep": frozenset({"keep", "onPhone", "reading",}),
+    "StarLanguageView": frozenset({"body", "hold", "keyWords", "onBack", "region", "rowKeys", "rowLanguage",
+                                   "rowWords", "scheme", "school", "shown", "summary",}),
     "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
+    "StarLockAlgorithm": frozenset({"wrapping",}),
+    "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),
+    "StarLockKeyRead": frozenset({"absent", "found", "unavailable",}),
     "StarLook": frozenset({"accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
     "StarMark": frozenset({"across", "body",}),
-    "StarMoreView": frozenset({"body", "entered", "onOpen", "region", "scheme", "shell", "shown",}),
+    "StarMoreView": frozenset({"body", "entered", "languageNote", "onLanguage", "onOpen", "region", "scheme",
+                               "shell", "shown",}),
     "StarNothingWaitingPicture": frozenset({"across", "body",}),
     "StarNotice": frozenset({"body", "friendly", "ownDirection", "region", "scheme", "shade", "symbol", "tone",
                              "words",}),
@@ -1867,23 +1886,24 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                    "textFieldDidChangeSelection", "textFieldDidEndEditing", "textFieldShouldReturn",
                                    "typing",}),
     "StarSecureStore": frozenset({"add", "clear", "clearAll", "delete", "gone", "prepare", "put", "query", "read",
-                                  "reading", "servicePrefix", "store",}),  # D-330: add, add-only
+                                  "reading", "servicePrefix", "store",}),
     "StarShellBarItem": frozenset({"body", "chosen", "onTap", "region", "scheme", "words",}),
     "StarShellBell": frozenset({"body", "onTap", "region", "scheme", "shown", "spoken", "waiting",}),
     "StarShellEnd": frozenset({"shell", "watch",}),
     "StarShellNames": frozenset({"moduleName",}),
-    "StarShellPage": frozenset({"app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
+    "StarShellPage": frozenset({"app", "body", "hold", "languageNote", "region", "scheme", "shell", "shown", "tab",
+                                "tick", "used",}),
     "StarShellState": frozenset({"ending", "shell", "tick",}),
-    "StarShellTab": frozenset({"homeTab", "moreTab", "noticesTab", "of",}),
+    "StarShellTab": frozenset({"homeTab", "languageTab", "moreTab", "noticesTab", "of",}),
     "StarShownLanguage": frozenset({"body", "shown",}),
     "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
     "StarSketch": frozenset({"disc", "mark", "markFolioLeft", "markFolioRight", "markOutline", "markStar",
                              "nothingWaiting", "outline", "sparkle",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
-    "StarStoreEntry": frozenset({"appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
-                                 "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey",
-                                 "sessions", "offlineKey",}),  # D-330: the offline files' key
-    "StarStoreName": frozenset({"checkout", "demo", "lock", "offline", "pending", "pending2", "session",}),
+    "StarStoreEntry": frozenset({"appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "chosenLanguage",
+                                 "demoProgress", "expiredTryAt", "held", "lockInfo", "offlineKey", "owner",
+                                 "pendingSignOut", "sessionKey", "sessions",}),
+    "StarStoreName": frozenset({"checkout", "choices", "demo", "lock", "offline", "pending", "pending2", "session",}),
     "StarStoreRead": frozenset({"absent", "found", "unavailable",}),
     "StarTagColors": frozenset({"ink", "soft",}),
     "StarTags": frozenset({"all", "amberTag", "blueTag", "cyanTag", "emeraldTag", "fuchsiaTag", "pair", "roseTag",
@@ -1911,42 +1931,44 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                               "demoResetDone", "demoSwitchRole", "homeActionOpen", "homeActionPay",
                               "homeActionReview", "homeActionSign", "homeComingUp", "homeGreetingAfternoon",
                               "homeGreetingEvening", "homeGreetingMorning", "homeNeedFill", "homeNeedPay",
-                              "homeNeedSign", "homeNeedsYou", "homeShowFewer", "loadMore", "moduleNotifications",
-                              "moduleToday", "monthsShort0", "monthsShort1", "monthsShort10", "monthsShort11",
-                              "monthsShort2", "monthsShort3", "monthsShort4", "monthsShort5", "monthsShort6",
-                              "monthsShort7", "monthsShort8", "monthsShort9", "moreSearch", "moreWebOnly", "navMore",
-                              "notificationsEmpty", "notificationsMarkAll", "notificationsReadFailed",
-                              "notificationsUnread", "offlineDateTime", "offlineLastUpdated", "problemBusy",
-                              "problemGeneric", "problemNotAvailable", "problemNotOpen", "problemOffline",
-                              "problemScreenBusy", "problemScreenUnavailable", "problemServer",
-                              "problemServiceUnreachable", "roleBoard", "roleGuardian", "rolePrincipal", "roleStaff",
-                              "roleStudent", "roleTeacher", "roleVicePrincipal", "todayAllClear", "todayDue",
-                              "todayLessonTime", "todayLessons", "todayTitle", "todayToFill", "todayToPay",
-                              "todayToSign",}),
-    "StarWords": frozenset({"answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
+                              "homeNeedSign", "homeNeedsYou", "homeShowFewer", "languageAr", "languageDe",
+                              "languageEn", "languageFr", "languageNote", "languageSystem", "loadMore",
+                              "moduleNotifications", "moduleToday", "monthsShort0", "monthsShort1", "monthsShort10",
+                              "monthsShort11", "monthsShort2", "monthsShort3", "monthsShort4", "monthsShort5",
+                              "monthsShort6", "monthsShort7", "monthsShort8", "monthsShort9", "moreSearch",
+                              "moreWebOnly", "navMore", "notificationsEmpty", "notificationsMarkAll",
+                              "notificationsReadFailed", "notificationsUnread", "offlineDateTime",
+                              "offlineLastUpdated", "problemBusy", "problemGeneric", "problemNotAvailable",
+                              "problemNotOpen", "problemOffline", "problemScreenBusy", "problemScreenUnavailable",
+                              "problemServer", "problemServiceUnreachable", "roleBoard", "roleGuardian",
+                              "rolePrincipal", "roleStaff", "roleStudent", "roleTeacher", "roleVicePrincipal",
+                              "settingsLanguage", "todayAllClear", "todayDue", "todayLessonTime", "todayLessons",
+                              "todayTitle", "todayToFill", "todayToPay", "todayToSign",}),
+    "StarWords": frozenset({"answer", "appLanguage", "countPattern", "inLanguage", "own", "phrase", "resolve",
+                            "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
-    "above", "accent", "added", "after", "amber", "amount", "app", "appPattern", "appWords", "arabic", "asInfo",
-    "asked", "at", "axis", "base", "before", "bytes", "called", "caret", "change", "child", "chosen", "chosenSchool",
-    "cleared", "closed", "closer", "code", "colors", "configuration", "content", "context", "core", "corner",
-    "corners", "counted", "curve", "cx", "cy", "darkSoft", "darkStrong", "data", "day", "described", "digits",
-    "editMenuForCharactersIn", "entry", "extra", "face", "family", "field", "figure", "file", "files", "folder",
-    "folio", "found", "friendly", "given", "goal", "guardian", "heading", "heft", "held", "here", "hex", "holding",
-    "ink", "inner", "isDark", "item", "joined", "keeper", "kept", "key", "keys", "kids", "kind", "known", "labelled",
-    "later", "letters", "lilac", "line", "list", "look", "made", "make", "many", "mark", "marked", "marker",
-    "message", "middle", "mint", "module", "moment", "monthWords", "n", "names", "next", "note", "now", "offered",
-    "onDrawn", "onOpen", "onRetry", "onTap", "openModule", "opened", "order", "others", "ownDirection", "pad",
-    "paint", "paper", "part", "pattern", "pick", "picked", "place", "points", "publicKey", "r", "range", "reading",
-    "reason", "replacementString", "rest", "retry", "retryLabel", "row", "rows", "saved", "say", "saying", "scalar",
-    "scale", "scene", "scheme", "school", "search", "secret", "seen", "shade", "shell", "shift",
-    "shouldChangeCharactersIn", "showAll", "shown", "shownDay", "shownLabel", "shownLine", "shownList", "shownPart",
-    "shownPattern", "shownRows", "side", "signature", "sizes", "sky", "soft", "solid", "span", "spoken", "star",
-    "state", "status", "store", "string", "strong", "style", "suggestedActions", "tally", "tap", "theme", "tick",
-    "tile", "tone", "tongue", "track", "tray", "trouble", "typing", "unit", "unreadWords", "used", "values",
-    "waitingCount", "wght", "which", "who", "window", "wipe", "wordmark", "words", "work",
-    "support", "sealed", "box", "plain", "listed", "byte", "encoded",  # D-330
-    "usable", "stored",  # R3's E-M1 and E-L2 on #278
-    "dataKey", "wrapped", "privateKey", "access", "privateAttributes", "attributes",  # D-332: the lock key
+    "above", "accent", "access", "added", "after", "amber", "amount", "app", "appPattern", "appShown", "appWords",
+    "arabic", "asInfo", "asked", "at", "attributes", "axis", "base", "before", "box", "byte", "bytes", "called",
+    "caret", "change", "child", "chosen", "chosenSchool", "cleared", "closed", "closer", "code", "colors",
+    "configuration", "content", "context", "core", "corner", "corners", "counted", "curve", "cx", "cy", "darkSoft",
+    "darkStrong", "data", "dataKey", "day", "dayAccents", "described", "digits", "editMenuForCharactersIn",
+    "encoded", "entry", "extra", "face", "family", "field", "figure", "file", "files", "folder", "folio", "found",
+    "friendly", "given", "goal", "guardian", "heading", "heft", "held", "here", "hex", "hold", "holding", "inDemoOf",
+    "ink", "inner", "isDark", "item", "joined", "keeper", "keeping", "kept", "key", "keys", "kids", "kind", "known",
+    "labelled", "later", "letters", "lilac", "line", "list", "listed", "look", "made", "make", "many", "mark",
+    "marked", "marker", "message", "middle", "mint", "module", "moment", "monthWords", "n", "named", "names", "next",
+    "nightAccents", "note", "now", "offered", "onDrawn", "onOpen", "onRetry", "onTap", "openModule", "opened",
+    "order", "others", "ownDirection", "pad", "paint", "paper", "part", "pattern", "pick", "picked", "place",
+    "plain", "points", "privateAttributes", "privateKey", "publicKey", "r", "range", "reading", "reason",
+    "replacementString", "rest", "retry", "retryLabel", "ring", "row", "rows", "saved", "say", "saying", "scalar",
+    "scale", "scene", "scheme", "school", "schoolKey", "sealed", "search", "secret", "seen", "shade", "shell",
+    "shift", "shouldChangeCharactersIn", "showAll", "shown", "shownDay", "shownLabel", "shownLine", "shownList",
+    "shownPart", "shownPattern", "shownRows", "side", "signature", "sizes", "sky", "soft", "solid", "span", "spoken",
+    "star", "state", "status", "store", "stored", "string", "strong", "style", "suggestedActions", "support", "talk",
+    "tally", "tap", "theme", "tick", "tile", "tone", "tongue", "track", "tray", "trouble", "typing", "unit",
+    "unreadWords", "usable", "used", "values", "verdict", "waitingCount", "wght", "which", "who", "window", "wipe",
+    "wordmark", "words", "work", "wrapped",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's

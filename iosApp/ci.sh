@@ -116,6 +116,8 @@ no_language = {
 compared = {
     # drawn in the run language and direction, so each pair must be exported and must differ (R2 L1 on #279)
     "tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light", "demo_picker_schools_dark",
+    # D-351: More > Language, drawn in the run language (its note and Same as phone are translated)
+    "language_light", "language_dark",
 }
 folder = sys.argv[1]
 manifest = os.path.join(folder, "manifest.json")

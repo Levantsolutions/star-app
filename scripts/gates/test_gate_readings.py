@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(19, len(app))  # D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(20, len(app))  # D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -5360,7 +5360,8 @@ class D324SecureStoreTest(unittest.TestCase):
         # The Keychain's tests stay in classes of their own, so a Keychain that refuses fails them alone; the offline files'
         # tests (D-330) are the other such class, as their key is a Keychain item.
         others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/")
-                         and not r.endswith(("StarSecureStoreTests.swift", "StarEncryptedFilesTests.swift")))
+                         and not r.endswith(("StarSecureStoreTests.swift", "StarEncryptedFilesTests.swift",
+                                             "StarLanguageKeepTests.swift")))  # D-351: the chosen language's entry
         self.assertNotIn("StarSecureStore", others)
 
 
@@ -6509,14 +6510,20 @@ class D346WordsTest(unittest.TestCase):
         outside = self.WORDS.replace(privacy_gate.SWIFT_WORDS_BLOCK, "")
         for form in privacy_gate.SWIFT_WORDS_LOOKUPS:
             self.assertNotIn(form, outside, form)
-        self.assertEqual([2, 2, 1], [privacy_gate.SWIFT_WORDS_BLOCK.count(f) for f in privacy_gate.SWIFT_WORDS_LOOKUPS])
+        self.assertEqual([2, 2, 1, 1], [privacy_gate.SWIFT_WORDS_BLOCK.count(f) for f in privacy_gate.SWIFT_WORDS_LOOKUPS])
 
     def test_another_look_up_or_a_second_copy_fails(self):
         r = privacy_gate.SWIFT_WORDS_FILE
         cases = {
-            "a second look-up": self.WORDS.replace("        return answer(found, key.rawValue)\n    }\n}\n",
-                                                   "        return answer(found, key.rawValue)\n    }\n}\n"
+            "a second look-up": self.WORDS.replace("StarLanguage.english\n    }\n}\n",
+                                                   "StarLanguage.english\n    }\n}\n"
                                                    "let more: String = " + privacy_gate.SWIFT_WORDS_LOOKUPS[2] + "\n", 1),
+            # D-351: the app's own language, another of the bundle's answers or a code not from the closed enum
+            "another localisation": self.WORDS.replace("preferredLocalizations.first ??", "preferredLocalizations.last ??", 1),
+            "the development one": self.WORDS.replace("Bundle.main.preferredLocalizations.first",
+                                                      "Bundle.main.developmentLocalization", 1),
+            "a language from text": self.WORDS.replace("return StarLanguage.school(picked) ?? StarLanguage.english",
+                                                       "return StarLanguage(rawValue: picked) ?? StarLanguage.english", 1),
             "a built language": self.WORDS.replace('path(forResource: tongue, ofType: "lproj")',
                                                    'path(forResource: tongue + "x", ofType: "lproj")', 1),
             "another kind": self.WORDS.replace('ofType: "lproj"', 'ofType: "json"', 1),
@@ -7510,3 +7517,122 @@ class D350ClockTest(unittest.TestCase):
             with self.subTest(kept=name):
                 code, out = run_main(privacy_gate, {**settings, name: text})
                 self.assertNotIn(message, out)
+
+
+class D351LanguageTest(unittest.TestCase):
+    """I9c1 (D-351, the liaison's ruling 2): the chosen language is the choices store's one entry, kept and read in
+    StarLanguageView.swift alone. Each planted change asserts its own rule's message."""
+    FILE = "iosApp/StarApp/StarLanguageView.swift"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def found(self, old, new, name=None):
+        name = name or self.FILE
+        files = self.files()
+        self.assertEqual(1, files[name].count(old), old)
+        files[name] = files[name].replace(old, new)
+        return "\n".join(manifest_gate.ios_language_problems(files))
+
+    def test_the_tree_passes(self):
+        self.assertEqual([], manifest_gate.ios_language_problems(self.files()))
+        self.assertEqual(["missing; the chosen language is kept there"],
+                         [p.split(": ", 1)[1].rsplit(" (", 1)[0] for p in manifest_gate.ios_language_problems(
+                             {k: v for k, v in self.files().items() if k != self.FILE})])
+
+    def test_a_second_entry_fails(self):
+        out = self.found("    static func onPhone() -> StarLanguage? {\n",
+                         "    static func other() -> StarStoreRead {\n"
+                         "        StarSecureStore(store: StarStoreName.choices).read(StarStoreEntry.owner)\n    }\n\n"
+                         "    static func onPhone() -> StarLanguage? {\n")
+        self.assertIn("the choices store holds the one entry", out)
+        # another entry through the store already opened, with no second naming of the store
+        out = self.found("        guard let saved = pick else {\n",
+                         "        _ = place.read(StarStoreEntry.owner)\n        guard let saved = pick else {\n")
+        self.assertIn("the choices store holds the one entry", out)
+        # the entry or the store named in another app file
+        out = self.found("        let talk: StarLanguageHold = tongue\n", "        let talk: StarLanguageHold = tongue\n"
+                         "        let _ = StarSecureStore(store: StarStoreName.choices).read(StarStoreEntry.chosenLanguage)\n",
+                         "iosApp/StarApp/ShellView.swift")
+        self.assertIn("names the choices store or the chosen language's entry", out)
+
+    def test_a_value_outside_the_set_stored_fails(self):
+        for stored in ('"system"', 'saved.rawValue + "x"', '"es"'):
+            with self.subTest(stored=stored):
+                out = self.found("place.put(StarStoreEntry.chosenLanguage, saved.rawValue)",
+                                 f"place.put(StarStoreEntry.chosenLanguage, {stored})")
+                self.assertIn("a pick is kept as pinned", out)
+        # "Same as phone" stored instead of deleted
+        out = self.found("            return place.delete(StarStoreEntry.chosenLanguage)\n",
+                         '            return place.put(StarStoreEntry.chosenLanguage, "system")\n')
+        self.assertIn("a pick is kept as pinned", out)
+        # a second write anywhere in the file
+        out = self.found("        _ = keeping(pick)\n", "        _ = keeping(pick)\n"
+                         '        _ = StarSecureStore(store: StarStoreName.choices).put(StarStoreEntry.chosenLanguage, "fr")\n')
+        self.assertIn("a pick is kept as pinned", out)
+
+    def test_a_write_on_a_read_fails(self):
+        # an unreadable read (D-324's unavailable) that deletes, and a read of a value outside the set that repairs it
+        out = self.found("        case StarStoreRead.absent, StarStoreRead.unavailable:\n            return nil\n",
+                         "        case StarStoreRead.absent, StarStoreRead.unavailable:\n"
+                         "            _ = StarSecureStore(store: StarStoreName.choices).delete(StarStoreEntry.chosenLanguage)\n"
+                         "            return nil\n")
+        self.assertIn("reading the kept language writes to the Keychain", out)
+        out = self.found("guard let known = LanguagePickKt.keptLanguage(storedTag: stored) else { return nil }",
+                         "guard let known = LanguagePickKt.keptLanguage(storedTag: stored) else { "
+                         "_ = StarSecureStore(store: StarStoreName.choices).add(StarStoreEntry.chosenLanguage, \"en\"); return nil }")
+        self.assertIn("reading the kept language writes to the Keychain", out)
+        out = self.found(
+            "        StarLanguageKeep.reading(StarSecureStore(store: StarStoreName.choices).read(StarStoreEntry.chosenLanguage))\n",
+            "        _ = StarSecureStore(store: StarStoreName.choices).clear()\n"
+            "        return StarLanguageKeep.reading(StarSecureStore(store: StarStoreName.choices).read(StarStoreEntry.chosenLanguage))\n")
+        self.assertIn("reading the kept language writes to the Keychain", out)
+
+    def test_the_read_keeps_the_closed_set(self):
+        # a kept value taken as it is, not through the core's closed set
+        out = self.found("guard let known = LanguagePickKt.keptLanguage(storedTag: stored) else { return nil }",
+                         "let known: String = stored")
+        self.assertIn("the kept language is read as pinned", out)
+        out = self.found("        case StarStoreRead.absent, StarStoreRead.unavailable:\n            return nil\n",
+                         "        case StarStoreRead.absent:\n            return nil\n"
+                         "        case StarStoreRead.unavailable:\n            return StarLanguage.english\n")
+        self.assertIn("the kept language is read as pinned", out)
+
+    def test_the_store_and_its_wipe(self):
+        store = common.read_text(common.ROOT / "iosApp/StarApp/Platform/SecureStore.swift")
+        self.assertIn("    case choices\n", store)
+        self.assertIn('    case chosenLanguage = "language"\n', store)
+        # every wipe clears it: clearAll clears every store of the closed enum, the choices store among them
+        self.assertIn("for kind in StarStoreName.allCases {\n            cleared = StarSecureStore(store: kind).clear() && cleared",
+                      store)
+        tests = common.read_text(common.ROOT / "iosApp/StarAppTests/StarLanguageKeepTests.swift")
+        self.assertIn("func testEveryWipeClearsTheKeptLanguage()", tests)
+        self.assertIn("StarStoreName.allCases.forEach { XCTAssertTrue(StarSecureStore(store: $0).clear()) }", tests)
+        self.assertIn("StarSecureStore.prepare(folder: folder)", tests)
+
+    def test_one_source_for_the_language_rules(self):
+        # the liaison's ruling 3: Android's demoLanguage and the iOS app both call the shared core's rule
+        android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/Language.kt")
+        self.assertIn("    AppLanguage.fromTag(demoLanguageTag(chosen?.tag, shown.tag, schoolLanguage))\n", android)
+        self.assertNotIn("takeIf { it != shown }", android)
+        ios = common.read_text(common.ROOT / self.FILE)
+        for call in ("LanguagePickKt.languagePick(", "LanguagePickKt.demoLanguageTag(", "LanguagePickKt.languageRows(",
+                     "LanguagePickKt.languageSummaryKey(", "LanguagePickKt.keptLanguage("):
+            self.assertEqual(1, ios.count(call), call)
+        self.assertNotIn("StarWordKey(rawValue:", ios)  # a core key reaches only the screen's closed list
+
+    def test_the_keys_the_core_names_are_the_screens_and_androids(self):
+        core = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/state/LanguagePick.kt")
+        named = set(re.findall(r'"(language_\w+)"', core))
+        self.assertEqual({"language_system", "language_en", "language_ar", "language_fr", "language_de"}, named)
+        ios = common.read_text(common.ROOT / self.FILE)
+        words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+        listed = {k: v for k, v in re.findall(r'case (\w+) = "(\w+)"', words)}
+        keys = re.findall(r"StarWordKey\.(language\w+)", ios[ios.index("static let rowKeys"):ios.index("static func rowWords")])
+        self.assertEqual(named, {listed[k] for k in keys})
+        # Android's own strings, reused as they are: each in the English and Arabic XML, no new translation
+        for key in named | {"settings_language", "language_note"}:
+            with self.subTest(key=key):
+                self.assertIn(f'name="{key}"', common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml"))
+        for key in ("language_system", "settings_language", "language_note"):
+            self.assertIn(f'name="{key}"', common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml"))
