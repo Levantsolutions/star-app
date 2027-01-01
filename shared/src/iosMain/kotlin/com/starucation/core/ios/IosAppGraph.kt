@@ -13,6 +13,7 @@ import com.starucation.core.platform.PlatformLock
 import com.starucation.core.platform.systemNowMillis
 import com.starucation.core.session.AppServices
 import com.starucation.core.session.SchoolSession
+import com.starucation.core.session.SignOut
 import com.starucation.core.update.AppVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,10 +27,10 @@ import kotlinx.coroutines.launch
  * offline copy's encrypted files, D-330) each pass their own object here and this class does not change. The demo's
  * progress stays in memory: I5e keeps the offline copy only (the liaison's Q4).
  *
- * Until those land, nothing is kept on the phone: there is no saved session (a start opens on Welcome), the demo's
- * progress lives in memory for this run only ([MemoryDemoProgressStore]), and the signed-in path, which I8b brings,
- * keeps no offline copy and no checkout. No call is made at a start; the network is reached only by the sign-in screens
- * (I8b), through the Darwin transport.
+ * Since I8b1 (D-338) the saved session is the process's one ([IosSessionRun]): kept in the Keychain through the
+ * session's text seam ([SessionText]), under the one account lock, wiped in one order. The demo's progress lives in
+ * memory for this run only ([MemoryDemoProgressStore]); no checkout is kept. No call is made at a start; the network
+ * is reached only by the sign-in screens (I8b2b), through the Darwin transport.
  */
 class IosAppGraph(
     /** The bundled demo dataset's text ([bundledDemoText]); null when the build has none or it cannot be read. */
@@ -40,34 +41,31 @@ class IosAppGraph(
     private val appVersion: String,
     private val transport: () -> HttpTransport = { StarCoreBridge.transport() },
     /**
-     * The Keychain, one store per name (Android's seven: session, demo, pending, pending2, offline, checkout, lock), as
-     * I5d's Swift store implements it (I1's shape). Not read yet: the signed path that uses it is I8b's. Until I5d it is
-     * [IosSecureStore.KeepsNothing].
+     * What the process keeps of the account (I8b1, D-338): the Keychain's session store, its saves, the offline copy's
+     * files and the account lock (D-333). The app's is the process's one ([IosSessions], handed over by IosApp); with
+     * none, the graph keeps nothing of its own (a test, or a window with no store) and shares nothing with another.
      */
-    val secureStore: (store: String) -> IosSecureStore = { IosSecureStore.KeepsNothing },
-    /**
-     * The offline copy's encrypted files (I5e, D-330), as Swift's StarEncryptedFiles keeps them; null keeps no copy.
-     * Passed by the step that first builds this graph from Swift, as I6's store is.
-     */
-    private val offlineFiles: EncryptedEntries? = null,
-    /**
-     * Whether [SchoolSession] is still the live one; a copy is read and written only while it is. Until the signed-in
-     * path's session store (I8b) says otherwise, a session this graph was given is live.
-     */
-    private val sessionLive: (SchoolSession) -> Boolean = { true },
-    /** The account lock, the lock key's background dispatcher and the data-key layer (D-333); a test may pass its own. */
-    private val lockRun: LockRun = LockRun(),
+    private val sessions: IosSessionRun = IosSessionRun.keepsNothing(),
     /**
      * The process's one config run (D-334): the verified stored config the update-required read and the demo prefer.
      * An iOS build pins no keys (D-325), so nothing stored is used; a test passes its own.
      */
     internal val config: IosConfigRun = IosConfig.run,
 ) : AppServices {
+    private val lockRun: LockRun = sessions.lockRun
+
     /** The app lock's data-key layer (I5f2a, D-333), Swift's StarLockLayer; null keeps no lock key. */
     private val lockLayer: LockLayerSeam? = lockRun.layer
 
-    /** Held by every offline-copy and lock-layer call (R3's E-L1 on #278); I8b's sign-out wipe takes it too (D-152). */
+    /** Held by every offline-copy, lock-layer and session call (R3's E-L1 on #278), and by the wipe (D-152). */
     private val accountLock: PlatformLock = lockRun.lock
+
+    /** The Keychain, one store per name (D-324), as the process's run holds it. */
+    internal val secureStore: (store: String) -> IosSecureStore = sessions.stores
+
+    private val offlineFiles: EncryptedEntries? = sessions.offlineFiles
+
+    private val store: IosSessionStore = sessions.store
 
     override val host: ApiHost = ApiHost.production
 
@@ -107,18 +105,43 @@ class IosAppGraph(
      */
     override fun demoDataset(): DemoDataset = checkNotNull(config.verified()?.demo ?: bundledDemo) { "no demo in this build" }
 
-    /** No session store until I5d: a start finds none. */
-    override fun savedSession(): SchoolSession? = null
+    /**
+     * The saved session at a start (D-338), read off the main thread by the model; null when none is kept, the Keychain
+     * does not answer, or it does not open now (sealed): the start then opens on Welcome. [sessionLock] stays
+     * SessionLock.None until I5f2b.
+     */
+    override fun savedSession(): SchoolSession? = store.saved()
 
-    /** No session store until I5d: nothing is written, so nothing of a session outlives the run. */
-    override fun saveSession(s: SchoolSession) = Unit
+    /** Saved under the account lock, unless its session was wiped (D-152). */
+    override fun saveSession(s: SchoolSession) {
+        store.save(s)
+    }
 
-    override fun clearSession(token: String) = Unit
+    override fun clearSession(token: String) = store.clear(token)
 
-    /** The platform's sign-out call and the account's wipe come with the signed-in path (I8b) and its stores. */
-    override fun signOut(s: SchoolSession) = Unit
+    /**
+     * Sign-out, phone first (SEC-2, D-030): the token is kept as a pending sign-out, then the account is wiped. The
+     * platform's part (the device's unregistering and the sessions' end) and its retry at the next start go through
+     * the held transport (D-339) and are wired once that switch is on main; until then the token stays pending.
+     */
+    override fun signOut(s: SchoolSession) = signOutSteps.onPhone(s)
 
-    override fun dropRefusedSession(person: String?) = Unit
+    override fun dropRefusedSession(person: String?) = wipeAccount()
+
+    private val signOutSteps = SignOut(
+        keepPending = { token -> store.keepPending(token) },
+        dropPending = { token -> store.dropPending(token) },
+        wipe = { wipeAccount() },
+        unregisterDevice = { token -> api().unregisterDevice(token) },
+        endSessions = { token -> api().signOut(token) },
+    )
+
+    /**
+     * Everything of the account on the phone, in D-152's order (the session, the lock's keys, the offline copy, the
+     * account's other files), under the account lock; nothing wiped is saved again. The lock's keys are I5f2b's
+     * (StarLockLayer.turnOff); iOS keeps no checkouts or downloads yet.
+     */
+    private fun wipeAccount() = store.wipe(forgetLock = {}, offline = { offlineFiles?.clear() }, files = {})
 
     /**
      * The account's offline copy in I5e's encrypted files (D-330), one account at a time; none when the graph has no
@@ -126,7 +149,7 @@ class IosAppGraph(
      */
     override fun offlineStore(s: SchoolSession): OfflineStore =
         offlineFiles?.let { files ->
-            claimOfflineCopy(files, s, live = { sessionLive(s) }, nowMillis = ::systemNowMillis, lock = accountLock)
+            claimOfflineCopy(files, s, live = { store.claimable(s.token) }, nowMillis = ::systemNowMillis, lock = accountLock)
         } ?: KeepsNothing
 
     /** The lock key's background work; ended with the graph's run. */
@@ -140,7 +163,7 @@ class IosAppGraph(
 
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
 
-    /** No sign-out call is ever on its way while nothing signs out (I8b). */
+    /** No sign-out call is on its way: the platform's part is wired with the held transport (D-339). */
     override suspend fun awaitSignOutsSettled() = Unit
 
     private object KeepsNothing : OfflineStore {
@@ -164,22 +187,24 @@ class MemoryDemoProgressStore : DemoProgressStore {
 /**
  * The Keychain seam (I5d, I1's shape): one named store's entries (Android's twelve names: sessions, session-key, held,
  * checkout:held, lock-info, appLock, appLock.owner, appLock.earlierOwner, expiredTryAt, owner, demo-progress,
- * pending-sign-out). Swift implements it over the Keychain and fails closed on a name it does not know (null or false).
+ * pending-sign-out). Swift implements it over the Keychain (StarSessionEntries, D-338: the session's and the pending
+ * sign-outs' entries only) and fails closed: a name it does not know, a Keychain that does not answer, or a call on the
+ * main thread reads null and writes false.
  */
 interface IosSecureStore {
     fun read(entry: String): String?
 
     /** False when nothing was written. */
-    fun put(entry: String, value: String): Boolean
+    fun put(entry: String, words: String): Boolean
 
     fun delete(entry: String): Boolean
 
     fun clear(): Boolean
 
-    /** Until I5d: reads nothing and writes nothing, and says so (false), so no caller takes a save for done. */
+    /** No Keychain (a test, or a window with none): reads nothing and writes nothing, and says so (false). */
     object KeepsNothing : IosSecureStore {
         override fun read(entry: String): String? = null
-        override fun put(entry: String, value: String): Boolean = false
+        override fun put(entry: String, words: String): Boolean = false
         override fun delete(entry: String): Boolean = false
         override fun clear(): Boolean = false
     }

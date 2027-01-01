@@ -31,26 +31,39 @@ import kotlinx.coroutines.withContext
  * the iOS graph ([IosAppGraph]). Swift holds this for as long as its window lives and calls [close] at the end; it
  * reads the screen as a [ScreenKind] ([screenKind], [watchScreen]) and drives the model through [model].
  */
-class IosApp(
+class IosApp internal constructor(
     /** The bundled demo dataset's text, or null for a build without the demo. */
     demoText: String?,
     /** The app's version (CFBundleShortVersionString): the capability answer's minimum, and Welcome's "Version". */
     private val appVersion: String,
-    /** Where the demo's progress is kept: memory only until I5e. */
-    demoStore: DemoProgressStore = MemoryDemoProgressStore(),
+    /** Where the demo's progress is kept: memory only (I5e keeps the offline copy only, D-330). */
+    demoStore: DemoProgressStore,
     /**
      * The one school clock of the demo and its shell (D-350): the demo's "today", times and instants, and the shell's
      * greeting hour and day. The system's in the app; a render test passes a fixed one, so its pictures are the same
      * on every run.
      */
     private val schoolClock: SchoolClock,
+    /** What the process keeps of the account (I8b1, D-338): the process's one in the app, a window's own otherwise. */
+    sessions: IosSessionRun,
 ) {
-    /** The app's own: the system clock (Swift sees no Kotlin default, so this is the constructor the app calls). */
+    /**
+     * The app's own (I8b1, D-338): the system clock, and the Keychain handed over for the process's one session run
+     * ([IosSessions]); a later window's Keychain is not used, as the first one's run is every window's.
+     */
+    constructor(demoText: String?, appVersion: String, demoStore: DemoProgressStore, keychain: (store: String) -> IosSecureStore) :
+        this(demoText, appVersion, demoStore, systemSchoolClock(), IosSessions.runFor(keychain))
+
+    /** A window with no Keychain, with the system clock: it keeps nothing of an account and shares nothing. */
     constructor(demoText: String?, appVersion: String, demoStore: DemoProgressStore) :
         this(demoText, appVersion, demoStore, systemSchoolClock())
 
+    /** A render test's, with its fixed clock: it keeps nothing of an account and shares nothing. */
+    constructor(demoText: String?, appVersion: String, demoStore: DemoProgressStore, schoolClock: SchoolClock) :
+        this(demoText, appVersion, demoStore, schoolClock, IosSessionRun.keepsNothing())
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val graph = IosAppGraph(demoText, demoStore, appVersion)
+    private val graph = IosAppGraph(demoText, demoStore, appVersion, sessions = sessions)
 
     val model: AppModel = AppModel(
         graph, scope, Dispatchers.Default,
