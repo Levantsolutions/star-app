@@ -7384,6 +7384,43 @@ class D334ConfigRunTest(unittest.TestCase):
         self.assertIn('XCTAssertTrue(app.model.demoEnabled, "the bundled demo-v1.json does not parse")', state)
 
 
+class D337MovedSessionTest(unittest.TestCase):
+    """I8s1 (D-337): the session code moved into the shared core stays out of the app's Swift, whose closed core-name
+    lists are unchanged, and the moved code is held by its tests on both targets."""
+
+    def test_the_app_swift_may_not_name_the_moved_code(self):
+        for line in ("let saves = SessionSaves(lock: PlatformLockKt.platformLock())",
+                     "let tells = ProcessWindowTells()",
+                     "let seal: SessionSeal? = nil",
+                     "let s = SavedSessionKt.parseSavedSession(text: \"\", host: ApiHost.companion.production)"):
+            with self.subTest(line=line):
+                text = "import StarCore\n\nfunc probe() {\n    " + line + "\n}\n"
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", text)
+                self.assertTrue(any("a Swift name outside the closed list" in p for p in found), found)
+
+    def test_the_moved_code_and_its_tests_are_where_the_record_says(self):
+        core = "shared/src/commonMain/kotlin/com/starucation/core/session/"
+        for name, terms in (("SessionSaves.kt", ("class SessionSaves(private val lock: PlatformLock) {",
+                                                 "@Volatile private var ended: Set<String> = emptySet()")),
+                            ("ProcessWindowTells.kt", ("class ProcessWindowTells : WindowTells {",)),
+                            ("SavedSession.kt", ("fun parseSavedSession(text: String, host: ApiHost): SchoolSession? = try {",))):
+            text = common.read_text(common.ROOT / (core + name))
+            for t in terms:
+                self.assertIn(t, text)
+        shim = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/SessionMoved.kt")
+        for t in ("internal typealias ProcessWindowTells = com.starucation.core.session.ProcessWindowTells",
+                  "internal typealias SessionSaves = com.starucation.core.session.SessionSaves",
+                  "internal fun SessionSaves(lock: ReentrantLock): SessionSaves = com.starucation.core.session.SessionSaves(",
+                  "override fun <T> withLock(block: () -> T): T = lock.withLock(block)"):
+            self.assertIn(t, shim)
+        # Android's own tests stay where they were, and the moved code is also run on both targets
+        self.assertTrue((common.ROOT / "androidApp/src/test/java/com/starucation/app/SessionSavesTest.kt").exists())
+        moved = common.read_text(common.ROOT / "shared/src/commonTest/kotlin/com/starucation/core/session/MovedSessionTest.kt")
+        for name in ("aSaveAfterTheWipeOfItsSessionWritesNothing", "aReadThatSpansAWholeStoreWipeIsNotCountedLive",
+                     "aSavedSessionReadsBackInTheShapeAndroidWritesIt", "theProcessTellsKeepAFewEndsNewestLast"):
+            self.assertIn(f"fun {name}()", moved)
+
+
 class D335LockSeamCallsTest(unittest.TestCase):
     """D-335 (R3's L4 on #283, moved from I5f2b's list): turnOn and openKey are named in shared/'s main Kotlin at the
     seam's declaration alone until I5f2b pins their call sites. Each plant asserts the rule's own message."""
