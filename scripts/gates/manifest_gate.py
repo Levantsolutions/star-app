@@ -1069,6 +1069,7 @@ def main() -> None:
                                     if name.startswith("iosApp/StarApp/") and name.endswith(".swift")})
     problems += ios_store_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_cover_window_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
+    problems += ios_files_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     finish("Manifest gate", problems)
 
 
@@ -1107,37 +1108,42 @@ IOS_STORE_SOURCE = (
     'offline, checkout, lock } enum StarStoreEntry: String, CaseIterable { case sessions, sessionKey = '
     '"session-key", held, checkoutHeld = "checkout:held", lockInfo = "lock-info" case appLock, '
     'appLockOwner = "appLock.owner", appLockEarlierOwner = "appLock.earlierOwner", expiredTryAt, owner '
-    'case demoProgress = "demo-progress", pendingSignOut = "pending-sign-out" } final class '
-    'StarSecureStore { static let servicePrefix = "com.starucation.app.store." private let store: '
-    'StarStoreName init(store: StarStoreName) { self.store = store } private func query(_ entry: '
-    'StarStoreEntry?) -> [CFString: Any] { var base: [CFString: Any] = [kSecClass: '
-    'kSecClassGenericPassword, kSecAttrService: StarSecureStore.servicePrefix + store.rawValue, '
-    'kSecAttrSynchronizable: kCFBooleanFalse as Any] if let entry { base[kSecAttrAccount] = '
-    'entry.rawValue } return base } func read(_ entry: StarStoreEntry) -> StarStoreRead { var search = '
-    'query(entry) search[kSecReturnData] = true search[kSecMatchLimit] = kSecMatchLimitOne var found: '
-    'CFTypeRef? let status = SecItemCopyMatching(search as CFDictionary, &found) return '
-    'StarSecureStore.reading(status, found) } static func reading(_ status: OSStatus, _ found: '
-    'CFTypeRef?) -> StarStoreRead { if status == errSecItemNotFound { return StarStoreRead.absent } guard '
-    'status == errSecSuccess, let data = found as? Data, let kept = String(data: data, encoding: .utf8) '
-    'else { return StarStoreRead.unavailable } return StarStoreRead.found(kept) } @discardableResult func '
-    'put(_ entry: StarStoreEntry, _ secret: String) -> Bool { let data = Data(secret.utf8) var item = '
-    'query(entry) item[kSecValueData] = data item[kSecAttrAccessible] = '
-    'kSecAttrAccessibleWhenUnlockedThisDeviceOnly let added = SecItemAdd(item as CFDictionary, nil) guard '
-    'added == errSecDuplicateItem else { return added == errSecSuccess } let change: [CFString: Any] = '
-    '[kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly] return '
-    'SecItemUpdate(query(entry) as CFDictionary, change as CFDictionary) == errSecSuccess } '
-    '@discardableResult func delete(_ entry: StarStoreEntry) -> Bool { '
-    'StarSecureStore.gone(SecItemDelete(query(entry) as CFDictionary)) } @discardableResult func clear() '
-    '-> Bool { StarSecureStore.gone(SecItemDelete(query(nil) as CFDictionary)) } private static func '
-    'gone(_ status: OSStatus) -> Bool { status == errSecSuccess || status == errSecItemNotFound } static '
-    'func prepare(folder: URL? = try? FileManager.default.url(for: .applicationSupportDirectory, in: '
-    '.userDomainMask, appropriateFor: nil, create: true), wipe: () -> Bool = StarSecureStore.clearAll) { '
-    'let files = FileManager.default guard var marker = folder?.appendingPathComponent("set-up") else { _ '
-    '= wipe() return } if files.fileExists(atPath: marker.path) { return } guard wipe() else { return } '
-    'if files.createFile(atPath: marker.path, contents: Data()) { var values = URLResourceValues() '
-    'values.isExcludedFromBackup = true try? marker.setResourceValues(values) } } static func clearAll() '
-    '-> Bool { var cleared = true for kind in StarStoreName.allCases { cleared = StarSecureStore(store: '
-    'kind).clear() && cleared } return cleared } }'
+    'case demoProgress = "demo-progress", pendingSignOut = "pending-sign-out" case offlineKey = '
+    '"offline-key" } final class StarSecureStore { static let servicePrefix = '
+    '"com.starucation.app.store." private let store: StarStoreName init(store: StarStoreName) { '
+    'self.store = store } private func query(_ entry: StarStoreEntry?) -> [CFString: Any] { var base: '
+    '[CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: '
+    'StarSecureStore.servicePrefix + store.rawValue, kSecAttrSynchronizable: kCFBooleanFalse as Any] if '
+    'let entry { base[kSecAttrAccount] = entry.rawValue } return base } func read(_ entry: '
+    'StarStoreEntry) -> StarStoreRead { var search = query(entry) search[kSecReturnData] = true '
+    'search[kSecMatchLimit] = kSecMatchLimitOne var found: CFTypeRef? let status = '
+    'SecItemCopyMatching(search as CFDictionary, &found) return StarSecureStore.reading(status, found) } '
+    'static func reading(_ status: OSStatus, _ found: CFTypeRef?) -> StarStoreRead { if status == '
+    'errSecItemNotFound { return StarStoreRead.absent } guard status == errSecSuccess, let data = found '
+    'as? Data, let kept = String(data: data, encoding: .utf8) else { return StarStoreRead.unavailable } '
+    'return StarStoreRead.found(kept) } @discardableResult func put(_ entry: StarStoreEntry, _ secret: '
+    'String) -> Bool { let data = Data(secret.utf8) var item = query(entry) item[kSecValueData] = data '
+    'item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly let added = SecItemAdd(item '
+    'as CFDictionary, nil) guard added == errSecDuplicateItem else { return added == errSecSuccess } let '
+    'change: [CFString: Any] = [kSecValueData: data, kSecAttrAccessible: '
+    'kSecAttrAccessibleWhenUnlockedThisDeviceOnly] return SecItemUpdate(query(entry) as CFDictionary, '
+    'change as CFDictionary) == errSecSuccess } func add(_ entry: StarStoreEntry, _ secret: String) -> '
+    'StarStoreRead { var item = query(entry) item[kSecValueData] = Data(secret.utf8) '
+    'item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly let added = SecItemAdd(item '
+    'as CFDictionary, nil) if added == errSecSuccess { return StarStoreRead.found(secret) } return added '
+    '== errSecDuplicateItem ? read(entry) : StarStoreRead.unavailable } @discardableResult func delete(_ '
+    'entry: StarStoreEntry) -> Bool { StarSecureStore.gone(SecItemDelete(query(entry) as CFDictionary)) '
+    '} @discardableResult func clear() -> Bool { StarSecureStore.gone(SecItemDelete(query(nil) as '
+    'CFDictionary)) } private static func gone(_ status: OSStatus) -> Bool { status == errSecSuccess || '
+    'status == errSecItemNotFound } static func prepare(folder: URL? = try? FileManager.default.url(for: '
+    '.applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true), wipe: () -> '
+    'Bool = StarSecureStore.clearAll) { let files = FileManager.default guard var marker = '
+    'folder?.appendingPathComponent("set-up") else { _ = wipe() return } if files.fileExists(atPath: '
+    'marker.path) { return } guard wipe() else { return } if files.createFile(atPath: marker.path, '
+    'contents: Data()) { var values = URLResourceValues() values.isExcludedFromBackup = true try? '
+    'marker.setResourceValues(values) } } static func clearAll() -> Bool { var cleared = true for kind '
+    'in StarStoreName.allCases { cleared = StarSecureStore(store: kind).clear() && cleared } return '
+    'cleared } }'
 )
 IOS_STORE_NEVER = re.compile(r"kSecAttrAccessGroup|keychain-access-groups|kSecUseDataProtectionKeychain|kSecAttrSynchronizableAny|kCFBooleanTrue")
 
@@ -1277,6 +1283,105 @@ def ios_cover_window_problems(files: dict) -> list:
             # cover's own names alone are confined: the scene's notifications, an observer and the cover's type.
             if name.startswith("iosApp/StarApp/") or m.group(1) not in IOS_COVER_WINDOW_TEST_HELD:
                 out.append(f"{name}: names {m.group(1)}, which the cover window's file and its tests alone may (D-327)")
+    return out
+
+
+# I5e (D-330): the offline copy's files, one reviewed file, pinned whole as written (comments blanked, whitespace
+# collapsed), as the store and the cover window are. Besides the pin, each of the liaison's terms has its own rule and
+# message, so a change to the pin cannot hide one: every write atomic with complete file protection; the one folder out
+# of backup; a file named `offline-` and the SHA-256's hex alone (the Q3 allowance, exact text, this file alone); the
+# entry's name as the seal's authenticated data; the key through StarSecureStore's one entry; CryptoKit on its closed
+# list (Q2: no nonce, HMAC, private key or agreement); and nothing of iCloud.
+IOS_FILES_FILE = "iosApp/StarApp/Platform/EncryptedFiles.swift"
+IOS_FILES_SOURCE = (
+    'import CryptoKit import Foundation import StarCore final class StarEncryptedFiles: NSObject, '
+    'EncryptedEntries { private let folder: URL? init(folder: URL? = StarEncryptedFiles.home()) { '
+    'self.folder = folder } static func home() -> URL? { let files = FileManager.default guard let '
+    'support = try? files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: '
+    'nil, create: true) else { return nil } var folder = support.appendingPathComponent("offline", '
+    'isDirectory: true) guard (try? files.createDirectory(at: folder, withIntermediateDirectories: '
+    'true)) != nil else { return nil } var values = URLResourceValues() values.isExcludedFromBackup = '
+    'true guard (try? folder.setResourceValues(values)) != nil else { return nil } return folder } '
+    'private static let digits = Array("0123456789abcdef") static func fileName(_ entry: String) -> '
+    'String { SHA256.hash(data: Data(entry.utf8)).reduce(into: "offline-") { hex, byte in '
+    'hex.append(StarEncryptedFiles.digits[Int(byte >> 4)]) hex.append(StarEncryptedFiles.digits[Int(byte '
+    '& 15)]) } } private func key(making: Bool) -> SymmetricKey? { switch StarSecureStore(store: '
+    'StarStoreName.offline).read(StarStoreEntry.offlineKey) { case StarStoreRead.found(let kept): return '
+    'StarEncryptedFiles.symmetric(kept) case StarStoreRead.absent: guard making else { return nil } let '
+    'made = SymmetricKey(size: .bits256) let encoded = made.withUnsafeBytes { bytes in Data(bytes) '
+    '}.base64EncodedString() guard case StarStoreRead.found(let kept) = StarSecureStore(store: '
+    'StarStoreName.offline) .add(StarStoreEntry.offlineKey, encoded) else { return nil } return '
+    'StarEncryptedFiles.symmetric(kept) case StarStoreRead.unavailable: return nil } } private static '
+    'func symmetric(_ kept: String) -> SymmetricKey? { Data(base64Encoded: kept).map { data in '
+    'SymmetricKey(data: data) } } func read(entry: String) -> String? { guard let folder, let key = '
+    'key(making: false) else { return nil } let file = '
+    'folder.appendingPathComponent(StarEncryptedFiles.fileName(entry)) guard let sealed = try? '
+    'Data(contentsOf: file) else { return nil } guard let box = try? AES.GCM.SealedBox(combined: '
+    'sealed), let plain = try? AES.GCM.open(box, using: key, authenticating: Data(entry.utf8)), let '
+    'opened = String(data: plain, encoding: .utf8) else { try? FileManager.default.removeItem(at: file) '
+    'return nil } return opened } func put(entry: String, words: String) -> Bool { guard let folder, let '
+    'key = key(making: true), let box = try? AES.GCM.seal(Data(words.utf8), using: key, authenticating: '
+    'Data(entry.utf8)), let sealed = box.combined else { return false } let file = '
+    'folder.appendingPathComponent(StarEncryptedFiles.fileName(entry)) return (try? sealed.write(to: '
+    'file, options: [.atomic, .completeFileProtection])) != nil } func clear() { if let folder, let kept '
+    '= try? FileManager.default.contentsOfDirectory(atPath: folder.path) { for listed in kept where '
+    'listed.hasPrefix("offline-") { try? FileManager.default.removeItem(at: '
+    'folder.appendingPathComponent(listed)) } } StarSecureStore(store: '
+    'StarStoreName.offline).delete(StarStoreEntry.offlineKey) } }'
+)
+IOS_FILES_WRITE = "sealed.write(to: file, options: [.atomic, .completeFileProtection])"
+IOS_FILES_PATHS = ('appendingPathComponent("offline", isDirectory: true)', "appendingPathComponent(StarEncryptedFiles.fileName(entry))",
+                   "appendingPathComponent(listed)")
+IOS_FILES_NAME = 'SHA256.hash(data: Data(entry.utf8)).reduce(into: "offline-") { hex, byte in'
+IOS_FILES_SEAL = "AES.GCM.seal(Data(words.utf8), using: key, authenticating: Data(entry.utf8))"
+IOS_FILES_OPEN = "AES.GCM.open(box, using: key, authenticating: Data(entry.utf8))"
+IOS_FILES_NEVER = re.compile(r"(?<![\w$])(Nonce|HMAC|P256|P384|P521|Curve25519|KeyAgreement|PrivateKey|PublicKey|ChaChaPoly|"
+                             r"SharedSecret|HKDF|Insecure|SecItem\w*|kSec\w+|ubiquity\w*|Ubiquit\w*|iCloud\w*)(?![\w$])")
+
+
+def ios_files_problems(files: dict) -> list:
+    """The offline copy's files hold the liaison's terms (I5e, D-330). [files]: path to text for iosApp/'s files."""
+    if IOS_APP not in files and IOS_FILES_FILE not in files:
+        return []  # no iOS app in this tree
+    text = files.get(IOS_FILES_FILE)
+    if text is None:
+        return [f"{IOS_FILES_FILE}: missing; the offline copy's encrypted files are kept there (D-330)"]
+    out = []
+    code = " ".join(swift_code_text(text).split())
+    if IOS_PINNED_SWIFT_DIRECTIVE.search(code):
+        out.append(f"{IOS_FILES_FILE}: conditional compilation in a pinned file, so the pinned text may not be what is built (D-330)")
+    if code.count(".write(") != 1 or code.count(IOS_FILES_WRITE) != 1:
+        out.append(f"{IOS_FILES_FILE}: each file is written once, atomically, with complete file protection (D-330)")
+    if code.count("values.isExcludedFromBackup = true") != 1 or code.count("setResourceValues(values)") != 1:
+        out.append(f"{IOS_FILES_FILE}: the offline folder is excluded from backup (D-330)")
+    # Read with the strings kept (comments blanked): the names are literals; the whole-file pin covers a string that
+    # only looks like code.
+    kept = _swift_collapsed(text)
+    paths = re.findall(r"appendingPathComponent\((?:[^()]|\([^()]*\))*\)", kept)
+    if sorted(set(paths)) != sorted(IOS_FILES_PATHS) or paths.count(IOS_FILES_PATHS[1]) != 2 or len(paths) != 4 \
+            or kept.count(IOS_FILES_NAME) != 1 or kept.count('"offline-"') != 2:
+        out.append(f"{IOS_FILES_FILE}: a file here is named `offline-` and its entry name's SHA-256 hex alone, never from "
+                   f"the entry's text (the liaison's Q3, D-330)")
+    if code.count("AES.GCM.seal(") != 1 or code.count(IOS_FILES_SEAL) != 1 or code.count("AES.GCM.open(") != 1 \
+            or code.count(IOS_FILES_OPEN) != 1:
+        out.append(f"{IOS_FILES_FILE}: each seal and open binds the entry's name as the authenticated data (D-330)")
+    if code.count("StarStoreEntry.offlineKey") != 3 or code.count("SymmetricKey(data:") != 1 \
+            or code.count("SymmetricKey(size: .bits256)") != 1:
+        out.append(f"{IOS_FILES_FILE}: the key is the offline store's one key entry, made once at 256 bits and added, "
+                   f"never replaced (the liaison's Q1, D-330)")
+    for m in IOS_FILES_NEVER.finditer(code):
+        out.append(f"{IOS_FILES_FILE}: names {m.group(1)}; CryptoKit chooses every nonce, and no other key, MAC, agreement, "
+                   f"Keychain call or iCloud name is used here (the liaison's Q2, D-330)")
+    collapsed = _swift_collapsed(text)
+    if collapsed != IOS_FILES_SOURCE:
+        at = next((k for k, (x, y) in enumerate(zip(collapsed, IOS_FILES_SOURCE)) if x != y), min(len(collapsed), len(IOS_FILES_SOURCE)))
+        out.append(f"{IOS_FILES_FILE}: must hold, as pinned, the whole file; it differs at: "
+                   f"{collapsed[max(0, at - 30):at + 40]!r} (D-330)")
+    # the key entry is the offline files' alone
+    for name, other in sorted(files.items()):
+        if name.endswith(".swift") and other and name.startswith("iosApp/StarApp/") and name not in (IOS_FILES_FILE, IOS_STORE_FILE) \
+                and re.search(r"(?<![\w$])offlineKey(?![\w$])", swift_code_text(other)):
+            out.append(f"{name}: names offlineKey; the offline files' key is theirs alone (D-330)")
     return out
 
 

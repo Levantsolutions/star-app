@@ -9,6 +9,7 @@ import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.host.ApiHost
 import com.starucation.core.net.HttpTransport
 import com.starucation.core.offline.OfflineStore
+import com.starucation.core.platform.systemNowMillis
 import com.starucation.core.session.AppServices
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.delay
@@ -16,7 +17,8 @@ import kotlinx.coroutines.delay
 /**
  * The iOS app's graph for [com.starucation.core.state.AppModel] (I8a, D-345): Android's `AppGraph` for the demo path.
  * What only the platform can keep comes in through the constructor, so I5d (the Keychain session store) and I5e (the
- * encrypted demo progress and offline stores) each pass their own object here and this class does not change.
+ * offline copy's encrypted files, D-330) each pass their own object here and this class does not change. The demo's
+ * progress stays in memory: I5e keeps the offline copy only (the liaison's Q4).
  *
  * Until those land, nothing is kept on the phone: there is no saved session (a start opens on Welcome), the demo's
  * progress lives in memory for this run only ([MemoryDemoProgressStore]), and the signed-in path, which I8b brings,
@@ -26,7 +28,7 @@ import kotlinx.coroutines.delay
 class IosAppGraph(
     /** The bundled demo dataset's text ([bundledDemoText]); null when the build has none or it cannot be read. */
     private val demoText: String?,
-    /** Where the demo's progress is kept: in memory until I5e's encrypted store. */
+    /** Where the demo's progress is kept: in memory (I5e keeps the offline copy only, D-330). */
     demoStore: DemoProgressStore,
     /** The app's version (CFBundleShortVersionString), for the capability answer's minimum version (D-116). */
     private val appVersion: String,
@@ -37,6 +39,16 @@ class IosAppGraph(
      * [IosSecureStore.KeepsNothing].
      */
     val secureStore: (store: String) -> IosSecureStore = { IosSecureStore.KeepsNothing },
+    /**
+     * The offline copy's encrypted files (I5e, D-330), as Swift's StarEncryptedFiles keeps them; null keeps no copy.
+     * Passed by the step that first builds this graph from Swift, as I6's store is.
+     */
+    private val offlineFiles: EncryptedEntries? = null,
+    /**
+     * Whether [SchoolSession] is still the live one; a copy is read and written only while it is. Until the signed-in
+     * path's session store (I8b) says otherwise, a session this graph was given is live.
+     */
+    private val sessionLive: (SchoolSession) -> Boolean = { true },
 ) : AppServices {
     override val host: ApiHost = ApiHost.production
 
@@ -76,8 +88,12 @@ class IosAppGraph(
 
     override fun dropRefusedSession(person: String?) = Unit
 
-    /** No offline copy until I5e's encrypted store: nothing is read or written. */
-    override fun offlineStore(s: SchoolSession): OfflineStore = KeepsNothing
+    /**
+     * The account's offline copy in I5e's encrypted files (D-330), one account at a time; none when the graph has no
+     * files or the copy cannot be claimed. Sealing each copy under the app lock (D-142) is I5f's.
+     */
+    override fun offlineStore(s: SchoolSession): OfflineStore =
+        offlineFiles?.let { files -> claimOfflineCopy(files, s, live = { sessionLive(s) }, nowMillis = ::systemNowMillis) } ?: KeepsNothing
 
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
 
@@ -92,8 +108,8 @@ class IosAppGraph(
 }
 
 /**
- * The demo's progress for this run only (I8a, D-345): held in memory, written nowhere, gone when the app quits. Until
- * I5e brings the encrypted store, the demo keeps no progress between launches.
+ * The demo's progress for this run only (I8a, D-345): held in memory, written nowhere, gone when the app quits. I5e
+ * keeps the offline copy only (D-330), so the demo still keeps no progress between launches.
  */
 class MemoryDemoProgressStore : DemoProgressStore {
     private var json: String? = null
