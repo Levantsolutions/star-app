@@ -121,7 +121,7 @@ SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$]
 SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper|OutputStream|InputStream|fopen|"
                       r"fileURLWithPath|filePath|contentsOfFile|contentsOf|toFile|atomically|createFile|"
                       r"documentsDirectory|cachesDirectory|temporaryDirectory|applicationSupportDirectory|"
-                      r"forResource|download|objc_\w+|class_\w+|method_\w+|sel_\w+|NSStringFromClass|Selector|"
+                      r"forResource|preferredLocalizations|developmentLocalization|preferredLanguages|download|objc_\w+|class_\w+|method_\w+|sel_\w+|NSStringFromClass|Selector|"
                       r"unsafeBitCast|forKey|forKeys|forKeyPath|setValue|setValuesForKeys|UserDefaults|AppStorage|"
                       r"SceneStorage|SecItem\w*|CFPreferences\w*|NSUbiquitousKeyValueStore|NSKeyedArchiver|"
                       r"NSKeyedUnarchiver|URLCache|HTTPCookieStorage|UIPasteboard|NSHomeDirectory|NSTemporaryDirectory|"
@@ -1470,6 +1470,8 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-351: More > Language (I9c1)
+    "DemoSchoolRow", "LanguagePickKt", "LanguagePickOutcome", "LanguageRow", "ObservedObject", "_hold", "demoLanguageTag", "followPhoneInDemo", "inDemo", "keptLanguage", "keptTag", "languagePick", "languageRows", "languageSummaryKey", "pickTag", "schoolTag", "showingTag", "storedTag", "usedTag", "wordKey",
     # Swift's contextual keywords the app uses
     "some", "set", "weak",
     # the Swift standard library (D-340, D-341: the tokens' numbers, the components' values and the toast's wait)
@@ -1727,6 +1729,8 @@ SWIFT_WORDS_LOOKUPS = (
     "folder.flatMap { place in Bundle(path: place) }?.localizedString(forKey: key.rawValue, value: nil, table: nil)",
     'Bundle.main.path(forResource: tongue, ofType: "lproj")',
     "Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)",
+    # D-351: the app's own language, the localisation the system chose for the app's bundle
+    'Bundle.main.preferredLocalizations.first ?? "en"',
 )
 # The I9b1 review's L1: the forms are excused only inside these two functions, exactly as written, so what feeds them
 # (the language's code from the closed enum, the table's folder from the one look-up) cannot be changed around them.
@@ -1752,6 +1756,14 @@ SWIFT_WORDS_BLOCK = (
     "    static func own(_ key: StarWordKey) -> String? {\n"
     f"        let found: String = {SWIFT_WORDS_LOOKUPS[2]}\n"
     "        return answer(found, key.rawValue)\n"
+    "    }\n"
+    "\n"
+    # D-351: the app's own language, one of the closed enum's cases or English
+    "    /// The app's own language (D-351, Android's currentLanguage): the catalogue's language the system chose for the\n"
+    "    /// app, or English when it is none of the four.\n"
+    "    static func appLanguage() -> StarLanguage {\n"
+    f"        let picked: String = {SWIFT_WORDS_LOOKUPS[3]}\n"
+    "        return StarLanguage.school(picked) ?? StarLanguage.english\n"
     "    }\n"
 )
 
@@ -1793,6 +1805,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-351: More > Language (I9c1)
+    "StarLanguageChoiceRow", "StarLanguageHold", "StarLanguageKeep", "StarLanguageView",
     "ShellCover", "ShellRoot", "ShellView", "ShellWordmark", "StarAccentColors", "StarAccents", "StarApp",
     "StarAppState", "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarCoverWindow",
     "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection", "StarEnclaveLockKey", "StarEncryptedFiles", "StarLockAlgorithm", "StarLockKeyProvider", "StarLockKeyRead", "StarLockLayer",
@@ -1807,9 +1821,14 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "StarLanguageView": frozenset({"body", "hold", "keyWords", "onBack", "region", "rowKeys", "rowLanguage", "rowWords", "scheme", "school", "shown", "summary",}),  # D-351: More > Language
+    "StarLanguageKeep": frozenset({"keep", "onPhone", "reading",}),  # D-351: More > Language
+    "StarLanguageHold": frozenset({"choose", "demoSchoolChanged", "demoShown", "keeping", "onPhone", "phoneFollowedAt", "picked", "rowInUse",}),  # D-351: More > Language
+    "StarLanguageChoiceRow": frozenset({"body", "markColor", "marked", "onTap", "region", "scheme", "words",}),  # D-351: More > Language
     "ShellCover": frozenset({"body",}),
     "ShellRoot": frozenset({"body", "phase",}),
-    "ShellView": frozenset({"body", "sample", "scheme", "state",}),
+    "ShellView": frozenset({"demoSchoolKey", "tongue",  # D-351: More > Language
+        "body", "sample", "scheme", "state",}),
     "ShellWordmark": frozenset({"amount", "body", "colors", "sample", "wordmark",}),
     "StarAccentColors": frozenset({"soft", "solid", "strong",}),
     "StarAccents": frozenset({"all", "blueAccent", "greenAccent", "oliveAccent", "orangeAccent", "pick",
@@ -1841,11 +1860,13 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "lockOpen", "lockSeal", "madeKey",
                                      "put", "read", "reading", "symmetric", "utf8Words", "writeOptions",}),  # D-330: the offline copy's files
     "StarDemoLine": frozenset({"app", "body", "region", "roleName", "scheme", "shown",}),
-    "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
+    "StarDemoPicker": frozenset({"hold",  # D-351: More > Language
+        "app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
     "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
                                      "shown", "wasReset",}),
     "StarDemoRoleStep": frozenset({"app", "body", "chosenSchool", "region", "roleKey", "scheme", "shown", "wasReset",}),
-    "StarDemoShell": frozenset({"app", "body", "held", "shownLanguage",}),
+    "StarDemoShell": frozenset({"hold",  # D-351: More > Language
+        "app", "body", "held",}),
     "StarDirection": frozenset({"plain", "resolved",}),
     "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "once", "refusal", "retryWords", "words",}),
@@ -1857,7 +1878,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
     "StarLook": frozenset({"accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
     "StarMark": frozenset({"across", "body",}),
-    "StarMoreView": frozenset({"body", "entered", "onOpen", "region", "scheme", "shell", "shown",}),
+    "StarMoreView": frozenset({"languageNote", "onLanguage",  # D-351: More > Language
+        "body", "entered", "onOpen", "region", "scheme", "shell", "shown",}),
     "StarNothingWaitingPicture": frozenset({"across", "body",}),
     "StarNotice": frozenset({"body", "friendly", "ownDirection", "region", "scheme", "shade", "symbol", "tone",
                              "words",}),
@@ -1880,18 +1902,22 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarShellBell": frozenset({"body", "onTap", "region", "scheme", "shown", "spoken", "waiting",}),
     "StarShellEnd": frozenset({"shell", "watch",}),
     "StarShellNames": frozenset({"moduleName",}),
-    "StarShellPage": frozenset({"app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
+    "StarShellPage": frozenset({"hold", "languageNote", "used",  # D-351: More > Language
+        "app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
     "StarShellState": frozenset({"ending", "shell", "tick",}),
-    "StarShellTab": frozenset({"homeTab", "moreTab", "noticesTab", "of",}),
+    "StarShellTab": frozenset({"languageTab",  # D-351: More > Language
+        "homeTab", "moreTab", "noticesTab", "of",}),
     "StarShownLanguage": frozenset({"body", "shown",}),
     "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
     "StarSketch": frozenset({"disc", "mark", "markFolioLeft", "markFolioRight", "markOutline", "markStar",
                              "nothingWaiting", "outline", "sparkle",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
-    "StarStoreEntry": frozenset({"appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
+    "StarStoreEntry": frozenset({"chosenLanguage",  # D-351: More > Language
+        "appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
                                  "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey",
                                  "sessions", "offlineKey", "lockDataKey",}),  # D-330: the offline files' key; D-333: the lock's wrapped data key
-    "StarStoreName": frozenset({"checkout", "demo", "lock", "offline", "pending", "pending2", "session",}),
+    "StarStoreName": frozenset({"choices",  # D-351: More > Language
+        "checkout", "demo", "lock", "offline", "pending", "pending2", "session",}),
     "StarStoreRead": frozenset({"absent", "found", "unavailable",}),
     "StarTagColors": frozenset({"ink", "soft",}),
     "StarTags": frozenset({"all", "amberTag", "blueTag", "cyanTag", "emeraldTag", "fuchsiaTag", "pair", "roseTag",
@@ -1914,7 +1940,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"attendanceTryAgain", "brandWordmark", "cdBack", "cdNotifications", "dateDayMonthYear",
+    "StarWordKey": frozenset({"languageAr", "languageDe", "languageEn", "languageFr", "languageNote", "languageSystem", "settingsLanguage",  # D-351: More > Language
+        "attendanceTryAgain", "brandWordmark", "cdBack", "cdNotifications", "dateDayMonthYear",
                               "demoBadge", "demoChooseRole", "demoChooseSchool", "demoEnd", "demoIntro", "demoReset",
                               "demoResetDone", "demoSwitchRole", "homeActionOpen", "homeActionPay",
                               "homeActionReview", "homeActionSign", "homeComingUp", "homeGreetingAfternoon",
@@ -1931,9 +1958,12 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                               "roleStudent", "roleTeacher", "roleVicePrincipal", "todayAllClear", "todayDue",
                               "todayLessonTime", "todayLessons", "todayTitle", "todayToFill", "todayToPay",
                               "todayToSign",}),
-    "StarWords": frozenset({"answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
+    "StarWords": frozenset({"appLanguage",  # D-351: More > Language
+        "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-351: More > Language (I9c1)
+    "appShown", "dayAccents", "hold", "inDemoOf", "keeping", "named", "nightAccents", "ring", "schoolKey", "talk", "verdict",
     "above", "accent", "added", "after", "amber", "amount", "app", "appPattern", "appWords", "arabic", "asInfo",
     "asked", "at", "axis", "base", "before", "bytes", "called", "caret", "change", "child", "chosen", "chosenSchool",
     "cleared", "closed", "closer", "code", "colors", "configuration", "content", "context", "core", "corner",

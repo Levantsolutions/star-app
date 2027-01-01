@@ -13,26 +13,38 @@ struct StarDemoPicker: View {
     /// Told the direction and locale the page is drawn in, each time it draws; nil in the app (a render test's probe,
     /// R2's L1 on #268, so the cross cases are checked on the real page).
     let onDrawn: ((LayoutDirection, Locale) -> Void)?
+    /// The language chosen under More > Language (D-351); nil in a render test, which draws with nothing chosen.
+    let hold: StarLanguageHold?
     @State private var wasReset = false
 
     /// Explicit, so the shell's file can build it (memberwise labels are this file's alone, D-341).
-    init(app: IosApp, chosenSchool: String?, onDrawn: ((LayoutDirection, Locale) -> Void)? = nil) {
+    init(app: IosApp, chosenSchool: String?, hold: StarLanguageHold? = nil,
+         onDrawn: ((LayoutDirection, Locale) -> Void)? = nil) {
         self.app = app
         self.chosenSchool = chosenSchool
+        self.hold = hold
         self.onDrawn = onDrawn
     }
 
     var body: some View {
         let core: IosApp = app
-        let shown: StarLanguage? = StarDemoPicker.shownLanguage(core, chosenSchool)
+        let shown: StarLanguage? = StarDemoPicker.shownLanguage(core, chosenSchool, hold)
         StarDemoPickerPage(app: core, chosenSchool: chosenSchool, shown: shown, onDrawn: onDrawn, wasReset: $wasReset)
             .modifier(StarShownLanguage(shown: shown))
     }
 
-    /// The role step's language: its school's, when the catalogue has it; the school list keeps the app's (nil).
-    static func shownLanguage(_ core: IosApp, _ school: String?) -> StarLanguage? {
-        guard let picked = school, let row = core.demoSchool(schoolId: picked) else { return nil }
-        return StarLanguage.school(row.languageTag)
+    /// The role step's language: its school's, unless a language was chosen (the shared core's rule, D-351); the school
+    /// list keeps the app's, the chosen one or the phone's.
+    @MainActor
+    static func shownLanguage(_ core: IosApp, _ school: String?, _ hold: StarLanguageHold? = nil) -> StarLanguage? {
+        guard let opened = school, let row = core.demoSchool(schoolId: opened) else {
+            guard let given = hold else { return nil }
+            let keeper: StarLanguageHold = given
+            return keeper.picked
+        }
+        guard let given = hold else { return StarLanguage.school(row.languageTag) }
+        let keeper: StarLanguageHold = given
+        return keeper.demoShown(row)
     }
 }
 

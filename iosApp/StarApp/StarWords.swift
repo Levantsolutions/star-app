@@ -100,6 +100,14 @@ enum StarWordKey: String, CaseIterable {
     case monthsShort9 = "months_short.9"
     case monthsShort10 = "months_short.10"
     case monthsShort11 = "months_short.11"
+    // D-351: More > Language
+    case settingsLanguage = "settings_language"
+    case languageNote = "language_note"
+    case languageSystem = "language_system"
+    case languageEn = "language_en"
+    case languageAr = "language_ar"
+    case languageFr = "language_fr"
+    case languageDe = "language_de"
 }
 
 /// The app's one reader of the wording catalogue (D-346, the liaison's G8 terms): a key's words in the shown language
@@ -159,5 +167,12 @@ enum StarWords {
     static func own(_ key: StarWordKey) -> String? {
         let found: String = Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
         return answer(found, key.rawValue)
+    }
+
+    /// The app's own language (D-351, Android's currentLanguage): the catalogue's language the system chose for the
+    /// app, or English when it is none of the four.
+    static func appLanguage() -> StarLanguage {
+        let picked: String = Bundle.main.preferredLocalizations.first ?? "en"
+        return StarLanguage.school(picked) ?? StarLanguage.english
     }
 }

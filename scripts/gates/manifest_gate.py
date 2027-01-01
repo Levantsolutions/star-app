@@ -1073,6 +1073,7 @@ def main() -> None:
     problems += ios_lock_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_lock_call_site_problems({name: read_text(path) for name, path in files.items()
                                              if name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt")})
+    problems += ios_language_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     finish("Manifest gate", problems)
 
 
@@ -1108,11 +1109,11 @@ IOS_STORE_FILE = "iosApp/StarApp/Platform/SecureStore.swift"
 IOS_STORE_SOURCE = (
     'import Foundation import Security enum StarStoreRead: Equatable { case found(String), absent, '
     'unavailable } enum StarStoreName: String, CaseIterable { case session, demo, pending, pending2, '
-    'offline, checkout, lock } enum StarStoreEntry: String, CaseIterable { case sessions, sessionKey = '
+    'offline, checkout, lock case choices } enum StarStoreEntry: String, CaseIterable { case sessions, sessionKey = '
     '"session-key", held, checkoutHeld = "checkout:held", lockInfo = "lock-info" case appLock, '
     'appLockOwner = "appLock.owner", appLockEarlierOwner = "appLock.earlierOwner", expiredTryAt, owner '
     'case demoProgress = "demo-progress", pendingSignOut = "pending-sign-out" case offlineKey = '
-    '"offline-key" case lockDataKey = "lock-data-key" } final class StarSecureStore { static let '
+    '"offline-key" case lockDataKey = "lock-data-key" case chosenLanguage = "language" } final class StarSecureStore { static let '
     'servicePrefix = "com.starucation.app.store." private let store: StarStoreName init(store: '
     'StarStoreName) { self.store = store } private func query(_ entry: StarStoreEntry?) -> [CFString: '
     'Any] { var base: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: '
@@ -1643,6 +1644,73 @@ def ios_lock_call_site_problems(files: dict) -> list:
         if name != IOS_GRAPH_FILE and re.search(r"(?<![\w$])prepareLockKey(?![\w$])", kept):
             out.append(f"{name}: names prepareLockKey; it is IosAppGraph's alone until I5f2b pins its one wiring site (D-333)")
     return out
+
+
+# I9c1 (D-351, the liaison's ruling 2): the language chosen under More > Language is the one entry of the Keychain's
+# choices store, kept and read in StarLanguageView.swift alone: only one of the closed enum's tags is stored (a pick's
+# raw value), "Same as phone" deletes it, and reading it writes nothing, whatever it finds.
+IOS_LANGUAGE_FILE = "iosApp/StarApp/StarLanguageView.swift"
+IOS_LANGUAGE_READ = (
+    "static func reading(_ given: StarStoreRead) -> StarLanguage? { switch given { case StarStoreRead.found(let stored): "
+    "guard let known = LanguagePickKt.keptLanguage(storedTag: stored) else { return nil } return "
+    "StarLanguage.school(known) case StarStoreRead.absent, StarStoreRead.unavailable: return nil } }"
+)
+IOS_LANGUAGE_ON_PHONE = (
+    "static func onPhone() -> StarLanguage? { "
+    "StarLanguageKeep.reading(StarSecureStore(store: StarStoreName.choices).read(StarStoreEntry.chosenLanguage)) }"
+)
+IOS_LANGUAGE_KEEP = (
+    "static func keep(_ pick: StarLanguage?) -> Bool { let place: StarSecureStore = StarSecureStore(store: "
+    "StarStoreName.choices) guard let saved = pick else { return place.delete(StarStoreEntry.chosenLanguage) } return "
+    "place.put(StarStoreEntry.chosenLanguage, saved.rawValue) }"
+)
+IOS_STORE_WRITES = re.compile(r"\.(?:put|add|delete|clear)\(|SecItem\w+")
+
+
+def _swift_function(code: str, head: str) -> str:
+    """The function of [code] whose declaration starts [head], to its matching closing brace, or "" when there is none."""
+    at = code.find(head)
+    if at < 0:
+        return ""
+    depth, i = 0, code.find("{", at)
+    while 0 <= i < len(code):
+        depth += {"{": 1, "}": -1}.get(code[i], 0)
+        if depth == 0:
+            return code[at:i + 1]
+        i += 1
+    return code[at:]
+
+
+def ios_language_problems(files: dict) -> list:
+    """The chosen language's one Keychain entry holds the liaison's terms (I9c1, D-351). [files]: path to text."""
+    if IOS_APP not in files and IOS_LANGUAGE_FILE not in files:
+        return []  # no iOS app in this tree
+    text = files.get(IOS_LANGUAGE_FILE)
+    if text is None:
+        return [f"{IOS_LANGUAGE_FILE}: missing; the chosen language is kept there (D-351)"]
+    out = []
+    kept = _swift_collapsed(text)
+    if kept.count(IOS_LANGUAGE_READ) != 1 or kept.count(IOS_LANGUAGE_ON_PHONE) != 1:
+        out.append(f"{IOS_LANGUAGE_FILE}: the kept language is read as pinned, one of the four tags or \"Same as phone\" (D-351)")
+    for body in (IOS_LANGUAGE_READ, IOS_LANGUAGE_ON_PHONE):
+        if IOS_STORE_WRITES.search(_swift_function(kept, body[:body.index("{")])):
+            out.append(f"{IOS_LANGUAGE_FILE}: reading the kept language writes to the Keychain; a read writes nothing, "
+                       f"whatever it finds (D-351)")
+    if kept.count(IOS_LANGUAGE_KEEP) != 1 or kept.count(".put(") != 1 or kept.count(".delete(") != 1:
+        out.append(f"{IOS_LANGUAGE_FILE}: a pick is kept as pinned: its language's raw value put, \"Same as phone\" "
+                   f"deleted, and nothing else stored (D-351)")
+    if re.findall(r"StarStoreEntry\.\w+", kept) != ["StarStoreEntry.chosenLanguage"] * 3 \
+            or kept.count("StarStoreName.choices") != 2 or re.search(r"StarStoreName\.(?!choices\b)\w+", kept):
+        out.append(f"{IOS_LANGUAGE_FILE}: the choices store holds the one entry, the chosen language, read once and "
+                   f"kept once (D-351)")
+    for name, other in files.items():
+        if other is None or name == IOS_LANGUAGE_FILE or not name.startswith("iosApp/StarApp/") or not name.endswith(".swift"):
+            continue
+        if re.search(r"StarStoreName\.choices\b|StarStoreEntry\.chosenLanguage\b", _swift_collapsed(other)):
+            out.append(f"{name}: names the choices store or the chosen language's entry, which StarLanguageView.swift "
+                       f"alone keeps (D-351)")
+    return out
+
 
 def _swift_collapsed(text: str) -> str:
     return " ".join(swift_comments_blanked(text).split())

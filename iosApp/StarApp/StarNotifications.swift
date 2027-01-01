@@ -132,6 +132,9 @@ struct StarMoreView: View {
     let shell: IosShell
     let shown: StarLanguage?
     let onOpen: (Module) -> Void
+    /// D-351: the Language row's note (the language in use, or "Same as phone"), or nil for no row; and its tap.
+    var languageNote: String? = nil
+    var onLanguage: () -> Void = {}
     /// The search text: this view's state alone, gone when More closes; the core matches its first 60 characters.
     @State private var entered = ""
     @Environment(\.colorScheme) private var scheme
@@ -149,6 +152,14 @@ struct StarMoreView: View {
                 StarText(words: StarWords.phrase(StarWordKey.navMore, shown: words), which: StarTextRole.headlineSmall,
                          paint: colors.ink, look: look)
                     .accessibilityAddTraits(.isHeader)
+                // More > Language first, above the search and never filtered by it, so it can be found whatever
+                // language shows (Android's Shell.kt:545-547)
+                if let note = languageNote {
+                    StarListRow(heading: StarWords.phrase(StarWordKey.settingsLanguage, shown: words), note: note,
+                                friendly: family) {
+                        onLanguage()
+                    }
+                }
                 StarTextField(labelled: StarWords.phrase(StarWordKey.moreSearch, shown: words), holding: $entered,
                               kind: StarFieldKind.privateText, friendly: family)
                 ForEach(shownRows, id: \.self) { module in

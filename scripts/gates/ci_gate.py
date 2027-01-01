@@ -412,6 +412,8 @@ IOS_CI_SCRIPT_SOURCE = (
     'compared = {\n'
     '    # drawn in the run language and direction, so each pair must be exported and must differ (R2 L1 on #279)\n'
     '    "tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light", "demo_picker_schools_dark",\n'
+    '    # D-351: More > Language, drawn in the run language (its note and Same as phone are translated)\n'
+    '    "language_light", "language_dark",\n'
     '}\n'
     'folder = sys.argv[1]\n'
     'manifest = os.path.join(folder, "manifest.json")\n'
@@ -521,7 +523,9 @@ IOS_CI_PAIR_LISTS = {
     "no_language": frozenset(),
     # R2's L1 on #279: the pairs that must be exported and must differ, each drawn in the run's language and direction
     "compared": frozenset({"tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light",
-                           "demo_picker_schools_dark"}),
+                           "demo_picker_schools_dark",
+                           # D-351: More > Language, in the run language
+                           "language_light", "language_dark"}),
 }
 
 

@@ -18,6 +18,7 @@ import com.starucation.app.R
 import com.starucation.app.withLatinDigits
 import com.starucation.core.format.MonthNames
 import com.starucation.core.format.stripBidiControls
+import com.starucation.core.state.demoLanguageTag
 import java.util.Locale
 
 /**
@@ -73,7 +74,7 @@ fun monthNames(): MonthNames = MonthNames(stringArrayResource(R.array.months_sho
  * language was [chosen] under More > Language (the choice wins). Null keeps the app's language.
  */
 fun demoLanguage(chosen: AppLanguage?, shown: AppLanguage, schoolLanguage: String?): AppLanguage? =
-    if (chosen != null) null else AppLanguage.fromTag(schoolLanguage)?.takeIf { it != shown }
+    AppLanguage.fromTag(demoLanguageTag(chosen?.tag, shown.tag, schoolLanguage))
 
 /**
  * Shows [content] in [language] without changing the app's language: the demo opens in its school's language when
