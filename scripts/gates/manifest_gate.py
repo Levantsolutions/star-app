@@ -1842,6 +1842,11 @@ def ios_config_run_problems(files: dict) -> list:
             out.append(f"{name}: makes a config update or run; the app's one is IosConfig's unpinned run (D-334)")
         if len(re.findall(r"(?<![\w$])runIfDue(?![\w$])", kept)) != (2 if mine else 0):
             out.append(f"{name}: runs the config update; it runs at IosConfigRun.refresh alone (D-334)")
+        # R3's L1 on #286: the verified config is read at the graph's two pinned reads alone (its declarations and the
+        # run's one pass-through are the update's file's five)
+        reads = {IOS_CONFIG_UPDATE_FILE: 5, IOS_GRAPH_FILE: 2}.get(name, 0)
+        if len(re.findall(r"(?<![\w$])verified(?![\w$])", kept)) != reads:
+            out.append(f"{name}: reads the verified config; the graph's update-required read and demo alone read it (D-334)")
         if len(re.findall(r"(?<![\w$])refresh(?![\w$])", kept)) != (3 if mine else 0):
             out.append(f"{name}: names refresh; the config run's refresh is IosConfigUpdate.kt's alone, called by StarApp (D-334)")
         # the liaison's condition: nothing but IosConfig makes the update or the store; the store is made at its one

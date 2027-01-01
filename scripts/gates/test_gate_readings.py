@@ -7309,6 +7309,10 @@ class D334ConfigRunTest(unittest.TestCase):
              "    fun verified(): IosConfigUpdate.VerifiedConfig? = update.verified()\n    suspend fun again() = update.runIfDue()\n"),))
         # a second refresh, a store made outside its one home, or the home named outside create
         self.added(self.OTHER, "fun again() = IosConfig.run.refresh()", "names refresh")
+        # R3's m10 on #286: another iOS file reading the verified config, and a third read in the graph
+        self.added("shared/src/iosMain/kotlin/com/starucation/core/ios/IosEarly.kt",
+                   "fun minNow() = IosConfig.run.verified()?.config?.minAppVersionIos", "reads the verified config")
+        self.added(self.GRAPH, "fun minNow() = config.verified()?.config?.minAppVersionIos", "reads the verified config")
         self.added(self.OTHER, "fun store() = IosConfigStore(kotlinx.io.files.Path(\"x\"))", "makes the config store")
         self.added(self.OTHER, "fun store() = IosConfigStore.inApplicationSupport()", "makes the config store")
         self.planted(self.UPDATE, "makes the config store", (
