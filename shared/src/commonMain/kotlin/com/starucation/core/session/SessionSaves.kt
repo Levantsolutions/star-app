@@ -1,10 +1,12 @@
-package com.starucation.app
+package com.starucation.core.session
 
+import com.starucation.core.platform.PlatformLock
 import com.starucation.core.platform.hexOf
 import com.starucation.core.platform.platformSha256
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
+import kotlin.concurrent.Volatile
 
+// I8s1 (D-337): moved from androidApp (com.starucation.app.SessionSaves) with no change of behavior, over the shared
+// PlatformLock; Android passes its one account lock through the shim in its old package.
 /**
  * Saves of the session and the wipes that end it, under the graph's one account lock, with a signed-out generation
  * (D-152). A save that runs after its session was wiped (a sign-out, a refused session, a 401, the lock's key gone)
@@ -19,12 +21,14 @@ import kotlin.concurrent.withLock
  * ended by that wipe: the ViewModel's own check after the save removes it when the person has left (D-143).
  * The hashes of ended sessions stay until the process ends: a few per run, at most one per sign-in.
  */
-internal class SessionSaves(private val lock: ReentrantLock) {
+class SessionSaves(private val lock: PlatformLock) {
     /** Hashes of the tokens of the current generation, and of every generation already ended. */
     private val current = HashSet<String>()
     // Read without the lock by [live] (the main thread asks it at a start and an unlock, D-230): never made to wait behind
-    // a save's sealing or a wipe's file deletes. Written only under the lock.
-    private val ended: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    // a save's sealing or a wipe's file deletes. Written only under the lock. D-337: a set replaced whole under the lock
+    // and read through a volatile reference, in place of the JVM's concurrent set, so a reader without the lock sees
+    // every key added before it, as before.
+    @Volatile private var ended: Set<String> = emptySet()
 
     /** Counts [token] in the current generation, unless it was ended: then false, and it stays ended. */
     fun note(token: String): Boolean = lock.withLock {
@@ -37,7 +41,7 @@ internal class SessionSaves(private val lock: ReentrantLock) {
 
     /** Runs [write] under the account lock only while [token]'s session has not been wiped; true when it ran. */
     fun save(token: String, write: () -> Unit): Boolean = lock.withLock {
-        if (!note(token)) return false
+        if (!note(token)) return@withLock false
         write()
         true
     }
@@ -52,13 +56,13 @@ internal class SessionSaves(private val lock: ReentrantLock) {
      */
     fun noteRead(token: String, wipesAt: Int): Boolean = lock.withLock {
         val key = key(token)
-        if (wipes != wipesAt && key !in current) { ended += key; false } else note(token)
+        if (wipes != wipesAt && key !in current) { ended = ended + key; false } else note(token)
     }
 
     /** Runs [wipe] under the account lock and ends the generation: no session counted so far is saved again. */
     fun <T> wipe(wipe: () -> T): T = lock.withLock {
         wipes++
-        ended += current
+        ended = ended + current
         current.clear()
         wipe()
     }
@@ -70,18 +74,18 @@ internal class SessionSaves(private val lock: ReentrantLock) {
     fun <T> wipeToken(token: String, wipe: () -> T): T = lock.withLock {
         val key = key(token)
         current -= key
-        ended += key
+        ended = ended + key
         wipe()
     }
 
     /** Ends the token whose one-way key ([com.starucation.core.session.Refusals.tokenKey]'s form) is [tokenKey] (D-230). */
     fun endKey(tokenKey: String) = lock.withLock {
         current -= tokenKey
-        ended += tokenKey
+        ended = ended + tokenKey
     }
 
     private fun key(token: String): String = sha256.hexOf(token)
 
-    /** The platform's SHA-256 (D-308): `MessageDigest` here, as before. */
+    /** The platform's SHA-256 (D-308): `MessageDigest` on Android, as before; CryptoKit's on iOS. */
     private val sha256 = platformSha256()
 }
