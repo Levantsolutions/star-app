@@ -118,6 +118,8 @@ compared = {
     "tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light", "demo_picker_schools_dark",
     # D-351: More > Language, drawn in the run language (its note and Same as phone are translated)
     "language_light", "language_dark",
+    # D-352: the kit choices and the family tile, in the run language
+    "kit_choices_light", "kit_choices_dark",
 }
 folder = sys.argv[1]
 manifest = os.path.join(folder, "manifest.json")
