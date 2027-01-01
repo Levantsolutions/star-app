@@ -14,6 +14,16 @@ def code(text: str) -> str:
     return privacy_gate.unwrap_names(privacy_gate.code_only(text))[0]
 
 
+def lines_of(found: list) -> set:
+    """The line numbers the findings name (`path:line: ...`)."""
+    return {int(f.split(":")[1]) for f in found if f.split(":")[1].isdigit()}
+
+
+def added_line(text: str, needle: str) -> int:
+    """The line of [text] on which the planted [needle] stands (one-based)."""
+    return text[:text.index(needle)].count("\n") + 1
+
+
 class D371ZoneLookupTest(unittest.TestCase):
     def test_the_two_clocks_pass_as_they_are(self):
         for home, count in privacy_gate.ZONE_LOOKUP_HOMES.items():
@@ -76,7 +86,10 @@ class D371ZoneLookupTest(unittest.TestCase):
                 extra = "\nprivate fun again(z: String) = ZoneId.of(z)\n" if home == ANDROID else \
                     "\nprivate fun again(z: String) = NSTimeZone.timeZoneWithName(z)\n"
                 found = privacy_gate.zone_lookup_problems(home, code(text + extra), True)
-                self.assertEqual(1, len(found))
+                allowed = privacy_gate.ZONE_LOOKUP_HOMES[home]
+                self.assertEqual(allowed + 1, len(found))  # R3's N2: every use, each at its line, with the count
+                self.assertIn(added_line(text + extra, "fun again("), lines_of(found))
+                self.assertIn(f"({allowed + 1} here, {allowed} allowed)", found[0])
                 self.assertIn(MESSAGE, found[0])
             with self.subTest(home=home, plant="missing"):
                 gone = text.replace("ZoneId.of(zone.id)", "null") if home == ANDROID else \
@@ -85,6 +98,18 @@ class D371ZoneLookupTest(unittest.TestCase):
                 found = privacy_gate.zone_lookup_problems(home, code(gone), True)
                 self.assertEqual(1, len(found))
                 self.assertIn("missing or moved", found[0])
+
+    def test_an_added_use_before_the_pinned_one_is_named_at_its_own_line(self):
+        # R3's N2 on #293: a use added above a home's pinned one is reported at its own line, not only the pinned one's.
+        for home, extra in ((ANDROID, "private val again = ZoneId.systemDefault()\n"),
+                            (IOS, "private val again = NSTimeZone.timeZoneWithName(\"UTC\")\n")):
+            text = common.read_text(common.ROOT / home)
+            at = text.index("\n", text.index("package ")) + 1
+            planted = text[:at] + extra + text[at:]
+            with self.subTest(home=home):
+                found = privacy_gate.zone_lookup_problems(home, code(planted), True)
+                self.assertIn(added_line(planted, "val again ="), lines_of(found))
+                self.assertEqual(2, added_line(planted, "val again ="))
 
     def test_a_zone_class_is_never_imported_under_another_name(self):
         app = "androidApp/src/main/java/com/starucation/app/ui/screens/Events.kt"
@@ -100,9 +125,10 @@ class D371ZoneLookupTest(unittest.TestCase):
             with self.subTest(home=home):
                 text = code(common.read_text(common.ROOT / home))
                 self.assertEqual(count, len(privacy_gate.SYSTEM_ZONE.findall(text)))
-                extra = privacy_gate.zone_lookup_problems(home, text + "\nval again = ZoneId.systemDefault()\n", True)
-                self.assertEqual(1, len(extra))
-                self.assertIn("the device's zone named", extra[0])
+                planted = text + "\nval again = ZoneId.systemDefault()\n"
+                extra = [f for f in privacy_gate.zone_lookup_problems(home, planted, True) if "the device's zone named" in f]
+                self.assertEqual(count + 1, len(extra))
+                self.assertIn(added_line(planted, "val again ="), lines_of(extra))
         for r in ("androidApp/src/main/java/com/starucation/app/ui/screens/Events.kt",
                   "shared/src/commonMain/kotlin/com/starucation/core/state/ShellModel.kt"):
             with self.subTest(r=r):
@@ -127,9 +153,10 @@ class D371ZoneLookupTest(unittest.TestCase):
                             ("androidApp/src/main/java/com/starucation/app/ui/screens/Family.kt", "\nval again = java.util.TimeZone.getDefault()\n"),
                             (ANDROID, "\nprivate val again = Clock.systemDefaultZone()\n")):
             with self.subTest(home=home, extra=extra):
-                found = privacy_gate.zone_lookup_problems(home, code(common.read_text(common.ROOT / home) + extra), True)
-                self.assertEqual(1, len(found))
-                self.assertIn("the device's zone named", found[0])
+                planted = common.read_text(common.ROOT / home) + extra
+                found = [f for f in privacy_gate.zone_lookup_problems(home, code(planted), True) if "the device's zone named" in f]
+                self.assertEqual(privacy_gate.SYSTEM_ZONE_HOMES[home] + 1, len(found))
+                self.assertIn(added_line(planted, "val again ="), lines_of(found))
 
     def test_a_named_zone_is_made_by_the_rule_alone(self):
         # R3's L1 on #293: SchoolZone.Named is built once, in SchoolZone.kt, with strings blanked (its toString's text).
@@ -145,7 +172,22 @@ class D371ZoneLookupTest(unittest.TestCase):
                 self.assertTrue(found)
                 self.assertIn("a school zone named outside the rule", found[0])
         second = common.read_text(common.ROOT / home) + '\nval extra = SchoolZone.Named("UTC")\n'
-        self.assertEqual(1, len(privacy_gate.named_zone_problems(home, plain(second), True)))
+        found = privacy_gate.named_zone_problems(home, plain(second), True)
+        self.assertEqual(2, len(found))
+        self.assertIn(added_line(second, "val extra"), lines_of(found))
+        # R3's N1: a constructor reference builds one as a call does.
+        for r, text in (("shared/src/commonMain/kotlin/com/starucation/core/state/ShellModel.kt",
+                         'val zones = listOf("US/Pacific").map(SchoolZone::Named)\n'),
+                        ("shared/src/commonMain/kotlin/com/starucation/core/state/ShellModel.kt", "val make = SchoolZone :: Named\n")):
+            with self.subTest(r=r, text=text):
+                found = privacy_gate.named_zone_problems(r, plain(text), True)
+                self.assertTrue(found)
+                self.assertIn("a school zone named outside the rule", found[0])
+        status, out = run_main(privacy_gate, {"settings.gradle.kts": 'include(":shared")\n',
+                                              "shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt":
+                                              'package com.starucation.core.state\n\nval z = listOf("US/Pacific").map(SchoolZone::Named)\n'})
+        self.assertNotEqual(0, status, out)
+        self.assertIn("Probe.kt:3: a school zone named outside the rule", out)
         self.assertTrue(privacy_gate.named_zone_problems(home, plain("val x = 1\n"), True))  # the rule's one is missing
         self.assertEqual([], privacy_gate.named_zone_problems(
             "shared/src/commonTest/kotlin/com/starucation/core/platform/SchoolZoneTest.kt", plain("SchoolZone.Named(name)\n"), False))

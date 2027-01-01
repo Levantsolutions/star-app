@@ -2730,8 +2730,13 @@ def _closed_homes(r: str, code: str, pattern, homes: dict, what: str) -> list:
     allowed = homes.get(r, 0)
     if len(found) < allowed:
         return [f"{r}: {what} is missing or moved ({len(found)} of {allowed}); D-371 holds it here"]
-    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: {what} ({m.group(0)}) outside its closed list of places: "
-            f"a school's zone text goes through readSchoolZone (D-371)" for m in found[allowed:]]
+    if len(found) == allowed:
+        return []
+    # R3's N2 on #293: past a home's count, which use is the new one cannot be told by reading, so every use is
+    # reported at its own line with the count, and the added line is always among them (one finding each).
+    count = f" ({len(found)} here, {allowed} allowed)" if allowed else ""
+    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: {what} ({m.group(0)}) outside its closed list of places{count}: "
+            f"a school's zone text goes through readSchoolZone (D-371)" for m in found]
 
 
 def zone_lookup_problems(r: str, code: str, shipped: bool) -> list:
@@ -2748,7 +2753,7 @@ def zone_lookup_problems(r: str, code: str, shipped: bool) -> list:
 # R3's L1 on #293: a `SchoolZone.Named` is made by the rule alone (readSchoolZone), once, in SchoolZone.kt; its
 # constructor is internal to the shared module, so this pins that no other file of the module builds one around a text
 # the rule has not judged.
-NAMED_ZONE = re.compile(r"(?<![\w$])Named\s*\(")
+NAMED_ZONE = re.compile(r"(?<![\w$])Named\s*\(|::\s*Named\b")  # a call, or a constructor reference (R3's N1)
 NAMED_ZONE_HOME = "shared/src/commonMain/kotlin/com/starucation/core/platform/SchoolZone.kt"
 
 
