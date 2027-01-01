@@ -7114,6 +7114,7 @@ class D332LockKeysTest(unittest.TestCase):
              "    func unwrap(_ wrapped: Data) -> Data? {\n"),
             ("guard !Thread.isMainThread else {\n            return false", "guard Thread.isMainThread || true else {\n            return false"),
             ("    func wrap(_ dataKey: Data) -> Data? {\n", "    func wrap(_ dataKey: Data) -> Data? {\n        _ = Thread.isMainThread\n"),
+            ("    func delete() -> Bool {\n", "    func delete() async -> Bool {\n"),
             ("final class StarEnclaveLockKey: StarLockKeyProvider {", "@MainActor\nfinal class StarEnclaveLockKey: StarLockKeyProvider {")))
 
     def test_a_software_key_is_the_tests_alone(self):
