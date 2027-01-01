@@ -18,6 +18,7 @@ import com.starucation.core.state.todayFrame
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
 import com.starucation.core.platform.SchoolClock
+import com.starucation.core.platform.SchoolMoment
 import com.starucation.core.platform.schoolClockAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -126,9 +127,9 @@ val ScreenKind.isDemoShell: Boolean get() = this == ScreenKind.DEMO
 
 /**
  * A school clock fixed at [atMillis] with the greeting's hour fixed at [hour] (D-350), for the render tests: every
- * "now" is that instant, the greeting takes [hour] whatever the phone's zone, and a day, time or instant asked in the
- * phone's zone is taken in UTC, so what the shell draws is the same on every run, on any simulator. The app never
- * calls it: its clock reads the phone's zone, as before.
+ * "now" is that instant, the greeting takes [hour] whatever the phone's zone, and a day, time, instant or an
+ * instant's moment (D-370) asked in the phone's zone is taken in UTC, so what the shell draws is the same on every
+ * run, on any simulator. The app never calls it: its clock reads the phone's zone, as before.
  */
 fun fixedSchoolClock(atMillis: Long, hour: Int): SchoolClock {
     val base = schoolClockAt { atMillis }
@@ -139,6 +140,7 @@ fun fixedSchoolClock(atMillis: Long, hour: Int): SchoolClock {
         override fun hourOfDay(): Int = hour
         override fun instantOf(zone: String?, day: CalendarDate, clock: String): String =
             base.instantOf(zone ?: FIXED_ZONE, day, clock)
+        override fun momentOf(iso: String, zone: String?): SchoolMoment? = base.momentOf(iso, zone ?: FIXED_ZONE)
     }
 }
 
