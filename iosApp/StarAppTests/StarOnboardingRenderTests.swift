@@ -1,0 +1,95 @@
+@testable import StarApp
+import StarCore
+import SwiftUI
+import UIKit
+import XCTest
+
+/// I8b2a (D-354): the onboarding pages that send nothing, each drawn from a Screen made here (no transport is touched),
+/// as the app draws them (StarScreenPicture, D-331), in light and dark as onboarding_<page>_<light|dark>_<en|ar>, which
+/// differ by language. Android's own words from the catalogue; no new string.
+@MainActor
+final class StarOnboardingRenderTests: XCTestCase {
+    private var arabic: Bool { (ProcessInfo.processInfo.environment["STAR_EXPECTED_LANGUAGE"] ?? "en") == "ar" }
+
+    private func frame(_ screen: Screen, demo: Bool = true) throws -> OnboardingFrame {
+        try XCTUnwrap(OnboardingFrameKt.onboardingFrame(screen: screen, demoEnabled: demo, appVersion: "0.1.0"))
+    }
+
+    private func page(_ shown: OnboardingFrame) -> StarOnboardingView {
+        StarOnboardingView(showing: shown, shown: nil, onDemo: {}, onBackToSignIn: {}, onBackToWelcome: {})
+    }
+
+    private var refusals: [Refusal] {
+        [Refusal.platformAccount, Refusal.studentWebOnly, Refusal.schoolClosed, Refusal.twoStepSetupRequired,
+         Refusal.passwordChangeRequired, Refusal.unknown]
+    }
+
+    /// The pages are the core's: Welcome offers the demo only when it is on, the six refusals have six titles in the
+    /// catalogue's words, and a page the core does not draw here (sign-in) has no frame.
+    func testThePagesAreTheCoresFrames() throws {
+        XCTAssertEqual(OnboardingPage.welcome, try frame(ScreenWelcome.shared).page)
+        XCTAssertTrue(try frame(ScreenWelcome.shared).offersDemo)
+        XCTAssertFalse(try frame(ScreenWelcome.shared, demo: false).offersDemo)
+        XCTAssertNil(OnboardingFrameKt.onboardingFrame(screen: ScreenSignIn(wrong: false, busy: false, problem: nil, again: false,
+                                                                            checkDetails: false),
+                                                       demoEnabled: true, appVersion: "0.1.0"))
+        var titles: Set<String> = []
+        for refusal in refusals {
+            let shown: OnboardingFrame = try frame(ScreenRefused(refusal: refusal))
+            let title: String = StarWords.resolve(shown.pageTitle, shown: nil, place: Locale(identifier: arabic ? "ar" : "en"))
+            XCTAssertFalse(title.isEmpty, refusal.name)
+            XCTAssertFalse(StarWords.resolve(shown.pageBody, shown: nil, place: Locale(identifier: "en")).isEmpty, refusal.name)
+            titles.insert(title)
+        }
+        XCTAssertEqual(6, titles.count)
+        let version: String = StarWords.resolve(try XCTUnwrap(try frame(ScreenWelcome.shared).version), shown: nil,
+                                                place: Locale(identifier: "en"))
+        XCTAssertTrue(version.contains("\u{2066}0.1.0\u{2069}"), version)
+    }
+
+    private func draw(_ name: String, _ shown: OnboardingFrame) throws {
+        let language = arabic ? "ar" : "en"
+        var drawn: [Data] = []
+        for isDark in [false, true] {
+            let screen = page(shown)
+                .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+                .environment(\.locale, Locale(identifier: language))
+                .environment(\.colorScheme, isDark ? .dark : .light)
+            let image = try StarScreenPicture.draw(screen, width: 390, height: 844, isDark: isDark)
+            XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.05, bottom: 0.5), "\(name) drew nothing, dark \(isDark)")
+            drawn.append(try XCTUnwrap(image.pngData()))
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "onboarding_\(name)_\(isDark ? "dark" : "light")_\(language)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertNotEqual(drawn[0], drawn[1], "\(name): light and dark drew the same")
+    }
+
+    func testDrawWelcome() throws {
+        try draw("welcome", try frame(ScreenWelcome.shared))
+    }
+
+    func testDrawTheChallengeEnded() throws {
+        try draw("challenge_ended", try frame(ScreenChallengeEnded.shared))
+    }
+
+    /// One refusal with "Back to sign in" (two-step set-up required) and one without (a platform account).
+    func testDrawTwoRefusals() throws {
+        try draw("refused_two_step", try frame(ScreenRefused(refusal: Refusal.twoStepSetupRequired)))
+        try draw("refused_platform", try frame(ScreenRefused(refusal: Refusal.platformAccount)))
+    }
+
+    func testDrawUpdateRequired() throws {
+        try draw("update_required", try frame(ScreenUpdateRequired.shared))
+    }
+
+    /// Every refusal draws, in both looks, whatever its words.
+    func testEveryRefusalDraws() throws {
+        for refusal in refusals {
+            let image = try StarScreenPicture.draw(page(try frame(ScreenRefused(refusal: refusal))), width: 390, height: 844,
+                                                   isDark: false)
+            XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.05, bottom: 0.5), refusal.name)
+        }
+    }
+}

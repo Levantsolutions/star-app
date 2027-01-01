@@ -1079,6 +1079,7 @@ def main() -> None:
                                            if name.startswith("iosApp/") and name.endswith(".swift")})
     problems += ios_language_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_appearance_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
+    problems += ios_onboarding_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     finish("Manifest gate", problems)
 
 
@@ -1803,6 +1804,45 @@ def ios_appearance_problems(files: dict) -> list:
     if "= StarAppearanceHold.current ?? StarAppearanceHold.untouched" not in path \
             or re.search(r"StarSecureStore|StarAppearanceKeep|onPhone|\.read\(|SecItem", path):
         out.append(f"{IOS_COVER_FILE}: the cover reads the appearance hold in memory alone, never the Keychain (D-353)")
+    return out
+
+
+# I8b2a (D-354, the liaison's rulings): the onboarding pages send nothing. No app file calls the model's sending steps
+# before the sign-in switch (I8b1a) exists and I8b2b wires them; the onboarding files hold no field and name no store,
+# so no typed text is kept anywhere; and the root's onboarding page takes exactly its three screen changes.
+IOS_ONBOARDING_FILES = ("iosApp/StarApp/StarOnboarding.swift", "iosApp/StarApp/StarFormScreen.swift")
+IOS_ONBOARDING_SENDS = re.compile(r"\.\s*(chooseSignIn|signIn|submitCode|setUpTwoStep|submitNewPassword)\b")
+IOS_ONBOARDING_KEEPS = re.compile(r"(?<![\w.])(StarTextField|StarSecretEntry|TextField|SecureField|TextEditor|StarSecureStore|"
+                                  r"StarStoreName|StarStoreEntry|UserDefaults|AppStorage|SceneStorage|SecItem\w*)\b")
+IOS_ONBOARDING_ROOT = (
+    "} else if let showing = held.app.onboarding() { let core: IosApp = held.app "
+    "StarOnboardingView(showing: showing, shown: talk.picked, onDemo: { core.model.openDemo(schoolId: nil) }, "
+    "onBackToSignIn: { core.model.startAgain() }, onBackToWelcome: { core.model.backToWelcome() }) } else {"
+)
+
+
+def ios_onboarding_problems(files: dict) -> list:
+    """The onboarding pages send nothing and keep nothing (I8b2a, D-354). [files]: path to text."""
+    if IOS_APP not in files:
+        return []  # no iOS app in this tree
+    out = []
+    for name, text in sorted(files.items()):
+        if text is None or not name.startswith("iosApp/StarApp/") or not name.endswith(".swift"):
+            continue
+        code = _swift_collapsed(text)
+        for m in IOS_ONBOARDING_SENDS.finditer(code):
+            out.append(f"{name}: calls the model's {m.group(1)}, which sends; no screen wires a send before the sign-in "
+                       f"switch (I8b1a) and I8b2b (D-354)")
+        if name in IOS_ONBOARDING_FILES:
+            for m in IOS_ONBOARDING_KEEPS.finditer(code):
+                out.append(f"{name}: names {m.group(1)}; an onboarding page holds no field and keeps nothing (D-354)")
+    for name in IOS_ONBOARDING_FILES:
+        if files.get(name) is None:
+            out.append(f"{name}: missing; the onboarding pages are drawn there (D-354)")
+    root = _swift_collapsed(files.get(IOS_COVER_FILE) or "")
+    if root.count(IOS_ONBOARDING_ROOT) != 1 or root.count("onboarding()") != 1:
+        out.append(f"{IOS_COVER_FILE}: the root's onboarding page takes only its three screen changes (openDemo, "
+                   f"startAgain, backToWelcome), as pinned (D-354)")
     return out
 
 

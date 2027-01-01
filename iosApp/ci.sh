@@ -83,8 +83,8 @@ print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + ("
 ' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"
 [ "$tests_status" -eq 0 ] || exit "$tests_status"
 
-# D-331: the render tests' images (the test plan's English and Arabic runs) are the AR/EN evidence until I8b gives the
-# launch screen words. They are exported from tests.xcresult and their names read from the manifest written beside them.
+# D-331: the render tests' images (the test plan's English and Arabic runs) are the AR/EN evidence, with the launch's
+# Welcome since D-354 (below). They are exported from tests.xcresult and their names read from the manifest written beside them.
 # Every image named <name>_en or <name>_ar needs its twin, and the two must differ; the exact lists below, each with its
 # reason, hold the pairs that must be the same, those the wall clock draws and those that must be there and differ; a
 # listed pair must be exported whole, an image with no language fails unless listed, and at least one pair is compared.
@@ -123,6 +123,11 @@ compared = {
     # D-353: the Appearance sheet, at the standard size and Extra large, and the shell at Extra large, in the run language
     "appearance_light", "appearance_dark", "appearance_xl_light", "appearance_xl_dark",
     "demo_shell_xl_light", "demo_shell_xl_dark",
+    # D-354: the onboarding pages that send nothing (Welcome, a challenge that ended, two refusals, Update required)
+    "onboarding_welcome_light", "onboarding_welcome_dark", "onboarding_challenge_ended_light",
+    "onboarding_challenge_ended_dark", "onboarding_refused_two_step_light", "onboarding_refused_two_step_dark",
+    "onboarding_refused_platform_light", "onboarding_refused_platform_dark", "onboarding_update_required_light",
+    "onboarding_update_required_dark",
 }
 folder = sys.argv[1]
 manifest = os.path.join(folder, "manifest.json")
@@ -169,10 +174,12 @@ for problem in problems:
 sys.exit(1 if problems else 0)
 ' "$render"
 
-# Screenshots of the shell: light and dark, English and Arabic (HANDOFF "Pull requests").
+# Screenshots of the launch, which opens on Welcome with its words since D-354: light and dark, English and Arabic
+# (HANDOFF "Pull requests"). The status bar's clock is fixed, so the two languages differ by the page alone.
 app="$derived/Build/Products/Debug-iphonesimulator/StarApp.app"
 xcrun simctl boot "$udid" 2>/dev/null || true
 xcrun simctl bootstatus "$udid" -b
+xcrun simctl status_bar "$udid" override --time "09:41"
 xcrun simctl install "$udid" "$app"
 for look in light dark; do
   xcrun simctl ui "$udid" appearance "$look"
@@ -186,6 +193,14 @@ for look in light dark; do
   done
 done
 xcrun simctl shutdown "$udid" || true
-for shot in "$out"/shell_*.png; do
-  notice "Launch screenshot" "$(basename "$shot") (launch screen, no words until I8b), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"
+for look in light dark; do
+  for lang in en ar; do
+    shot="$out/shell_${look}_${lang}.png"
+    notice "Launch screenshot" "$(basename "$shot") (Welcome), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"
+  done
+  # D-354: Welcome has its words, so the English and Arabic launches must differ
+  if [ "$(shasum -a 256 "$out/shell_${look}_en.png" | cut -d' ' -f1)" = "$(shasum -a 256 "$out/shell_${look}_ar.png" | cut -d' ' -f1)" ]; then
+    echo "::error title=Launch screenshots::shell_${look}: Welcome drew the same in English and Arabic"
+    exit 1
+  fi
 done
