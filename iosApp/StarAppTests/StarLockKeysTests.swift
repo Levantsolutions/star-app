@@ -185,4 +185,37 @@ final class StarLockKeysTests: XCTestCase {
         let opened = await offMain { StarEnclaveLockKey().unwrap(Data([1, 2, 3])) }
         XCTAssertNil(opened)
     }
+
+    /// D-333: the data-key layer on the test target's software key: on, sealed, closed (nothing opens), opened again,
+    /// and off (the wrapped key and the lock key gone). Each call off the main thread, as the app makes them.
+    func testTheLockLayerSealsOnlyWhileOpen() async {
+        let software = StarSoftwareLockKey()
+        let layer = StarLockLayer(keys: software)
+        defer { StarSecureStore(store: StarStoreName.lock).delete(StarStoreEntry.lockDataKey) }
+        let on = await offMain { layer.turnOn() }
+        XCTAssertTrue(on)
+        XCTAssertTrue(layer.holdsWrappedKey())
+        XCTAssertTrue(layer.isOpen())
+        let sealed = layer.sealWords(entry: "sessions", words: "demo session")
+        XCTAssertEqual(true, sealed?.hasPrefix("L1:"))
+        XCTAssertEqual("demo session", layer.openWords(entry: "sessions", stored: sealed ?? ""))
+        layer.closeKey()
+        XCTAssertFalse(layer.isOpen())
+        XCTAssertNil(layer.openWords(entry: "sessions", stored: sealed ?? ""), "closed: nothing opens")
+        XCTAssertNil(layer.sealWords(entry: "sessions", words: "demo"), "closed: nothing seals")
+        let opened = await offMain { layer.openKey() }
+        XCTAssertTrue(opened)
+        XCTAssertEqual("demo session", layer.openWords(entry: "sessions", stored: sealed ?? ""))
+        layer.turnOff()
+        XCTAssertFalse(layer.holdsWrappedKey())
+        XCTAssertFalse(layer.isOpen())
+        let reopened = await offMain { layer.openKey() }
+        XCTAssertFalse(reopened, "off: the wrapped key is gone")
+    }
+
+    func testTheRandomKeyIs32Bytes() throws {
+        let first = try XCTUnwrap(StarLockLayer.randomKey()), second = try XCTUnwrap(StarLockLayer.randomKey())
+        XCTAssertEqual(32, first.count)
+        XCTAssertNotEqual(first, second)
+    }
 }

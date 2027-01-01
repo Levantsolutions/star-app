@@ -138,3 +138,119 @@ final class StarEnclaveLockKey: StarLockKeyProvider {
         return SecKeyCreateDecryptedData(privateKey, StarLockAlgorithm.wrapping, wrapped as CFData, nil) as Data?
     }
 }
+
+/// I5f2a (D-333): the app lock's data key, the counterpart of Android's LockLayer (D-142): 32 random bytes, wrapped by
+/// the lock key and kept, wrapped, as the lock store's one data-key entry (Android's "lock-data-key"), held open in memory
+/// only while the app is unlocked. Values are sealed under it by EncryptedFiles.swift's lockSeal and lockOpen, the key
+/// passed for one call at a time and never kept there. The key is zeroed on close and on replace; that is best effort,
+/// since Swift's Data and CryptoKit's SymmetricKey may hold copies (D-249 MEM-1 parity, Unverified). Called only under
+/// the caller's lock (the graph's accountLock); turning on and opening are background calls, as the lock key's are.
+final class StarLockLayer: NSObject, LockLayerSeam {
+    private let keys: StarLockKeyProvider
+    private var dataKey: Data?
+
+    init(keys: StarLockKeyProvider = StarEnclaveLockKey()) {
+        self.keys = keys
+    }
+
+    /// The lock key made ahead of a sign-in; false on the main thread or when it cannot be made.
+    func makeKey() -> Bool {
+        let provider: StarLockKeyProvider = keys
+        return provider.makeKey()
+    }
+
+    /// True while a wrapped data key is kept, so values are sealed; a Keychain that does not answer counts as kept, so
+    /// nothing is ever written in the clear (fail closed, D-324).
+    func holdsWrappedKey() -> Bool {
+        switch StarSecureStore(store: StarStoreName.lock).read(StarStoreEntry.lockDataKey) {
+        case StarStoreRead.absent:
+            return false
+        case StarStoreRead.found, StarStoreRead.unavailable:
+            return true
+        }
+    }
+
+    /// True while the data key is held open.
+    func isOpen() -> Bool {
+        dataKey != nil
+    }
+
+    /// A new data key, wrapped and kept, and held open; false, with nothing kept, when the phone cannot make the lock key,
+    /// the random bytes do not come, or the wrap or the write fails.
+    func turnOn() -> Bool {
+        let provider: StarLockKeyProvider = keys
+        guard provider.makeKey(), var made = StarLockLayer.randomKey() else {
+            return false
+        }
+        guard let wrapped = provider.wrap(made) else {
+            StarLockLayer.zero(&made)
+            return false
+        }
+        guard StarSecureStore(store: StarStoreName.lock).put(StarStoreEntry.lockDataKey, wrapped.base64EncodedString()) else {
+            StarLockLayer.zero(&made)
+            return false
+        }
+        replaceKey(made)
+        return true
+    }
+
+    /// No more sealing: the data key, its wrapped copy and the lock key go.
+    func turnOff() {
+        closeKey()
+        StarSecureStore(store: StarStoreName.lock).delete(StarStoreEntry.lockDataKey)
+        let provider: StarLockKeyProvider = keys
+        _ = provider.delete()
+    }
+
+    /// The data key leaves memory: nothing sealed can be read until the next open.
+    func closeKey() {
+        if let held = dataKey?.count {
+            dataKey?.resetBytes(in: 0 ..< held)
+        }
+        dataKey = nil
+    }
+
+    /// The data key opened by the lock key, after the system's prompt; false on any failure, keeping nothing opened.
+    func openKey() -> Bool {
+        let provider: StarLockKeyProvider = keys
+        let stored: StarStoreRead = StarSecureStore(store: StarStoreName.lock).read(StarStoreEntry.lockDataKey)
+        guard case StarStoreRead.found(let kept) = stored, let wrapped = Data(base64Encoded: kept),
+              var opened = provider.unwrap(wrapped) else {
+            return false
+        }
+        guard opened.count == 32 else {
+            StarLockLayer.zero(&opened)
+            return false
+        }
+        replaceKey(opened)
+        return true
+    }
+
+    /// [words] sealed for [entry] under the open data key; nil while locked.
+    func sealWords(entry: String, words: String) -> String? {
+        dataKey.flatMap { key in StarEncryptedFiles.lockSeal(words, key, entry) }
+    }
+
+    /// A value sealed for [entry], opened; nil while locked or when it does not open.
+    func openWords(entry: String, stored: String) -> String? {
+        dataKey.flatMap { key in StarEncryptedFiles.lockOpen(stored, key, entry) }
+    }
+
+    /// Holds [key] open; a key already held is zeroed first.
+    private func replaceKey(_ key: Data) {
+        closeKey()
+        dataKey = key
+    }
+
+    /// The one random call (the liaison's condition 3): 32 bytes, or nil unless it answers errSecSuccess.
+    static func randomKey() -> Data? {
+        var bytes = Data(count: 32)
+        let status = bytes.withUnsafeMutableBytes { raw in SecRandomCopyBytes(kSecRandomDefault, 32, raw.baseAddress!) }
+        return status == errSecSuccess ? bytes : nil
+    }
+
+    /// Best-effort zeroing of [key]'s bytes (the liaison's condition 4).
+    static func zero(_ key: inout Data) {
+        key.resetBytes(in: 0 ..< key.count)
+    }
+}
