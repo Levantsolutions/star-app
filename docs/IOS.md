@@ -337,3 +337,6 @@ Failed (HANDOFF "Report for each PR").
     nor `scripts/fonts/` changes.
 15. **Further build files:** `PrivacyInfo.xcprivacy`, the entitlements file, and a Data Protection entitlement if
     file protection complete needs one (**Unverified**).
+16. **Zone data (I18, before go-live; D-350):** the demo school's zone, America/Vancouver, reads UTC-7 in winter
+    2026/27 on the iOS 18.5 simulator. The Android JDK's zone data and the platform server's must agree, or a school's
+    times differ by an hour between the phone and the web.
