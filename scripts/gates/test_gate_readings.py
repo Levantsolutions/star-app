@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(20, len(app))  # D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(21, len(app))  # D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -6387,7 +6387,7 @@ class D344CountsTest(unittest.TestCase):
         plurals = re.findall(r'<plurals name="(\w+)">', self.XML)
         self.assertEqual(11, len(plurals))
         # D-348 adds the catalogue's two strings that hold one count and no plural, each exactly one `%1$d`.
-        single = ["home_need_more", "home_see_all"]
+        single = ["home_need_more", "home_see_all", "home_tile_waiting"]  # D-352: a tile's count words
         for name in single:
             with self.subTest(name=name):
                 text = re.search(r'<string name="%s">(.*?)</string>' % name, self.XML).group(1)
@@ -6446,9 +6446,10 @@ class D344CountsTest(unittest.TestCase):
                 self.assertIn(old, self.COUNTS)
                 self.assertTrue(self._found(r, self.COUNTS.replace(old, new, 1)))
         # The review's 7: a second `format` in the helper's file, with the screen's locale's digits, fails.
-        second = self.COUNTS.replace("        return String(format: pattern, locale: digits, tally)",
-                                     "        _ = String(format: pattern, locale: place, tally)\n"
-                                     "        return String(format: pattern, locale: digits, tally)", 1)
+        # D-352: the one call sits in `filled`, which words and bare both use
+        second = self.COUNTS.replace("        String(format: pattern, locale: digits, tally)\n",
+                                     "        _ = String(format: pattern, locale: Locale.current, tally)\n"
+                                     "        return String(format: pattern, locale: digits, tally)\n", 1)
         self.assertNotEqual(second, self.COUNTS)
         self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(r, second)))
         # In the helper's own file, only `format` is excused: another formatter there fails by this rule too.
@@ -7844,3 +7845,109 @@ class D351LanguageTest(unittest.TestCase):
         for name in ("testAPickThePhoneDidNotKeepChangesNothing", "testSameAsPhoneEndsWhenTheDemosSchoolChanges",
                      "testLeavingTheDemoAndReturningShowsTheSchoolsLanguageAgain"):
             self.assertIn(f"func {name}()", tests)
+
+
+class D352ChoicesTest(unittest.TestCase):
+    """I9c2a (D-352): the kit's chip, segmented choice and family tile for the Appearance sheet; a tile's count has
+    Western digits in every language through StarCounts' one call; the pictures' words are Android's own."""
+    FILE = "iosApp/StarApp/StarChoices.swift"
+    BARE = ('    static func bare(_ tally: Int) -> String {\n'
+            '        filled("%lld", Locale(identifier: "en_US_POSIX"), tally)\n    }\n')
+
+    @classmethod
+    def bare_problems(cls, counts: str) -> list:
+        # the one form, and `filled` named three times: its definition, words' call and bare's
+        return [] if counts.count(cls.BARE) == 1 and counts.count("filled(") == 3 else ["StarCounts.swift: a badge's count is not the pinned bare form, "
+                                                        "Western digits in every language (D-352)"]
+
+    def test_the_bare_count_keeps_western_digits(self):
+        counts = common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift")
+        self.assertEqual([], self.bare_problems(counts))
+        self.assertEqual(1, counts.count("String(format: pattern, locale: digits, tally)"))  # still the one call
+        # Planted: the screen's locale (Arabic-Indic digits in Arabic), another pattern, a second bare form
+        for old, new in (('Locale(identifier: "en_US_POSIX")', "Locale.current"), ('"%lld"', '"%@"'),
+                         (self.BARE, self.BARE + self.BARE.replace("bare", "bare2"))):
+            with self.subTest(new=new[:40]):
+                self.assertNotEqual([], self.bare_problems(counts.replace(old, new, 1)))
+
+    def test_the_pieces_and_their_symbols(self):
+        kit = common.read_text(common.ROOT / self.FILE)
+        for piece in ("struct StarChip: View {", "struct StarSegmentedChoice: View {", "struct StarSegment: View {",
+                      "struct StarTile: View {", "struct StarCountBadge: View {", "enum StarSymbols {"):
+            self.assertEqual(1, kit.count(piece), piece)
+        # the SF Symbols the kit draws are a closed list of literals, each Android's StarIcons counterpart
+        self.assertEqual(['"checkmark"', '"paintpalette"', '"book"'], re.findall(r'static let \w+ = ("[\w.]+")', kit))
+        self.assertEqual(3, kit.count("Image(systemName: "))
+        self.assertEqual(0, len(re.findall(r'Image\(systemName: "', kit)))  # never a literal at the call
+        # each control is its own VoiceOver element: a chosen chip or segment reads as selected, a tile as one button
+        self.assertEqual(2, kit.count(".accessibilityAddTraits(chosen ? .isSelected : [])")
+                         + kit.count(".accessibilityAddTraits(on ? .isSelected : [])"))
+        self.assertIn(".accessibilityElement(children: .ignore)\n        .accessibilityLabel(StarTile.spoken(tileWords, waiting, waitingWords))", kit)
+
+    def test_the_pictures_words_are_androids(self):
+        tests = common.read_text(common.ROOT / "iosApp/StarAppTests/StarChoicesRenderTests.swift")
+        english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+        arabic = common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml")
+        for key in ("display_small", "display_default", "display_large", "display_extra_large", "colours_system",
+                    "colours_light", "colours_dark", "theme_classic", "theme_ocean", "theme_plum", "theme_graphite",
+                    "module_homework"):
+            with self.subTest(key=key):
+                for xml in (english, arabic):
+                    found = re.search(rf'<string name="{key}">([^<]+)</string>', xml)
+                    self.assertIsNotNone(found, key)
+                    self.assertIn(f'"{found.group(1)}"', tests, key)
+        self.assertIn('attachment.name = "kit_choices_\\(isDark ? "dark" : "light")_\\(language)"', tests)
+        self.assertIn('"kit_choices_light", "kit_choices_dark"', common.read_text(common.ROOT / "iosApp/ci.sh"))
+
+    # R2's M1 on #285: side by side, every segment holds every label of the choice drawn hidden with the tick, so each
+    # is as wide as the widest label chosen and the row's ideal width is that times the count plus the gaps:
+    # ViewThatFits stacks exactly when an equal share would cut a label.
+    EQUAL_RULE = (
+        "            HStack(spacing: StarSpace.sm) {\n                ForEach(slots, id: \\.self) { slot in\n"
+        "                    StarSegment(words: labels[slot], on: chosen == slot, sizing: labels) {\n",
+        "                ForEach(Array(sizing.indices), id: \\.self) { other in\n"
+        "                    StarSegmentFace(words: sizing[other], on: true, oneLine: true, look: look)\n"
+        "                        .opacity(0)\n                        .accessibilityHidden(true)\n",
+        "                    StarSegment(words: labels[slot], on: chosen == slot, sizing: []) {\n",
+        "        ViewThatFits(in: .horizontal) {\n",
+    )
+
+    @classmethod
+    def equal_row_problems(cls, kit: str) -> list:
+        if all(kit.count(part) == 1 for part in cls.EQUAL_RULE):
+            return []
+        return ["StarChoices.swift: the segments sit side by side only when the widest label, chosen, fits an equal "
+                "share (D-352)"]
+
+    def test_the_equal_share_rule(self):
+        kit = common.read_text(common.ROOT / self.FILE)
+        self.assertEqual([], self.equal_row_problems(kit))
+        for old, new in (("on: chosen == slot, sizing: labels)", "on: chosen == slot, sizing: [])"),  # sums of own widths
+                         ("StarSegmentFace(words: sizing[other], on: true,", "StarSegmentFace(words: sizing[other], on: false,"),  # no tick room
+                         ("                        .opacity(0)\n", ""),                          # the others shown
+                         ("ViewThatFits(in: .horizontal) {", "ViewThatFits(in: .vertical) {")):
+            with self.subTest(new=new):
+                self.assertNotEqual(kit, kit.replace(old, new, 1))
+                self.assertNotEqual([], self.equal_row_problems(kit.replace(old, new, 1)))
+
+    # R2's L1 on #285: the chip's tick and the badge hidden from VoiceOver, the tile a button, its label shrinking to 60%
+    L1_DETAILS = (
+        "                        .frame(width: 18, height: 18)\n                        .accessibilityHidden(true)\n",
+        "            .background(Capsule().fill(colors.onSolid))\n            .accessibilityHidden(true)\n",
+        "        .accessibilityAddTraits(.isButton)\n",
+        "                    .minimumScaleFactor(0.6)\n",
+    )
+
+    def test_r2s_details_hold(self):
+        kit = common.read_text(common.ROOT / self.FILE)
+        for detail in self.L1_DETAILS:
+            with self.subTest(detail=detail.strip()[:40]):
+                self.assertEqual(1, kit.count(detail))
+                self.assertEqual(0, kit.replace(detail, "", 1).count(detail))  # planted: the detail dropped
+        # L2: the tile reads its count's words after its label, from Android's home_tile_waiting
+        self.assertIn(".accessibilityLabel(StarTile.spoken(tileWords, waiting, waitingWords))", kit)
+        self.assertIn('case homeTileWaiting = "home_tile_waiting"',
+                      common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift"))
+        # L5: the chosen segment's fill is the look's, one place
+        self.assertIn("        let deep: Color = look.chosenFill\n", kit)
+        self.assertNotIn("StarThemes.", kit)

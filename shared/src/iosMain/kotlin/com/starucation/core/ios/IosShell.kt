@@ -26,7 +26,7 @@ import kotlinx.coroutines.cancel
 
 /**
  * The demo's shell on iOS (I9b2b, D-348): one [ShellModel] on the Demo screen's source, on the main thread, as
- * Android's DemoShell holds one (MainActivity.kt:548-566). Swift reads Today as a [TodayFrame] and the bar's items,
+ * Android's DemoShell holds one (MainActivity.kt:556-575). Swift reads Today as a [TodayFrame] and the bar's items,
  * and drives the model (a child chosen, a refresh) through [model]. [close] ends its work when the shell goes.
  */
 class IosShell internal constructor(source: SchoolDataSource, private val role: Role, clock: SchoolClock) {
