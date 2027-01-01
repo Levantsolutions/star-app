@@ -1835,7 +1835,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarLanguageView": frozenset({"body", "hold", "keyWords", "onBack", "region", "rowKeys", "rowLanguage", "rowWords", "scheme", "school", "shown", "summary",}),  # D-351: More > Language
     "StarLanguageKeep": frozenset({"keep", "onPhone", "reading",}),  # D-351: More > Language
     "StarLanguageHold": frozenset({"choose", "demoSchoolChanged", "demoShown", "keeping", "onPhone", "phoneFollowedAt", "picked", "rowInUse",}),  # D-351: More > Language
-    "StarLanguageChoiceRow": frozenset({"body", "markColor", "marked", "onTap", "region", "scheme", "words",}),  # D-351: More > Language
+    "StarLanguageChoiceRow": frozenset({"body", "marked", "onTap", "region", "scheme", "words",}),  # D-351: More > Language
     "ShellCover": frozenset({"body",}),
     "ShellRoot": frozenset({"body", "phase",}),
     "ShellView": frozenset({"demoSchoolKey", "tongue",  # D-351: More > Language
@@ -1980,7 +1980,7 @@ SWIFT_APP_LOCALS = frozenset({
     # D-352: the kit choices and the family tile (I9c2a)
     "colours", "deep", "edge", "icon", "onPick", "other", "picks", "said", "slot", "slots", "titled", "waiting", "waitingSaid",
     # D-351: More > Language (I9c1)
-    "appShown", "dayAccents", "hold", "inDemoOf", "keeping", "named", "nightAccents", "ring", "schoolKey", "talk", "verdict",
+    "appShown", "hold", "inDemoOf", "keeping", "named", "ring", "schoolKey", "talk", "verdict",
     "above", "accent", "added", "after", "amber", "amount", "app", "appPattern", "appWords", "arabic", "asInfo",
     "asked", "at", "axis", "base", "before", "bytes", "called", "caret", "change", "child", "chosen", "chosenSchool",
     "cleared", "closed", "closer", "code", "colors", "configuration", "content", "context", "core", "corner",

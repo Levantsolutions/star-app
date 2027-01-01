@@ -7933,6 +7933,8 @@ class D352ChoicesTest(unittest.TestCase):
     # R2's L1 on #285: the chip's tick and the badge hidden from VoiceOver, the tile a button, its label shrinking to 60%
     L1_DETAILS = (
         "                        .frame(width: 18, height: 18)\n                        .accessibilityHidden(true)\n",
+        # R2's L1 on #285 (D-353): the segment's tick too
+        "                    .frame(width: 20, height: 20)\n                    .accessibilityHidden(true)\n",
         "            .background(Capsule().fill(colors.onSolid))\n            .accessibilityHidden(true)\n",
         "        .accessibilityAddTraits(.isButton)\n",
         "                    .minimumScaleFactor(0.6)\n",
@@ -7951,3 +7953,31 @@ class D352ChoicesTest(unittest.TestCase):
         # L5: the chosen segment's fill is the look's, one place
         self.assertIn("        let deep: Color = look.chosenFill\n", kit)
         self.assertNotIn("StarThemes.", kit)
+
+
+class D353AppearanceTest(unittest.TestCase):
+    """I9c2b (D-353): the Appearance sheet, its kept choices and their reach."""
+
+    @staticmethod
+    def fill_problems(kit: str) -> list:
+        # R2's L2 on #285: the chosen segment's fill is the theme's light brand in both looks
+        return [] if kit.count("accent: shown, chosenFill: theme.brand, arabic: arabic,") == 1 else [
+            "StarKit.swift: the chosen fill is not the theme's light brand in both looks (D-353)"]
+
+    def test_the_chosen_fill_is_the_light_brand(self):
+        kit = common.read_text(common.ROOT / "iosApp/StarApp/StarKit.swift")
+        self.assertEqual([], self.fill_problems(kit))
+        planted = kit.replace("chosenFill: theme.brand,", "chosenFill: shown.brand,", 1)
+        self.assertNotEqual(kit, planted)
+        self.assertNotEqual([], self.fill_problems(planted))
+
+    def test_the_themes_are_named_only_where_android_fixes_them(self):
+        # R2's note on #285: the Language screen's mark is the look's accent now; the brand mark keeps the fixed
+        # classic blue, as Android's StarMark does ("Never redrawn, recoloured or themed", Components.kt:306-316)
+        named = {common.rel(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/StarApp/")
+                 and common.rel(p).endswith(".swift") and "StarThemes." in common.read_text(p)}
+        self.assertEqual({"iosApp/StarApp/StarKit.swift", "iosApp/StarApp/StarPictures.swift"}, named)
+        pictures = common.read_text(common.ROOT / "iosApp/StarApp/StarPictures.swift")
+        self.assertEqual(1, pictures.count("StarThemes.accents(StarThemeName.classic)"))
+        android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/components/Components.kt")
+        self.assertIn("val blue = StarThemes.accents.getValue(StarThemeName.CLASSIC).brand", android)
