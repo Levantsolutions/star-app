@@ -6,7 +6,7 @@ import com.starucation.core.model.Role
 import com.starucation.core.platform.PlatformLock
 import com.starucation.core.platform.platformLock
 import com.starucation.core.session.SchoolSession
-import com.starucation.core.outcome.MINIMAL_DEMO
+import com.starucation.core.state.MINIMAL_DEMO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
