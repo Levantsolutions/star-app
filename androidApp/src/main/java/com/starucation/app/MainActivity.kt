@@ -18,6 +18,8 @@ import android.view.contentcapture.ContentCaptureManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
@@ -91,7 +93,12 @@ import com.starucation.app.ui.screens.LanguageChoice
  * choice is not personal data and is kept in plain preferences.
  */
 class MainActivity : FragmentActivity() {
-    private val vm: AppViewModel by viewModels()
+    /**
+     * Made from this activity's own application. The default factory goes through lifecycle's process-wide
+     * AndroidViewModelFactory.getInstance(application), which keeps the first application it was given; a phone has one,
+     * but a test JVM makes one per test, so a later test's model read an earlier test's graph (run 53068840774, D-326).
+     */
+    private val vm: AppViewModel by viewModels { viewModelFactory { initializer { AppViewModel(application) } } }
     private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
     private val graph get() = (application as StarApplication).graph
     private val locked = mutableStateOf(false)
