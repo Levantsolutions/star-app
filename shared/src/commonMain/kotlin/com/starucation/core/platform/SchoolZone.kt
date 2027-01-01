@@ -42,6 +42,22 @@ fun readSchoolZone(text: String?): SchoolZone = when {
     else -> SchoolZone.Refused
 }
 
+/**
+ * Whether Foundation's look-up of [id] stands (D-371; G13 attempt 1 after run 53203372213): [resolvedName] is the
+ * name of the zone `timeZoneWithName(id)` gave (null: none), [knownNames] Foundation's known names. Foundation may
+ * keep an older name for a current one (`Asia/Kolkata` resolving to a zone named `Asia/Calcutta`, the list holding
+ * `Asia/Calcutta`), so a differently spelled name is accepted; a case variant is refused, whether the look-up resolved
+ * it to its own spelling or echoed the text back (a case-insensitive disk), as java.time refuses it. "UTC" stands
+ * whatever Foundation names it (it may say "GMT": no case variant, so the same rule). Pure, so the JVM tests it with
+ * made-up lists; iOS's clock calls it.
+ */
+fun foundationAccepts(id: String, resolvedName: String?, knownNames: Collection<String>): Boolean = when {
+    resolvedName == null -> false
+    knownNames.any { it != id && it.equals(id, ignoreCase = true) } -> false
+    resolvedName != id && resolvedName.equals(id, ignoreCase = true) -> false
+    else -> true
+}
+
 private const val UTC = "UTC"
 
 // ASCII only ([A-Z], not \p{Lu} or \w) and no IGNORE_CASE, so no engine reads another script's letters, or another

@@ -41,30 +41,30 @@ class SchoolMomentTest {
     @Test
     fun theInstantsOwnOffsetAndFractionAreRead() {
         // The platform writes `.000Z`; an offset or a long fraction is read as the common reader reads it (D-308).
-        assertEquals(SchoolMoment(CalendarDate(2026, 12, 1), "08:00"), clock.momentOf("2026-12-01T05:00:00.000Z", "Asia/Qatar"))
-        assertEquals(SchoolMoment(CalendarDate(2026, 12, 1), "08:00"), clock.momentOf("2026-12-01T08:00:00+03:00", "Asia/Qatar"))
-        assertEquals(SchoolMoment(CalendarDate(2026, 7, 1), "18:00"), clock.momentOf("2026-07-01T12:00:00-04:00", "Europe/Paris"))
-        assertEquals(SchoolMoment(CalendarDate(2026, 12, 29), "02:00"), clock.momentOf("2026-12-29T07:30:00.123456789+05:30", "UTC"))
-        assertEquals(SchoolMoment(CalendarDate(2026, 12, 30), "03:45"), clock.momentOf("2026-12-28T23:45:00-14:00", "Pacific/Kiritimati"))
+        assertEquals(SchoolMoment(CalendarDate(2026, 12, 1), "08:00"), clock.momentOf("2026-12-01T05:00:00.000Z", "Asia/Qatar"), "momentOf(2026-12-01T05:00:00.000Z, Asia/Qatar)")
+        assertEquals(SchoolMoment(CalendarDate(2026, 12, 1), "08:00"), clock.momentOf("2026-12-01T08:00:00+03:00", "Asia/Qatar"), "momentOf(2026-12-01T08:00:00+03:00, Asia/Qatar)")
+        assertEquals(SchoolMoment(CalendarDate(2026, 7, 1), "18:00"), clock.momentOf("2026-07-01T12:00:00-04:00", "Europe/Paris"), "momentOf(2026-07-01T12:00:00-04:00, Europe/Paris)")
+        assertEquals(SchoolMoment(CalendarDate(2026, 12, 29), "02:00"), clock.momentOf("2026-12-29T07:30:00.123456789+05:30", "UTC"), "momentOf(2026-12-29T07:30:00.123456789+05:30, UTC)")
+        assertEquals(SchoolMoment(CalendarDate(2026, 12, 30), "03:45"), clock.momentOf("2026-12-28T23:45:00-14:00", "Pacific/Kiritimati"), "momentOf(2026-12-28T23:45:00-14:00, Pacific/Kiritimati)")
     }
 
     @Test
     fun theLastMillisecondOfTheYearAndBefore1970() {
-        assertEquals(SchoolMoment(CalendarDate(2027, 1, 1), "02:59"), clock.momentOf("2026-12-31T23:59:59.999Z", "Asia/Qatar"))
-        assertEquals(SchoolMoment(CalendarDate(2026, 12, 31), "23:59"), clock.momentOf("2026-12-31T23:59:59.999Z", "UTC"))
-        assertEquals(SchoolMoment(CalendarDate(1969, 12, 29), "06:30"), clock.momentOf("1969-12-29T01:00:00Z", "Asia/Kolkata"))
+        assertEquals(SchoolMoment(CalendarDate(2027, 1, 1), "02:59"), clock.momentOf("2026-12-31T23:59:59.999Z", "Asia/Qatar"), "momentOf(2026-12-31T23:59:59.999Z, Asia/Qatar)")
+        assertEquals(SchoolMoment(CalendarDate(2026, 12, 31), "23:59"), clock.momentOf("2026-12-31T23:59:59.999Z", "UTC"), "momentOf(2026-12-31T23:59:59.999Z, UTC)")
+        assertEquals(SchoolMoment(CalendarDate(1969, 12, 29), "06:30"), clock.momentOf("1969-12-29T01:00:00Z", "Asia/Kolkata"), "momentOf(1969-12-29T01:00:00Z, Asia/Kolkata)")
         // A negative instant that is not a whole second, and a summer past 2038 (each platform reads it by its rules).
-        assertEquals(SchoolMoment(CalendarDate(1969, 12, 31), "23:59"), clock.momentOf("1969-12-31T23:59:59.999Z", "UTC"))
-        assertEquals(SchoolMoment(CalendarDate(2050, 7, 1), "14:00"), clock.momentOf("2050-07-01T12:00:00Z", "Europe/Paris"))
+        assertEquals(SchoolMoment(CalendarDate(1969, 12, 31), "23:59"), clock.momentOf("1969-12-31T23:59:59.999Z", "UTC"), "momentOf(1969-12-31T23:59:59.999Z, UTC)")
+        assertEquals(SchoolMoment(CalendarDate(2050, 7, 1), "14:00"), clock.momentOf("2050-07-01T12:00:00Z", "Europe/Paris"), "momentOf(2050-07-01T12:00:00Z, Europe/Paris)")
     }
 
     @Test
     fun theClocksChangeInTheSchoolsZone() {
         // New York goes forward at 02:00 on 8 Mar 2026; London goes back at 02:00 BST on 25 Oct 2026.
-        assertEquals(SchoolMoment(CalendarDate(2026, 3, 8), "01:59"), clock.momentOf("2026-03-08T06:59:00Z", "America/New_York"))
-        assertEquals(SchoolMoment(CalendarDate(2026, 3, 8), "03:00"), clock.momentOf("2026-03-08T07:00:00Z", "America/New_York"))
-        assertEquals(SchoolMoment(CalendarDate(2026, 10, 25), "01:59"), clock.momentOf("2026-10-25T00:59:00Z", "Europe/London"))
-        assertEquals(SchoolMoment(CalendarDate(2026, 10, 25), "01:00"), clock.momentOf("2026-10-25T01:00:00Z", "Europe/London"))
+        assertEquals(SchoolMoment(CalendarDate(2026, 3, 8), "01:59"), clock.momentOf("2026-03-08T06:59:00Z", "America/New_York"), "momentOf(2026-03-08T06:59:00Z, America/New_York)")
+        assertEquals(SchoolMoment(CalendarDate(2026, 3, 8), "03:00"), clock.momentOf("2026-03-08T07:00:00Z", "America/New_York"), "momentOf(2026-03-08T07:00:00Z, America/New_York)")
+        assertEquals(SchoolMoment(CalendarDate(2026, 10, 25), "01:59"), clock.momentOf("2026-10-25T00:59:00Z", "Europe/London"), "momentOf(2026-10-25T00:59:00Z, Europe/London)")
+        assertEquals(SchoolMoment(CalendarDate(2026, 10, 25), "01:00"), clock.momentOf("2026-10-25T01:00:00Z", "Europe/London"), "momentOf(2026-10-25T01:00:00Z, Europe/London)")
     }
 
     @Test

@@ -78,6 +78,24 @@ class SchoolZoneTest {
         assertTrue(moment == null || moment == SchoolMoment(CalendarDate(2026, 12, 29), "13:00"), "$moment")
     }
 
+    /**
+     * Foundation's check on iOS (G13 attempt 1 after run 53203372213, R3's reading): Foundation may keep an old name,
+     * so `Asia/Kolkata` resolves to a zone named `Asia/Calcutta` and the known names list `Asia/Calcutta`; a current
+     * name is then accepted, and a case variant refused, whether Foundation's look-up ignores case or not.
+     */
+    @Test
+    fun foundationAcceptsACurrentNameItAliasesAndRefusesACaseVariant() {
+        assertTrue(foundationAccepts("Asia/Kolkata", "Asia/Calcutta", listOf("Asia/Calcutta", "Asia/Qatar")), "Kolkata aliased")
+        assertTrue(foundationAccepts("Europe/Kyiv", "Europe/Kiev", listOf("Europe/Kiev")), "Kyiv aliased")
+        assertTrue(foundationAccepts("Europe/Paris", "Europe/Paris", listOf("Europe/Paris")), "Paris as itself")
+        assertTrue(foundationAccepts("UTC", "GMT", listOf("GMT")), "UTC named GMT")
+        assertEquals(false, foundationAccepts("Europe/PARIS", "Europe/Paris", listOf("Europe/Paris")), "a case variant Foundation resolves")
+        assertEquals(false, foundationAccepts("Europe/PARIS", "Europe/PARIS", listOf("Europe/Paris")), "a case variant Foundation echoes")
+        assertEquals(false, foundationAccepts("Europe/PARIS", "Europe/Paris", emptyList()), "a case variant Foundation resolves, not listed")
+        assertEquals(false, foundationAccepts("Europe/Atlantis", null, listOf("Europe/Paris")), "nothing resolved")
+        assertEquals(false, foundationAccepts("UTC", null, emptyList()), "UTC not resolved")
+    }
+
     @Test
     fun theNowReadingsForARefusedZoneAreThePhones() {
         // D-371's known limit: today, the time of day and a school-time instant keep the device's zone.

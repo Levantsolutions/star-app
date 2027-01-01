@@ -54,17 +54,14 @@ private class FoundationSchoolClock(private val now: () -> Long) : SchoolClock {
 
     /**
      * The school's zone by the common rule (D-371): the device's when none is known, the named zone when Foundation
-     * knows it by exactly that name, and none otherwise, so a refused text never reads as the device's zone. Exactly:
-     * the name is one of Foundation's known names (an exact-case list, so a look-up that finds a zone file on a
-     * case-insensitive disk cannot pass `Europe/PARIS`) and the zone's own name equals it (so a renamed link is
-     * refused), as java.time refuses both. "UTC" is kept whatever Foundation names it (it may say "GMT"): offset 0.
+     * resolves it and [foundationAccepts] the look-up (a name Foundation keeps under an older spelling, such as
+     * `Asia/Kolkata` as `Asia/Calcutta`, is accepted; a case variant is refused, as java.time refuses it; "UTC" is kept
+     * whatever Foundation names it), and none otherwise, so a refused text never reads as the device's zone.
      */
     private fun zoneOf(zone: String?): NSTimeZone? = when (val read = readSchoolZone(zone)) {
         SchoolZone.Phone -> NSTimeZone.localTimeZone
-        is SchoolZone.Named -> if (read.id == "UTC" || NSTimeZone.knownTimeZoneNames.any { it == read.id }) {
-            NSTimeZone.timeZoneWithName(read.id)?.takeIf { it.name == read.id || read.id == "UTC" }
-        } else {
-            null
+        is SchoolZone.Named -> NSTimeZone.timeZoneWithName(read.id)?.takeIf { tz ->
+            foundationAccepts(read.id, tz.name, NSTimeZone.knownTimeZoneNames.mapNotNull { it as? String })
         }
         SchoolZone.Refused -> null
     }
