@@ -206,7 +206,7 @@ class D371ZoneLookupTest(unittest.TestCase):
                 self.assertFalse(common.shipped_source(r, {"shared"}))
                 self.assertIn("setDefault", common.read_text(common.ROOT / r))
                 self.assertIn("finally {", common.read_text(common.ROOT / r))
-        self.assertTrue({"Foundation.defaultTimeZone", "Foundation.setDefaultTimeZone"} <= privacy_gate.IOS_PLATFORM_NAMES)
+        self.assertTrue({"Foundation.defaultTimeZone", "Foundation.setDefaultTimeZone", "Foundation.systemTimeZone"} <= privacy_gate.IOS_PLATFORM_NAMES)
 
     def test_the_apps_swift_looks_up_no_zone(self):
         app = "iosApp/StarApp/StarToday.swift"

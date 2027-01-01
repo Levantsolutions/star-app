@@ -1122,8 +1122,9 @@ IOS_PLATFORM_NAMES = frozenset({
     # I10-0b (D-371): Foundation's exact-case list of zone names, so a case variant is refused as java.time refuses it
     "Foundation.knownTimeZoneNames",
     # R3 on #293 (D-371): the iOS test that pins a missing zone to the device's sets the process's default zone and
-    # puts it back (SchoolZoneDefaultIosTest). In shipped Kotlin both names fail SYSTEM_ZONE, which has no home for them.
-    "Foundation.defaultTimeZone", "Foundation.setDefaultTimeZone",
+    # puts it back (SchoolZoneDefaultIosTest), and prints the system zone beside it (G13 attempt 2). In shipped Kotlin
+    # all three fail SYSTEM_ZONE, which has no home for them.
+    "Foundation.defaultTimeZone", "Foundation.setDefaultTimeZone", "Foundation.systemTimeZone",
     # I5c (D-323): the Darwin session that keeps nothing (no cache, cookie or credential)
     "Foundation.NSURLSessionConfiguration", "Foundation.NSURLRequestReloadIgnoringLocalCacheData",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
