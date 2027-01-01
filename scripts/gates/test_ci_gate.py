@@ -285,7 +285,7 @@ def rule_kind(problem: str) -> str:
                        ("udid", "the device must be the one"), ("each", "each xcodebuild command names"),
                        ("runtime", "builds a name or command at run time"),
                        ("pairs", "checked in en and ar pairs"),
-                       ("listed", "exactly the pinned same-by-design names")):
+                       ("listed", "the pair check's lists are exactly the pinned")):
         if text in problem:
             return kind
     word = re.search(r"may not sign, read a secret, upload a build or download code: '(.*)' \(D-303\)", problem)
@@ -596,26 +596,42 @@ class ScreenshotPairsTest(unittest.TestCase):
 
     @staticmethod
     def listed() -> dict:
-        """Every same-by-design pair, each the same image in both runs, as the demo school's language draws it."""
-        return {f"{stem}_{lang}": stem.encode() for stem in ci_gate.IOS_CI_SAME_BY_DESIGN for lang in ("en", "ar")}
+        """Every listed pair: a same-by-design pair the same image in both runs, a clock-dependent one differing."""
+        same = ci_gate.IOS_CI_PAIR_LISTS["same_by_design"]
+        clock = ci_gate.IOS_CI_PAIR_LISTS["clock_dependent"]
+        return {**{f"{stem}_{lang}": stem.encode() for stem in same for lang in ("en", "ar")},
+                **{f"{stem}_{lang}": (stem + lang).encode() for stem in clock for lang in ("en", "ar")}}
 
     def test_pairs_that_differ_pass(self):
         code, said = self.run_check({**self.listed(),
                                      "demo_picker_schools_light_en": b"en-light", "demo_picker_schools_light_ar": b"ar-light",
                                      "kit_dark_en": b"en-dark", "kit_dark_ar": b"ar-dark"})
         self.assertEqual(0, code, said)
-        self.assertEqual(2 + len(ci_gate.IOS_CI_SAME_BY_DESIGN), said.count("::notice title=Screenshot pair::"), said)
+        lists = ci_gate.IOS_CI_PAIR_LISTS
+        self.assertEqual(2 + len(lists["same_by_design"]) + len(lists["clock_dependent"]),
+                         said.count("::notice title=Screenshot pair::"), said)
         self.assertIn("kit_dark: en sha256 ", said)
-        self.assertIn("demo_shell_arabic-guardian_dark: same by design, not compared", said)
+        self.assertIn("demo_picker_arabic_dark: the same by design, sha256 ", said)
+        self.assertIn("demo_shell_arabic-guardian_dark: not compared, the wall clock draws it", said)
+        # a clock-dependent pair that happens to match passes too: it is only noted
+        same_clock = dict(self.listed(), **{"demo_shell_river-student_dark_en": b"x", "demo_shell_river-student_dark_ar": b"x"})
+        code, said = self.run_check({**same_clock, "kit_dark_en": b"a", "kit_dark_ar": b"b"})
+        self.assertEqual(0, code, said)
 
     def test_the_job_fails(self):
         good = {"kit_light_en": b"a", "kit_light_ar": b"b"}
         cases = {  # each with its own error, beside a pair that is compared and differs
             "an identical pair": ({**good, "demo_picker_schools_light_en": b"same", "demo_picker_schools_light_ar": b"same"},
                                   "demo_picker_schools_light: en and ar are the same image"),
-            # the liaison's plant: a new screen's pair, not on the list, identical in both runs
-            "a new identical pair off the list": ({**good, "demo_today_river_light_en": b"same", "demo_today_river_light_ar": b"same"},
-                                                  "demo_today_river_light: en and ar are the same image"),
+            # the liaison's plant: a new screen's pair, not on a list, identical in both runs
+            "a new identical pair off the lists": ({**good, "demo_today_river_light_en": b"same", "demo_today_river_light_ar": b"same"},
+                                                   "demo_today_river_light: en and ar are the same image"),
+            # the liaison's ruling on 1469a8c0: a same-by-design pair that differs means the app's language leaked
+            "a same-by-design pair that differs": ({**good, "demo_picker_lycee_dark_en": b"en", "demo_picker_lycee_dark_ar": b"ar"},
+                                                   "demo_picker_lycee_dark: drawn in its demo school language, yet en and ar differ"),
+            # and an image with no language, not on the (empty) no-language list
+            "an image with no language": ({**good, "shell_launch": b"c"},
+                                          "png: an image with no _en or _ar name, and not on the no-language list"),
             "no ar twin": ({**good, "kit_dark_en": b"c"}, "kit_dark: no ar twin"),
             "no en twin": ({**good, "kit_dark_ar": b"c"}, "kit_dark: no en twin"),
             "a listed pair with no ar twin": ({**good, "demo_picker_river_light_en": b"c"}, "demo_picker_river_light: no ar twin"),
@@ -627,17 +643,20 @@ class ScreenshotPairsTest(unittest.TestCase):
         for why, (images, error) in cases.items():
             with self.subTest(why=why):
                 listed = self.listed()
-                if why == "a listed pair with no ar twin":
-                    del listed["demo_picker_river_light_ar"], listed["demo_picker_river_light_en"]
+                if why in ("a listed pair with no ar twin", "a same-by-design pair that differs"):
+                    stem = "demo_picker_river_light" if why.startswith("a listed") else "demo_picker_lycee_dark"
+                    del listed[stem + "_ar"], listed[stem + "_en"]
                 code, said = self.run_check({**listed, **images})
                 self.assertEqual(1, code, said)
                 errors = [line for line in said.splitlines() if line.startswith("::error title=Screenshot pairs::")]
                 self.assertTrue(any(error in line for line in errors), said)
-        # a listed pair that was not exported at all fails too: the list holds only what is drawn
-        gone = {k: v for k, v in self.listed().items() if not k.startswith("demo_shell_river-student_dark")}
-        code, said = self.run_check({**gone, **good})
-        self.assertEqual(1, code, said)
-        self.assertIn("demo_shell_river-student_dark: on the same-by-design list but not exported", said)
+        # a listed pair, of either list, that was not exported at all fails too: the lists hold only what is drawn
+        for gone_stem in ("demo_picker_arabic_light", "demo_shell_river-student_dark"):
+            with self.subTest(gone=gone_stem):
+                gone = {k: v for k, v in self.listed().items() if not k.startswith(gone_stem + "_")}
+                code, said = self.run_check({**gone, **good})
+                self.assertEqual(1, code, said)
+                self.assertIn(gone_stem + ": listed but not exported", said)
         code, said = self.run_check({})
         self.assertEqual(1, code, said)
         self.assertIn("no en and ar pair compared", said)
@@ -648,13 +667,18 @@ class ScreenshotPairsTest(unittest.TestCase):
         self.assertEqual(1, code, said)
         self.assertIn("no en and ar pair compared", said)
 
-    def test_the_list_is_pinned_by_name(self):
-        self.assertEqual([set(ci_gate.IOS_CI_SAME_BY_DESIGN)], ci_gate.same_by_design(SCRIPT))
+    def test_the_lists_are_pinned_by_name(self):
+        self.assertEqual({n: [set(v)] for n, v in ci_gate.IOS_CI_PAIR_LISTS.items()}, ci_gate.pair_lists(SCRIPT))
+        self.assertEqual(frozenset(), ci_gate.IOS_CI_PAIR_LISTS["no_language"])
         start = SCRIPT.index("same_by_design = {\n")
         for why, changed in {
                 "a name added": SCRIPT.replace('"demo_picker_river_light", ', '"demo_today_river_light", "demo_picker_river_light", ', 1),
                 "a name dropped": SCRIPT.replace('"demo_shell_arabic-guardian_light", ', "", 1),
                 "a name changed": SCRIPT.replace('"demo_picker_lycee_dark",', '"demo_picker_lycee_dak",', 1),
+                "a name moved between lists": SCRIPT.replace('"demo_picker_arabic_dark",\n}', '\n}', 1).replace(
+                    '"demo_shell_arabic-guardian_dark",\n}', '"demo_shell_arabic-guardian_dark", "demo_picker_arabic_dark",\n}', 1),
+                "a no-language name": SCRIPT.replace("    # images drawn in no language, allowed without an _en or _ar twin: none today\n",
+                                                     "    # images drawn in no language, allowed without an _en or _ar twin: none today\n    \"shell_launch\",\n", 1),
                 "a second list": SCRIPT[:start] + "same_by_design = {\n    \"kit_dark\",\n}\n" + SCRIPT[start:]}.items():
             with self.subTest(why=why):
                 self.assertNotEqual(SCRIPT, changed)

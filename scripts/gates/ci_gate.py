@@ -381,8 +381,9 @@ IOS_CI_SCRIPT_SOURCE = (
     '\n'
     "# D-331: the render tests' images (the test plan's English and Arabic runs) are the AR/EN evidence until I8b gives the\n"
     '# launch screen words. They are exported from tests.xcresult and their names read from the manifest written beside them.\n'
-    '# Every image named <name>_en or <name>_ar needs its twin, and the two must differ, unless the name is on the exact\n'
-    '# same-by-design list below with its reason; a listed pair must still be exported whole, and at least one pair compared.\n'
+    '# Every image named <name>_en or <name>_ar needs its twin, and the two must differ; the exact lists below, each with its\n'
+    '# reason, hold the pairs that must be the same and those the wall clock draws; a listed pair must be exported whole, an\n'
+    '# image with no language fails unless listed, and at least one pair must be compared.\n'
     'render="$out/render"\n'
     'mkdir -p "$render"\n'
     'notice "xcresulttool" "$(xcrun xcresulttool version 2>&1 | head -1)"\n'
@@ -390,26 +391,34 @@ IOS_CI_SCRIPT_SOURCE = (
     "python3 -c '\n"
     'import hashlib, json, os, re, sys\n'
     'same_by_design = {\n'
-    '    # a school role step draws in that school language and direction, whatever the app language (D-346)\n'
+    '    # a school role step draws in that school language and direction, whatever the app language (D-346); it reads\n'
+    '    # no clock, so the two images must be the same: a difference means the app language leaked into the demo\n'
     '    "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",\n'
     '    "demo_picker_arabic_light", "demo_picker_arabic_dark",\n'
-    '    # the demo shell draws in its school language and direction, whatever the app language (D-348)\n'
+    '}\n'
+    'clock_dependent = {\n'
+    '    # the demo shell draws in its school language (D-348), but its greeting follows the hour and its dates the day\n'
+    '    # of the wall clock (ShellModel hourOfDay and schoolClock), so the two runs may differ: not compared, noted\n'
     '    "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",\n'
     '    "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",\n'
     '    "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",\n'
+    '}\n'
+    'no_language = {\n'
+    '    # images drawn in no language, allowed without an _en or _ar twin: none today\n'
     '}\n'
     'folder = sys.argv[1]\n'
     'manifest = os.path.join(folder, "manifest.json")\n'
     'if not os.path.isfile(manifest):\n'
     '    sys.exit("::error title=Screenshot pairs::no manifest.json was written")\n'
-    'images, problems, fields, other = {}, [], set(), []\n'
+    'images, problems, fields = {}, [], set()\n'
     'for test in json.load(open(manifest)):\n'
     '    for item in test.get("attachments", []):\n'
     '        fields.update(item)\n'
     '        shown, kept = item.get("suggestedHumanReadableName", ""), item.get("exportedFileName", "")\n'
     '        m = re.match(r"(.+)_(en|ar)(?=$|[_.])", shown)\n'
     '        if not m:\n'
-    '            other.append(shown)\n'
+    '            if re.sub(r"(_\\d+_[0-9A-Fa-f-]+)?\\.\\w+$", "", shown) not in no_language:\n'
+    '                problems.append(shown + ": an image with no _en or _ar name, and not on the no-language list")\n'
     '            continue\n'
     '        path = os.path.join(folder, kept)\n'
     '        if not kept or not os.path.isfile(path):\n'
@@ -422,17 +431,19 @@ IOS_CI_SCRIPT_SOURCE = (
     'for stem, twins in sorted(images.items()):\n'
     '    if set(twins) != {"en", "ar"}:\n'
     '        problems.append(stem + ": no " + ("ar" if "en" in twins else "en") + " twin")\n'
+    '    elif stem in same_by_design and twins["en"] != twins["ar"]:\n'
+    '        problems.append(stem + ": drawn in its demo school language, yet en and ar differ; en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])\n'
     '    elif stem in same_by_design:\n'
-    '        print("::notice title=Screenshot pair::" + stem + ": same by design, not compared; en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])\n'
+    '        print("::notice title=Screenshot pair::" + stem + ": the same by design, sha256 " + twins["en"])\n'
+    '    elif stem in clock_dependent:\n'
+    '        print("::notice title=Screenshot pair::" + stem + ": not compared, the wall clock draws it; en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])\n'
     '    elif twins["en"] == twins["ar"]:\n'
     '        problems.append(stem + ": en and ar are the same image, sha256 " + twins["en"])\n'
     '    else:\n'
     '        pairs += 1\n'
     '        print("::notice title=Screenshot pair::" + stem + ": en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])\n'
-    'for stem in sorted(same_by_design - set(images)):\n'
-    '    problems.append(stem + ": on the same-by-design list but not exported")\n'
-    'if other:\n'
-    '    print("::notice title=Screenshot pairs::not in a language pair: " + ", ".join(sorted(other)))\n'
+    'for stem in sorted((same_by_design | clock_dependent) - set(images)):\n'
+    '    problems.append(stem + ": listed but not exported")\n'
     'if pairs < 1:\n'
     '    problems.append("no en and ar pair compared; the manifest gave the fields " + ", ".join(sorted(fields)))\n'
     'for problem in problems:\n'
@@ -476,28 +487,38 @@ VARIABLE_COMMAND = re.compile(r"(?m)(?:^|[;&|`]|\$\(|(?<![\"'$])\(|\b(?:then|do|
 IOS_CI_ATTACHMENTS = 'xcrun xcresulttool export attachments --path "$out/tests.xcresult" --output-path "$render"\n'
 IOS_CI_PAIR_CHECK = (
     'm = re.match(r"(.+)_(en|ar)(?=$|[_.])", shown)',
+    'problems.append(shown + ": an image with no _en or _ar name, and not on the no-language list")',
     'problems.append(stem + ": no " + ("ar" if "en" in twins else "en") + " twin")',
+    'elif stem in same_by_design and twins["en"] != twins["ar"]:',
     'elif twins["en"] == twins["ar"]:',
-    'problems.append(stem + ": on the same-by-design list but not exported")',
+    'for stem in sorted((same_by_design | clock_dependent) - set(images)):',
     'if pairs < 1:',
     'sys.exit(1 if problems else 0)',
     "' \"$render\"\n",
 )
-# The liaison's ruling on c3406263: every en/ar pair is compared, fail closed, except these exact names, whose images
-# are the same in both runs by design (each drawn in its demo school's language and direction, D-346 and D-348).
-IOS_CI_SAME_BY_DESIGN = frozenset({
-    "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",
-    "demo_picker_arabic_light", "demo_picker_arabic_dark",
-    "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",
-    "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
-    "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",
-})
-SAME_BY_DESIGN_LIST = re.compile(r"(?ms)^same_by_design = \{\n(.*?)^\}\n")
+# The liaison's rulings on c3406263 and 1469a8c0 (G8): every en/ar pair is compared, fail closed, except on three exact
+# lists. Same by design: a school role step, drawn in its demo school's language whatever the app's and reading no
+# clock, so its two images must be byte-identical (D-346). Clock-dependent: the demo shell, in its school's language
+# too, but its greeting and dates follow the wall clock, so it is only noted (D-348). No language: an image allowed
+# without a twin, none today.
+IOS_CI_PAIR_LISTS = {
+    "same_by_design": frozenset({
+        "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",
+        "demo_picker_arabic_light", "demo_picker_arabic_dark"}),
+    "clock_dependent": frozenset({
+        "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",
+        "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
+        "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark"}),
+    "no_language": frozenset(),
+}
 
 
-def same_by_design(raw: str) -> list[set]:
-    """The names of each `same_by_design = {...}` in ci.sh, quoted names alone (its comment lines hold none)."""
-    return [set(re.findall(r'"([^"\n]*)"', m.group(1))) for m in SAME_BY_DESIGN_LIST.finditer(raw)]
+def pair_lists(raw: str) -> dict:
+    """Each of ci.sh's `<name> = {...}` lists at a line's start: the name to the quoted names of every one so named."""
+    found = {}
+    for m in re.finditer(r"(?ms)^(\w+) = \{\n(.*?)^\}\n", raw):
+        found.setdefault(m.group(1), []).append(set(re.findall(r'"([^"\n]*)"', m.group(2))))
+    return found
 # The #269 review's escapes (R3): the two commands are pinned as written, whole lines, continuation and spacing included,
 # so no flag, SDK, setting file or third call is added and the pair is written only so.
 IOS_CI_BUILD_COMMANDS = (
@@ -531,8 +552,9 @@ def ci_signing_problems(r: str, text: str, raw: str = "") -> list[str]:
     # nothing, reads no other script and runs no command whose name is a variable, and its device comes only from simctl.
     if ("\n" + raw).count("\n" + IOS_CI_ATTACHMENTS) != 1 or any(raw.count(c) != 1 for c in IOS_CI_PAIR_CHECK):
         out.append(f"{r}: the render images are exported by the one pinned command and checked in en and ar pairs (D-331)")
-    if same_by_design(raw) != [set(IOS_CI_SAME_BY_DESIGN)]:
-        out.append(f"{r}: the images not compared are exactly the pinned same-by-design names, listed once (D-331)")
+    if pair_lists(raw) != {name: [set(names)] for name, names in IOS_CI_PAIR_LISTS.items()}:
+        out.append(f"{r}: the pair check's lists are exactly the pinned same-by-design, clock-dependent and no-language "
+                   f"names, each listed once (D-331)")
     # the one pinned export is read out of both views first, so RUNTIME_NAMES reads every other `export` (D-331)
     for as_written, view in ((True, raw.replace(IOS_CI_ATTACHMENTS, "", 1)), (False, text.replace(dequoted(IOS_CI_ATTACHMENTS), "", 1))):
         body = view.split("\n", 1)[1] if view.startswith("#!/usr/bin/env bash\n") else view
