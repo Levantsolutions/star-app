@@ -24,7 +24,10 @@ import kotlin.test.fail
 /** The real app with a bundled demo dataset that does not parse (and no update has stored one), as ShellTestApp is built. */
 class NoDemoTestApp : StarApplication(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
-        get() = androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
+        get() {
+            WorkConfigAsks.asked(this)
+            return androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
+        }
 
     private val key: Aead by lazy {
         AeadConfig.register()

@@ -41,7 +41,10 @@ import kotlin.test.fail
 /** The real app as [ShellTestApp], on a phone that cannot hold the app lock's key: the screen-only lock (D-142). */
 class ScreenOnlyLockTestApp : StarApplication(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
-        get() = androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
+        get() {
+            WorkConfigAsks.asked(this)
+            return androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
+        }
 
     private val key: Aead by lazy {
         AeadConfig.register()

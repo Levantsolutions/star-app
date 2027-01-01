@@ -32,9 +32,29 @@ import kotlin.test.fail
  */
 // WorkManager's instance then stays bound to this application, running work in place, for the rest of the test JVM:
 // a later test that runs StarApplication or WorkManager would reuse it.
+/**
+ * Run 53073085261's diagnostic (G13 attempt 2): the test apps in the order WorkManager asked them for its configuration.
+ * WorkManager keeps the first application that initialised it for the rest of the test JVM, so the first entry is the
+ * one its workers use; the list also shows the classes' order. Passive: it only records, and only failure messages read it.
+ */
+internal object WorkConfigAsks {
+    private val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val counts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun asked(app: Any) {
+        val name = app::class.simpleName ?: "?"
+        if (counts.merge(name, 1) { a, b -> a + b } == 1) order += name
+    }
+
+    fun seen(): String = synchronized(order) { order.joinToString(" > ") { "$it x${counts[it]}" } }.ifEmpty { "none" }
+}
+
 class ShellTestApp : StarApplication(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
-        get() = androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
+        get() {
+            WorkConfigAsks.asked(this)
+            return androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
+        }
 
     private val key: Aead by lazy {
         AeadConfig.register()
@@ -78,14 +98,25 @@ class ShellSecureWindowTest {
         return "saved session $saved, refusal marks $marks"
     }
 
+    /** The last session end this app's lock recorded: its order and cause only (no token's key). Failure messages only. */
+    private fun ShellTestApp.lastEnd(): String =
+        runCatching { graph.sessionLock.sessionEnds.value.lastOrNull() }
+            .fold({ end -> end?.let { "#${it.seq} ${it.cause}" } ?: "none" }, { "unreadable (${it::class.simpleName})" })
+
     /** Waits for the start, which reads the saved session on the IO threads. */
     private fun MainActivity.waitFor(what: String, done: (Screen) -> Boolean): Screen {
+        val screens = mutableListOf<String>()  // G13 attempt 2: the distinct screens seen, in order (passive)
         repeat(MAX_WAITS) {
             settle()
             val now = vm().screen.value
+            now::class.simpleName?.takeIf { it != screens.lastOrNull() }?.let { screens += it }
             if (done(now)) return now
         }
-        fail("never reached: $what (screen ${vm().screen.value::class.simpleName}; ${app.startState()})")
+        fail(
+            "never reached: $what (screen ${vm().screen.value::class.simpleName}; ${app.startState()}; " +
+                "screens seen ${screens.joinToString(">")}; last session end ${app.lastEnd()}; " +
+                "WorkManager asked ${WorkConfigAsks.seen()})",
+        )
     }
 
     /** True once [id]'s text is drawn in this window (its own semantics tree), so a "not secure" check tests something. */
