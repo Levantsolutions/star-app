@@ -1,5 +1,6 @@
 package com.starucation.core.ios
 
+import com.starucation.core.demo.DemoDataset
 import com.starucation.core.host.ApiHost
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
@@ -7,27 +8,38 @@ import com.starucation.core.net.HttpTransport
 import com.starucation.core.platform.platformSha256
 import com.starucation.core.platform.toLowerHex
 import com.starucation.core.platform.systemNowMillis
+import com.starucation.core.update.AppConfig
 import com.starucation.core.update.ConfigChecker
 import com.starucation.core.update.ConfigFetcher
 import com.starucation.core.update.ConfigStore
 import com.starucation.core.update.ConfigUpdater
+import com.starucation.core.update.ConfigVersion
 import com.starucation.core.update.FetchResult
 import com.starucation.core.update.PinnedKeys
 import com.starucation.core.update.SignatureVerifier
+import com.starucation.core.update.StoredConfig
 import com.starucation.core.update.UpdateSchedule
 import com.starucation.core.update.UpdateSummary
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 
 /**
  * I6 (D-325): the config update at a launch and at a return to the foreground, as Android's `AppGraph.configDue` and
  * `updateIfDue` run it: due when none succeeded in the last day, or when the bundle in use is past its expiry and the
  * last such retry was long enough ago (D-114). Q5 is open, so there is no background run. With no pinned keys the
- * update never fetches and the bundled copies stay in use, as on Android. Nothing calls this yet: the step that first
- * builds `IosAppGraph` from Swift wires it to the launch and the foreground (D-325).
+ * update never fetches and the bundled copies stay in use, as on Android. I6b (D-334) wires it: [IosConfigRun] runs it
+ * at a launch and a return to the foreground, and the graph reads [verified].
  */
 class IosConfigUpdate internal constructor(
-    private val store: ConfigStore,
+    /** Null with no pinned keys ([unpinned]): there is then nothing stored the app may use, so no store is opened. */
+    private val store: ConfigStore?,
     private val updater: ConfigUpdater?,
     private val nowMillis: () -> Long,
 ) {
@@ -39,8 +51,9 @@ class IosConfigUpdate internal constructor(
     /** True when an update should run now. Reads the store's files: not on the main thread. */
     fun due(): Boolean {
         val u = updater ?: return false
+        val s = store ?: return false
         val now = nowMillis()
-        if (UpdateSchedule.isStale(store.state.lastSuccessMillis, now)) return true
+        if (UpdateSchedule.isStale(s.state.lastSuccessMillis, now)) return true
         if (!u.heldIsStale()) return false
         if (!UpdateSchedule.expiredRetryDue(lastExpiredTry, now)) return false
         lastExpiredTry = now
@@ -66,7 +79,40 @@ class IosConfigUpdate internal constructor(
         }
     }
 
+    // The last answer of [verified], kept for its stored bundle and blocked list, as Android's AppGraph.verifiedKept.
+    @Volatile private var verifiedKept: Kept? = null
+
+    private class Kept(val stored: StoredConfig?, val blocked: Set<ConfigVersion>, val verified: VerifiedConfig)
+
+    /**
+     * The stored bundle the app may use, and its config (D-334), as Android's `AppGraph.verified()`: only a bundle
+     * [ConfigUpdater.usable] keeps (its key pinned for its epoch, its environment, not rolled back), which D-325's
+     * checks accepted before the store took it. Null with no pinned keys, and then no store is read; a store that
+     * holds none, a damaged one, a refused one or fails to read gives a [VerifiedConfig] with nothing usable, so the
+     * caller uses the bundled copies. Reads the store's files once: not on the main thread.
+     */
+    fun verified(): VerifiedConfig? {
+        val u = updater ?: return null
+        val s = store ?: return null
+        return try {
+            val stored = s.current()
+            val blocked = s.state.blocked
+            verifiedKept?.takeIf { it.stored === stored && it.blocked === blocked }?.let { return it.verified }
+            val usable = try { u.usable(stored) } catch (ignored: Exception) { null }
+            val config = try { usable?.let { AppConfig.parse(it.payloadText) } } catch (ignored: Exception) { null }
+            VerifiedConfig(usable, config).also { verifiedKept = Kept(stored, blocked, it) }
+        } catch (ignored: Exception) {
+            VerifiedConfig(null, null) // a store that cannot be read: the bundled copies, as with none
+        }
+    }
+
     companion object {
+        /**
+         * The update an iOS build has (D-334): it pins no keys (where they come from is the owner's build-file step,
+         * D-325), so it never fetches, no store is opened, and nothing stored is used.
+         */
+        fun unpinned(): IosConfigUpdate = IosConfigUpdate(store = null, updater = null, nowMillis = ::systemNowMillis)
+
         /** Android's path (AppGraph.CONFIG_PATH): the same host and route, through the app's one transport. */
         const val CONFIG_PATH = "/api/public/app-config"
 
@@ -94,6 +140,23 @@ class IosConfigUpdate internal constructor(
         }
     }
 
+    /** [verified]'s answer: the usable bundle, its config, and its demo dataset worked out once. */
+    class VerifiedConfig internal constructor(val usable: StoredConfig?, val config: AppConfig?) {
+        /**
+         * The bundle's own demo dataset, or null when it carries none or it does not parse (Android's `demoFrom`):
+         * the caller then uses the bundled copy. Worked out once.
+         */
+        val demo: DemoDataset? by lazy {
+            usable?.demoText?.let { text ->
+                try {
+                    DemoDataset.parse(text)
+                } catch (ignored: Exception) {
+                    null
+                }
+            }
+        }
+    }
+
     /** Public, same-host GET, as Android's: no token, no cookie. Paths come from code or a verified bundle only. */
     private class Fetcher(private val transport: HttpTransport, private val host: ApiHost, private val appVersion: String) : ConfigFetcher {
         override suspend fun fetchConfig(etag: String?): FetchResult = fetch(CONFIG_PATH, etag)
@@ -118,4 +181,34 @@ class IosConfigUpdate internal constructor(
             FetchResult.Failed
         }
     }
+}
+
+/**
+ * A config update's runs (I6b, D-334): [refresh] at a launch and at a return to the foreground starts one run on the
+ * background dispatcher and returns at once, never waiting and never failing the caller; the update's own lock skips a
+ * second run while one is going (D-325). The update is made on first use, off the caller's thread when [refresh] is
+ * first.
+ */
+class IosConfigRun internal constructor(
+    made: () -> IosConfigUpdate,
+    background: CoroutineDispatcher = Dispatchers.Default,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + background)
+    private val update: IosConfigUpdate by lazy(made)
+
+    /** One run when due, on the background; the answer is for a test, the app does not wait for it. */
+    fun refresh(): Deferred<UpdateSummary?> = scope.async { update.runIfDue() }
+
+    /** The verified stored config (D-334), or null with no pinned keys: the graph's reads, not on the main thread. */
+    fun verified(): IosConfigUpdate.VerifiedConfig? = update.verified()
+}
+
+/**
+ * The process's one config run (D-334), as Android has one graph per process: every window's graph reads it, so two
+ * windows never run two updates or open two stores over the same files. An iOS build pins no keys (D-325: where they
+ * come from is the owner's build-file step), so it is [IosConfigUpdate.unpinned]: no request is made and nothing stored
+ * is used. Swift sees it as `IosConfig.shared`.
+ */
+object IosConfig {
+    val run: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() })
 }

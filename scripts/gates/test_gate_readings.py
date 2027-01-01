@@ -7220,6 +7220,95 @@ class D332LockKeysTest(unittest.TestCase):
         self.assertEqual(1, code, out)
         self.assertIn("the key is permanent under the passcode and user presence", out)
 
+class D334ConfigRunTest(unittest.TestCase):
+    """I6b (D-334, the liaison's conditions): the config update is wired and asks nothing in a build with no pinned keys;
+    the process's one run is started at refresh alone; the graph reads the verified config at two places. Each planted
+    change asserts its own rule's message."""
+
+    UPDATE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigUpdate.kt"
+    GRAPH = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt"
+    OTHER = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosOfflineStore.kt"
+    RUN = "the process's one config run is the unpinned update, started at refresh alone on its background scope"
+    READS = "the update-required read and the demo come from the verified config alone"
+
+    def kotlin(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if common.rel(p).startswith("shared/src/") and "Main/" in common.rel(p) and common.rel(p).endswith(".kt")}
+
+    def found(self, files):
+        return "\n".join(manifest_gate.ios_config_run_problems(files))
+
+    def planted(self, name, rule, pairs):
+        for old, new in pairs:
+            with self.subTest(name=name, new=new):
+                files = self.kotlin()
+                self.assertEqual(1, files[name].count(old), old)
+                files[name] = files[name].replace(old, new)
+                self.assertIn(rule, self.found(files))
+
+    def added(self, name, line, rule):
+        with self.subTest(name=name, line=line):
+            files = self.kotlin()
+            files[name] = files.get(name, "package com.starucation.core.ios\n") + "\n" + line + "\n"
+            self.assertIn(f"{name}: {rule}", self.found(files))
+
+    def test_the_real_files_pass(self):
+        self.assertEqual([], manifest_gate.ios_config_run_problems(self.kotlin()))
+
+    def test_the_apps_run_is_the_unpinned_update_started_at_refresh_alone(self):
+        self.planted(self.UPDATE, self.RUN, (
+            ("IosConfigRun({ IosConfigUpdate.unpinned() })",
+             'IosConfigRun({ IosConfigUpdate.create(StarCoreBridge.transport(), ApiHost.production, "0.1.0", null, Refuse) })'),
+            ("IosConfigUpdate(store = null, updater = null, nowMillis = ::systemNowMillis)",
+             "IosConfigUpdate(store = IosConfigStore.inApplicationSupport(), updater = null, nowMillis = ::systemNowMillis)"),
+            ("scope.async { update.runIfDue() }", "scope.async { update.runIfDue() }.also { kotlinx.coroutines.runBlocking { it.await() } }"),
+            ("private val scope = CoroutineScope(SupervisorJob() + background)",
+             "private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)"),
+            ("    background: CoroutineDispatcher = Dispatchers.Default,\n", "    background: CoroutineDispatcher = Dispatchers.Main,\n")))
+
+    def test_the_graph_reads_the_verified_config_alone(self):
+        self.planted(self.GRAPH, self.READS, (
+            ("val min = config.verified()?.config?.minAppVersionIos ?: return false", 'val min = AppVersion.parse("9.0.0")'),
+            ("checkNotNull(config.verified()?.demo ?: bundledDemo)", "checkNotNull(bundledDemo)"),
+            ("val offersDemo: Boolean get() = bundledDemo != null",
+             "val offersDemo: Boolean get() = (config.verified()?.demo ?: bundledDemo) != null"),
+            ("private val config: IosConfigRun = IosConfig.run,", "private val config: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() }),")))
+
+    def test_no_ios_file_names_the_keys_or_makes_another_update(self):
+        apple = "shared/src/appleMain/kotlin/com/starucation/core/platform/Keys.kt"
+        for name in (self.OTHER, self.GRAPH, apple):
+            self.added(name, 'val pinned = com.starucation.core.update.PinnedKeys("prod", emptyMap())', "names the pinned keys")
+        self.added(self.OTHER, 'fun early() = IosConfigUpdate.create(StarCoreBridge.transport(), ApiHost.production, "0", null, Refuse)',
+                   "makes a config update with keys")
+        self.added(self.OTHER, "fun second() = IosConfigRun({ IosConfigUpdate.unpinned() })", "makes a config update or run")
+        self.added(self.OTHER, "fun third() = IosConfigUpdate.unpinned().let { IosConfigUpdate(null, null, { 0L }) }",
+                   "makes a config update or run")
+        self.added(self.OTHER, "suspend fun now(u: IosConfigUpdate) = u.runIfDue()", "runs the config update")
+        # inside the update's own file: the shared run made with create, or a second run
+        self.planted(self.UPDATE, "makes a config update with keys", (
+            ("IosConfigRun({ IosConfigUpdate.unpinned() })",
+             'IosConfigRun({ create(StarCoreBridge.transport(), ApiHost.production, "0.1.0", null, Refuse) })'),))
+        self.planted(self.UPDATE, "runs the config update", (
+            ("    fun verified(): IosConfigUpdate.VerifiedConfig? = update.verified()\n",
+             "    fun verified(): IosConfigUpdate.VerifiedConfig? = update.verified()\n    suspend fun again() = update.runIfDue()\n"),))
+        # commonMain's ConfigUpdater is the shared core's (Android's too): not read
+        files = self.kotlin()
+        self.assertIn("PinnedKeys", files["shared/src/commonMain/kotlin/com/starucation/core/update/ConfigUpdater.kt"])
+
+    def test_the_tests_hold_the_terms(self):
+        tests = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosConfigRunTest.kt")
+        for name in ("theAppsOwnRunHasNoKeysAsksNothingAndUsesNothingStored",
+                     "withNoPinnedKeysTheRunReachesTheUpdateAndTheFetchIsNeverCalled",
+                     "aSecondRunWhileOneIsGoingAsksNothingAndTheCallerNeverWaits",
+                     "aVerifiedConfigAsksForANewerAppAndGivesItsDemo", "aVerifiedConfigForThisVersionAsksNothing",
+                     "aStoreHoldingNoneGivesTheBundledDemoAndFalse", "aDamagedConfigGivesTheBundledDemoAndFalse",
+                     "aRefusedConfigGivesTheBundledDemoAndFalse", "aVerifiedConfigWhoseDemoDoesNotParseGivesTheBundledDemo",
+                     "aRunWhileADemoIsOpenChangesNothingItShows"):
+            self.assertIn(f"fun {name}()", tests)
+        self.assertIn('assertTrue(sent.isEmpty(), "no pinned keys: no request")', tests)
+        self.assertIn("import kotlinx.coroutines.CompletableDeferred\n", tests)
+
+
 class D333LockLayerTest(unittest.TestCase):
     """I5f2a (D-333, the liaison's rulings): the lock's data-key layer, its values' seal, the launch wipe of the lock
     key, and the lock key's one Kotlin call site. Each planted change asserts its own rule's message."""

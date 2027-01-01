@@ -1073,6 +1073,8 @@ def main() -> None:
     problems += ios_lock_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_lock_call_site_problems({name: read_text(path) for name, path in files.items()
                                              if name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt")})
+    problems += ios_config_run_problems({name: read_text(path) for name, path in files.items()
+                                         if name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt")})
     finish("Manifest gate", problems)
 
 
@@ -1712,6 +1714,61 @@ def merged_file_problems(merged: str) -> list:
     except UnicodeDecodeError:
         return [f"merged manifest {merged}: the gate cannot read it as UTF-8 text (fail closed)"]
     return parsed(lambda: merged_problems(text), f"merged manifest {merged}")
+
+
+# D-334 (I6b, the liaison's conditions 1 to 3): the config update is wired, and still asks nothing. The process's one
+# run is the unpinned update (no keys, no store, no request); no main file makes another update or names the keys; the
+# run is started at refresh alone, on its background scope; the graph reads the verified config at two pinned places.
+IOS_CONFIG_UPDATE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigUpdate.kt"
+IOS_CONFIG_SHARED = "object IosConfig { val run: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() }) }"
+IOS_CONFIG_UNPINNED = "fun unpinned(): IosConfigUpdate = IosConfigUpdate(store = null, updater = null, nowMillis = ::systemNowMillis)"
+IOS_CONFIG_REFRESH = "fun refresh(): Deferred<UpdateSummary?> = scope.async { update.runIfDue() }"
+IOS_CONFIG_SCOPE = "private val scope = CoroutineScope(SupervisorJob() + background)"
+IOS_CONFIG_BACKGROUND = "background: CoroutineDispatcher = Dispatchers.Default,"
+IOS_CONFIG_GRAPH_TERMS = (
+    "private val config: IosConfigRun = IosConfig.run,",
+    "val min = config.verified()?.config?.minAppVersionIos ?: return false",
+    "return runCatching { AppVersion.parse(appVersion) < min }.getOrDefault(false)",
+    'override fun demoDataset(): DemoDataset = checkNotNull(config.verified()?.demo ?: bundledDemo) { "no demo in this build" }',
+    "val offersDemo: Boolean get() = bundledDemo != null",
+)
+
+
+def ios_config_run_problems(files: dict) -> list:
+    """The config update's wiring (D-334). [files]: path to text for shared/'s main Kotlin files."""
+    update = files.get(IOS_CONFIG_UPDATE_FILE)
+    if update is None:
+        return []
+    out = []
+    code = " ".join(code_only(update).split())
+    if code.count(IOS_CONFIG_SHARED) != 1 or code.count(IOS_CONFIG_UNPINNED) != 1 or code.count(IOS_CONFIG_REFRESH) != 1 \
+            or code.count(IOS_CONFIG_SCOPE) != 1 or code.count(IOS_CONFIG_BACKGROUND) != 1 \
+            or re.search(r"(?<![\w$])(runBlocking|Dispatchers\.Main|Dispatchers\.Unconfined|\.join\(\)|\.await\(\))", code):
+        out.append(f"{IOS_CONFIG_UPDATE_FILE}: the process's one config run is the unpinned update, started at refresh alone on "
+                   f"its background scope, and nothing waits for it (D-334)")
+    graph = " ".join(code_only(files.get(IOS_GRAPH_FILE) or "").split())
+    if any(graph.count(t) != 1 for t in IOS_CONFIG_GRAPH_TERMS) or graph.count("config.verified()") != 2:
+        out.append(f"{IOS_GRAPH_FILE}: the update-required read and the demo come from the verified config alone, at their two "
+                   f"places, as Android's graph reads them (D-334)")
+    # condition 1: no request. In the iOS sources the keys are named only where the update takes them, no file makes an
+    # update with keys (create is its own file's, called nowhere), a second update or a second run, and the update runs
+    # at refresh alone. ConfigUpdater (commonMain) is the shared core's and Android's too, so it is not read here.
+    for name, text in sorted(files.items()):
+        if not (name.startswith("shared/src/iosMain/") or name.startswith("shared/src/appleMain/")):
+            continue
+        kept = code_only(text)
+        mine = name == IOS_CONFIG_UPDATE_FILE
+        if len(re.findall(r"(?<![\w$])PinnedKeys(?![\w$])", kept)) != (2 if mine else 0):
+            out.append(f"{name}: names the pinned keys; an iOS build pins none (the owner's build-file step, D-325) (D-334)")
+        if re.search(r"(?<![\w$])IosConfigUpdate\s*\.\s*create(?![\w$])", kept) \
+                or (mine and len(re.findall(r"(?<![\w$.])create\s*\(", kept)) != 1):
+            out.append(f"{name}: makes a config update with keys; the app's one is IosConfig's unpinned run (D-334)")
+        makes = len(re.findall(r"(?<![\w$.])IosConfigUpdate\s*\(", kept)), len(re.findall(r"(?<![\w$.])IosConfigRun\s*\(", kept))
+        if makes != ((2, 1) if mine else (0, 0)):
+            out.append(f"{name}: makes a config update or run; the app's one is IosConfig's unpinned run (D-334)")
+        if len(re.findall(r"(?<![\w$])runIfDue(?![\w$])", kept)) != (2 if mine else 0):
+            out.append(f"{name}: runs the config update; it runs at IosConfigRun.refresh alone (D-334)")
+    return out
 
 
 if __name__ == "__main__":
