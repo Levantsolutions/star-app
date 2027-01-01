@@ -68,6 +68,16 @@ class ShellSecureWindowTest {
 
     private fun MainActivity.vm() = ViewModelProvider(this)[AppViewModel::class.java]
 
+    /**
+     * Run 53068840774's diagnostic, in a failure's message only: whether a saved session reads back now, and whether a
+     * refusal's mark waits on disk (either makes the start show Welcome). Nothing here changes what the test waits for.
+     */
+    private fun ShellTestApp.startState(): String {
+        val saved = runCatching { graph.savedSession() }.fold({ if (it == null) "none" else "present" }, { "unreadable (${it::class.simpleName})" })
+        val marks = runCatching { graph.accountRefusals.marks() }.fold({ if (it.isEmpty()) "none" else "${it.size}" }, { "unreadable" })
+        return "saved session $saved, refusal marks $marks"
+    }
+
     /** Waits for the start, which reads the saved session on the IO threads. */
     private fun MainActivity.waitFor(what: String, done: (Screen) -> Boolean): Screen {
         repeat(MAX_WAITS) {
@@ -75,7 +85,7 @@ class ShellSecureWindowTest {
             val now = vm().screen.value
             if (done(now)) return now
         }
-        fail("never reached: $what (screen ${vm().screen.value::class.simpleName})")
+        fail("never reached: $what (screen ${vm().screen.value::class.simpleName}; ${app.startState()})")
     }
 
     /** True once [id]'s text is drawn in this window (its own semantics tree), so a "not secure" check tests something. */

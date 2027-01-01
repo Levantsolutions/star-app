@@ -55,20 +55,26 @@ class NoDemoDatasetTest {
     @Test
     fun theMainContentComposesAndOffersNoDemo() {
         assertFalse(app.graph.offersDemo)
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val vm = ViewModelProvider(activity)[AppViewModel::class.java]
-        repeat(MAX_WAITS) {
-            settle()
-            if (vm.screen.value is Screen.Welcome) {
-                assertFalse(vm.demoEnabled)
-                assertNull(vm.demoDatasetOrNull())
-                vm.openDemo()
-                repeat(FRAMES_AFTER) { settle() }  // the content composes again with no dataset
-                assertIs<Screen.Welcome>(vm.screen.value)
-                return
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val vm = ViewModelProvider(controller.get())[AppViewModel::class.java]
+            repeat(MAX_WAITS) {
+                settle()
+                if (vm.screen.value is Screen.Welcome) {
+                    assertFalse(vm.demoEnabled)
+                    assertNull(vm.demoDatasetOrNull())
+                    vm.openDemo()
+                    repeat(FRAMES_AFTER) { settle() }  // the content composes again with no dataset
+                    assertIs<Screen.Welcome>(vm.screen.value)
+                    return
+                }
             }
+            fail("never reached Welcome (screen ${vm.screen.value::class.simpleName})")
+        } finally {
+            // Run 53068840774 (H1): the window ends as ShellSecureWindowTest's do, so nothing of it stays in the test JVM.
+            controller.pause().stop().destroy()
+            settle()
         }
-        fail("never reached Welcome (screen ${vm.screen.value::class.simpleName})")
     }
 
     private companion object {
