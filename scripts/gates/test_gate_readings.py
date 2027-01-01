@@ -5079,6 +5079,10 @@ class D326AndroidDemoTest(unittest.TestCase):
         graph = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
         self.assertIn("internal fun demoFrom(signed: String?, fallback: () -> String?): DemoDataset? =", graph)
         self.assertNotIn("private val bundledDemo by lazy { DemoDataset.parse(", graph)
+        # #271 review A-L1: an Exception is a missing dataset; an Error still crashes
+        self.assertNotIn("runCatching { DemoDataset.parse", graph)
+        self.assertEqual(1, graph.count("    } catch (ignored: Exception) {\n        null\n    }"))
+        self.assertIn("fun anErrorStillCrashes()", common.read_text(common.ROOT / "androidApp/src/test/java/com/starucation/app/DemoFromTest.kt"))
         self.assertIn("override fun demoDataset(): DemoDataset = checkNotNull(demoOrNull)", graph)
         vm = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/AppViewModel.kt")
         self.assertIn("val demoEnabled: Boolean get() = model.demoEnabled && offersDemo()", vm)
@@ -5086,6 +5090,47 @@ class D326AndroidDemoTest(unittest.TestCase):
         self.assertIn("fun demoDatasetOrNull(): DemoDataset? = if (offersDemo()) model.demoDataset() else null", vm)
         tests = common.read_text(common.ROOT / "androidApp/src/test/java/com/starucation/app/DemoFromTest.kt")
         self.assertIn("fun whenNothingParsesTheDemoIsNotOfferedAndNothingThrows()", tests)
+
+    # #271 review A-L2: vm.demoDataset() throws when no dataset parses, so across androidApp's main sources it stands
+    # at exactly two sites, both inside the demo (reached only when one parses): the demo shell and the picker.
+    # Any receiver counts, so a call through another name is caught; AppViewModel.kt defines the two it forwards to.
+    DEMO_SITES = {"androidApp/src/main/java/com/starucation/app/MainActivity.kt": ("val data = remember { vm.demoDataset() }",),
+                  "androidApp/src/main/java/com/starucation/app/ui/screens/Demo.kt": ("DemoPickerContent(vm.demoDataset(), ",),
+                  "androidApp/src/main/java/com/starucation/app/ui/AppViewModel.kt": (
+                      "fun demoDataset() = model.demoDataset()",
+                      "fun demoDatasetOrNull(): DemoDataset? = if (offersDemo()) model.demoDataset() else null")}
+
+    @staticmethod
+    def main_sources() -> dict:
+        return {common.rel(p): child_safety_gate.code_only(common.read_text(p)) for p in common.tracked_files()
+                if common.rel(p).startswith("androidApp/src/main/") and p.suffix == ".kt"}
+
+    def demo_dataset_problems(self, sources: dict) -> list:
+        out = []
+        for name, code in sorted(sources.items()):
+            uses = len(re.findall(r"\.demoDataset\(\)", code))
+            sites = self.DEMO_SITES.get(name, ())
+            if uses != len(sites) or any(code.count(site) != 1 for site in sites):
+                out.append(f"{name}: vm.demoDataset() {uses} time(s); only the demo shell and the picker may read it")
+        return out
+
+    def test_the_dataset_is_read_at_its_two_sites_alone(self):
+        sources = self.main_sources()
+        self.assertEqual([], self.demo_dataset_problems(sources))
+        welcome = "androidApp/src/main/java/com/starucation/app/ui/screens/Onboarding.kt"
+        self.assertIn(welcome, sources)
+        # R3's plant: the welcome screen asking whether the demo has schools reads a dataset that may not parse
+        planted = dict(sources, **{welcome: sources[welcome] + "\nfun x() { WelcomeContent(vm.demoDataset().schools.isNotEmpty(), {}) }\n"})
+        self.assertTrue(any(p.startswith(welcome) for p in self.demo_dataset_problems(planted)))
+        for name, sites in self.DEMO_SITES.items():
+            with self.subTest(name=name):
+                twice = dict(sources, **{name: sources[name] + "\n" + sites[0] + "\n"})
+                self.assertTrue(any(p.startswith(name) for p in self.demo_dataset_problems(twice)))
+        other = dict(sources, **{"androidApp/src/main/java/com/starucation/app/Other.kt": "val d = graph.demoDataset()\n"})
+        self.assertTrue(self.demo_dataset_problems(other))
+        vm = "androidApp/src/main/java/com/starucation/app/ui/AppViewModel.kt"
+        unguarded = dict(sources, **{vm: sources[vm].replace("if (offersDemo()) model.demoDataset() else null", "model.demoDataset()")})
+        self.assertTrue(any(p.startswith(vm) for p in self.demo_dataset_problems(unguarded)))
 
     def test_the_main_content_reads_no_dataset_it_may_not_have(self):
         # D-M1: what the activity reads on every screen tolerates no dataset; vm.demoDataset() stays only inside the
@@ -5095,6 +5140,7 @@ class D326AndroidDemoTest(unittest.TestCase):
         self.assertIn("val school = vm.demoDatasetOrNull()?.schools?.firstOrNull { it.id == schoolId }", main)
         self.assertEqual(1, main.count("vm.demoDataset()"))
         self.assertIn("val data = remember { vm.demoDataset() }", main)
+        self.assertEqual([], self.demo_dataset_problems(self.main_sources()))
         test = common.read_text(common.ROOT / "androidApp/src/test/java/com/starucation/app/NoDemoDatasetTest.kt")
         self.assertIn("fun theMainContentComposesAndOffersNoDemo()", test)
         self.assertIn('bundledDemoText = { "{ not a dataset" }', test)

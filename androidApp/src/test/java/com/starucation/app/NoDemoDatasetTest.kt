@@ -1,14 +1,12 @@
 package com.starucation.app
 
 import android.os.Looper
-import androidx.lifecycle.ViewModelProvider
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.aead.AeadConfig
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.SoftKeys
-import com.starucation.app.ui.AppViewModel
 import com.starucation.core.state.Screen
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,15 +17,13 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.fail
 
 /** The real app with a bundled demo dataset that does not parse (and no update has stored one), as ShellTestApp is built. */
 class NoDemoTestApp : StarApplication(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
-        get() {
-            WorkConfigAsks.asked(this)
-            return androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
-        }
+        get() = androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
 
     private val key: Aead by lazy {
         AeadConfig.register()
@@ -60,7 +56,9 @@ class NoDemoDatasetTest {
         assertFalse(app.graph.offersDemo)
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
-            val vm = ViewModelProvider(controller.get())[AppViewModel::class.java]
+            val vm = controller.get().appViewModel()
+            // D-326: the model is this test's application's, whatever test ran before in this JVM
+            assertSame(app, vm.getApplication<android.app.Application>())
             repeat(MAX_WAITS) {
                 settle()
                 if (vm.screen.value is Screen.Welcome) {

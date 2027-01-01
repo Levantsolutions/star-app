@@ -277,7 +277,7 @@ profiles (`androidApp/src/main/generated/baselineProfiles/baseline-prof.txt` and
 earlier `AppViewModel` methods and nothing of `core/state/AppModel`. Make them again at the next device round: run the
 baselineprofile module's generation and commit the two files it writes. Or, if the owner chooses, a manual `profile.yml`
 run (D-124), which only the owner starts, makes them on its emulator and commits them. Expected: the profiles name
-`com/starucation/core/state/AppModel` and its start path; a cold start is no slower than before I3i.
+`com/starucation/core/state/AppModel` and its start path; a cold start is no slower than before I3i. The profiles also name lifecycle's default `AndroidViewModelFactory` path, which MainActivity no longer takes (D-326); the same run replaces it.
 
 ## 7. iPhone and iPad: the app switcher's cover (D-327)
 

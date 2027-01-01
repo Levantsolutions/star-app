@@ -2,14 +2,12 @@ package com.starucation.app
 
 import android.os.Looper
 import android.view.WindowManager
-import androidx.lifecycle.ViewModelProvider
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.aead.AeadConfig
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.SoftKeys
-import com.starucation.app.ui.AppViewModel
 import com.starucation.core.state.Screen
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role
@@ -22,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -32,29 +31,9 @@ import kotlin.test.fail
  */
 // WorkManager's instance then stays bound to this application, running work in place, for the rest of the test JVM:
 // a later test that runs StarApplication or WorkManager would reuse it.
-/**
- * Run 53073085261's diagnostic (G13 attempt 2): the test apps in the order WorkManager asked them for its configuration.
- * WorkManager keeps the first application that initialised it for the rest of the test JVM, so the first entry is the
- * one its workers use; the list also shows the classes' order. Passive: it only records, and only failure messages read it.
- */
-internal object WorkConfigAsks {
-    private val order = java.util.Collections.synchronizedList(mutableListOf<String>())
-    private val counts = java.util.concurrent.ConcurrentHashMap<String, Int>()
-
-    fun asked(app: Any) {
-        val name = app::class.simpleName ?: "?"
-        if (counts.merge(name, 1) { a, b -> a + b } == 1) order += name
-    }
-
-    fun seen(): String = synchronized(order) { order.joinToString(" > ") { "$it x${counts[it]}" } }.ifEmpty { "none" }
-}
-
 class ShellTestApp : StarApplication(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
-        get() {
-            WorkConfigAsks.asked(this)
-            return androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
-        }
+        get() = androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
 
     private val key: Aead by lazy {
         AeadConfig.register()
@@ -86,7 +65,7 @@ class ShellSecureWindowTest {
         Thread.sleep(SETTLE_MS)
     }
 
-    private fun MainActivity.vm() = ViewModelProvider(this)[AppViewModel::class.java]
+    private fun MainActivity.vm() = appViewModel()
 
     /**
      * Run 53068840774's diagnostic, in a failure's message only: whether a saved session reads back now, and whether a
@@ -114,8 +93,7 @@ class ShellSecureWindowTest {
         }
         fail(
             "never reached: $what (screen ${vm().screen.value::class.simpleName}; ${app.startState()}; " +
-                "screens seen ${screens.joinToString(">")}; last session end ${app.lastEnd()}; " +
-                "WorkManager asked ${WorkConfigAsks.seen()})",
+                "screens seen ${screens.joinToString(">")}; last session end ${app.lastEnd()})",
         )
     }
 
@@ -144,6 +122,8 @@ class ShellSecureWindowTest {
         app.graph.saveSession(session)
         val signed = Robolectric.buildActivity(MainActivity::class.java).setup()
         val first = signed.get()
+        // D-326: the model is this test's application's, whatever test ran before in this JVM
+        assertSame(app, first.vm().getApplication<android.app.Application>())
         first.waitFor("the signed-in shell") { it is Screen.Signed }
         assertTrue(first.drawnUntil { first.isSecure() }, "the signed-in shell sets FLAG_SECURE")
 
