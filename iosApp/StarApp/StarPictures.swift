@@ -122,7 +122,8 @@ extension StarSketch {
     static let markFolioRight: [(CGFloat, CGFloat)] = [(52, 40), (34, 49), (34, 59), (52, 50)]
 
     /// The classic theme's brand blue, fixed: the mark's folio and the welcome drawing's outlines (never themed).
-    static var classicBrand: Color {
+    /// This file's alone (R2's L2 on #292): no other file fixes the classic blue without naming StarThemes.
+    private static var classicBrand: Color {
         let classic: StarThemeAccentColors = StarThemes.accents(StarThemeName.classic)
         return classic.brand
     }
