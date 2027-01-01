@@ -584,12 +584,18 @@ class ScreenshotPairsTest(unittest.TestCase):
         starts with `'`, where the shell closes it (D-350)."""
         return re.findall(r"python3 -c '\n(.*?)\n'", script, re.S)
 
-    @staticmethod
-    def bash_reads(text: str) -> int:
+    @classmethod
+    def script_problems(cls, text: str) -> list:
+        """What stops [text] running as ci.sh (D-350): each `python3 -c` program holding a single quote, which ends
+        its shell argument, as ("quote", its first line), and bash -n refusing the script, as ("bash", its error)."""
+        problems = [("quote", body.strip().splitlines()[0][:60]) for body in cls.shell_python_bodies(text) if "'" in body]
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder, "ci.sh")
             script.write_text(text, encoding="utf-8")
-            return subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, timeout=30).returncode
+            done = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, timeout=30)
+        if done.returncode != 0:
+            problems.append(("bash", done.stderr.strip()))
+        return problems
 
     def test_each_shell_python_program_is_one_argument(self):
         # D-350 (run 53127855493): each program is `python3 -c '...'`, so a single quote anywhere in it, a comment's
@@ -597,21 +603,18 @@ class ScreenshotPairsTest(unittest.TestCase):
         bodies = self.shell_python_bodies(SCRIPT)
         self.assertEqual(5, len(bodies))  # the simulator, the toolchain, the two test counts, the pair check
         self.assertIn(pair_check_code(), bodies)
-        for body in bodies:
-            with self.subTest(body=body.strip().splitlines()[0][:60]):
-                self.assertNotIn("'", body, "a single quote in a python3 -c program ends its shell argument")
-        # (b) the general guard: bash reads the real script
-        done = subprocess.run(["bash", "-n", str(ROOT / "iosApp/ci.sh")], capture_output=True, text=True, timeout=30)
-        self.assertEqual(0, done.returncode, done.stderr)
-        # Planted: one apostrophe (bash and the check both refuse it), and two in one program, which pair up so bash
-        # reads the script while the program is cut short (R2): the check alone catches that one
+        self.assertEqual([], self.script_problems(SCRIPT))
+        # Planted, through the same helper (R2): one apostrophe, which bash and the quote check both refuse, and two
+        # in one program, which pair up so bash reads the script while the program is cut short: the quote check
+        # alone catches that one. Each kind is asserted, so dropping either check from the helper fails a plant
         one = SCRIPT.replace("    # images the wall clock draws,", "    # the render tests' images the wall clock draws,", 1)
         two = SCRIPT.replace("    # images the wall clock draws,", "    # the tests' images the wall clock's draws,", 1)
-        for name, planted, bash_passes in (("one apostrophe", one, False), ("two apostrophes", two, True)):
+        for name, planted, kinds in (("one apostrophe", one, {"quote", "bash"}), ("two apostrophes", two, {"quote"})):
             with self.subTest(plant=name):
                 self.assertNotEqual(SCRIPT, planted)
-                self.assertTrue(any("'" in body for body in self.shell_python_bodies(planted)), name)
-                self.assertEqual(bash_passes, self.bash_reads(planted) == 0, name)
+                found = self.script_problems(planted)
+                self.assertNotEqual([], found, name)
+                self.assertEqual(kinds, {kind for kind, _ in found}, (name, found))
 
     def test_the_script_holds_the_export_and_the_check(self):
         self.assertEqual(1, SCRIPT.count(ci_gate.IOS_CI_ATTACHMENTS))
