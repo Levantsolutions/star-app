@@ -8446,6 +8446,59 @@ class D355SignInTest(unittest.TestCase):
             self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
         self.assertIn("signInParts", privacy_gate.SWIFT_ALLOWED_API)
 
+    def test_a_backticked_send_fails_both_gates(self):
+        # R2's L2 on #295: `signIn` in backticks is the same name
+        files = self.files()
+        shell = "iosApp/StarApp/ShellView.swift"
+        anchor = "        let core: IosApp = held.app\n"
+        for form in ("        core.model.`signIn`(id: \"a\", password: \"b\")\n", "        let pick = core.model.`signIn`\n"):
+            with self.subTest(form=form.strip()):
+                planted = dict(files)
+                planted[shell] = planted[shell].replace(anchor, anchor + form, 1)
+                self.assertIn("calls the model's signIn, which sends", "\n".join(manifest_gate.ios_onboarding_problems(planted)))
+                self.assertTrue(any("closed list: signIn " in p + " " or "closed list: `signIn`" in p
+                                    for p in privacy_gate.swift_allowlist_problems(shell, planted[shell])), form)
+
+    def test_no_ios_kotlin_reaches_a_send(self):
+        # R2's L1 on #295: the bridge Swift calls is read too; no iosMain Kotlin names a send today
+        files = {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                 if common.rel(p).startswith(("iosApp/", manifest_gate.IOS_KOTLIN_MAIN))}
+        kotlin = [k for k in files if k.startswith(manifest_gate.IOS_KOTLIN_MAIN) and k.endswith(".kt")]
+        self.assertGreater(len(kotlin), 5)
+        self.assertEqual([], manifest_gate.ios_onboarding_problems(files))
+        app = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt"
+        screen = "    fun screenKind(): ScreenKind = model.screen.value.kind()\n"
+        self.assertEqual(1, files[app].count(screen))
+        for old, new in (
+                (screen, '    fun screenKind(): ScreenKind = model.screen.value.kind().also { model.signIn("a", "b") }\n'),
+                (screen, screen + "    fun go(a: String, b: String) = model.signIn(a, b)\n"),
+                (screen, screen + "    val pick = model::signIn\n"),
+                (screen, screen + "    fun go(a: String) = with(model) { submitCode(a) }\n"),
+                (screen, screen + "    fun go() = model.`chooseSignIn`()\n")):
+            with self.subTest(new=new.strip()[-50:]):
+                planted = dict(files)
+                planted[app] = planted[app].replace(old, new, 1)
+                self.assertIn("which sends; no iOS Kotlin reaches a send", "\n".join(manifest_gate.ios_onboarding_problems(planted)))
+        # a comment that names one is no call
+        quiet = dict(files)
+        quiet[app] = quiet[app].replace(screen, screen + "    // signIn comes with D-356\n", 1)
+        self.assertEqual([], manifest_gate.ios_onboarding_problems(quiet))
+
+    def test_the_main_reads_the_ios_kotlin(self):
+        # R2's L1 on #295: manifest_gate.main() passes iosMain's Kotlin to the rule
+        root = common.ROOT
+        names = [common.rel(p) for p in common.tracked_files() if common.rel(p).startswith(("iosApp/", manifest_gate.IOS_KOTLIN_MAIN))]
+        base = {name: common.read_text(root / name) for name in names + [
+            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt"]}
+        base.update({name: (root / name).read_bytes() for name in manifest_gate.XCODE_SHARED_RESOURCES})
+        code, out = run_main(manifest_gate, base)
+        self.assertNotIn("no iOS Kotlin reaches a send", out)
+        app = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt"
+        planted = dict(base, **{app: base[app] + '\nfun starPlanted(m: AppModel) = m.signIn("a", "b")\n'})
+        code, out = run_main(manifest_gate, planted)
+        self.assertEqual(1, code, out)
+        self.assertIn(f"{app}: names the model's signIn, which sends", out)
+
 
 class D353AppearanceTest(unittest.TestCase):
     """I9c2b (D-353): the Appearance sheet, its kept choices and their reach."""

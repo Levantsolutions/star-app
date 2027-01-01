@@ -1080,7 +1080,8 @@ def main() -> None:
     problems += ios_record_problems({name: read_text(path) for name, path in files.items() if name in IOS_RECORD_FILES})
     problems += ios_language_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_appearance_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
-    problems += ios_onboarding_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
+    problems += ios_onboarding_problems({name: read_text(path) for name, path in files.items()
+                                         if name.startswith(("iosApp/", IOS_KOTLIN_MAIN))})
     finish("Manifest gate", problems)
 
 
@@ -1814,7 +1815,11 @@ def ios_appearance_problems(files: dict) -> list:
 IOS_ONBOARDING_FILES = ("iosApp/StarApp/StarOnboarding.swift", "iosApp/StarApp/StarFormScreen.swift")
 # the name in any form, a call, a method reference or a key path (R2's M1 on #295, D-355: the frame's parts are
 # `signInParts`, so no app name is a send's)
-IOS_ONBOARDING_SENDS = re.compile(r"\.\s*(chooseSignIn|signIn|submitCode|setUpTwoStep|submitNewPassword)\b")
+IOS_ONBOARDING_SENDS = re.compile(r"\.\s*`?(chooseSignIn|signIn|submitCode|setUpTwoStep|submitNewPassword)`?\b")
+# R2's L1 on #295: nor does the iOS Kotlin that Swift calls (shared/src/iosMain), where a call hides in a bridge
+# function; there the name in any form fails (a call, `model::name`, a wrapper, `with(model) { name(...) }`)
+IOS_KOTLIN_MAIN = "shared/src/iosMain/"
+IOS_KOTLIN_SENDS = re.compile(r"(?<![\w$])`?(chooseSignIn|signIn|submitCode|setUpTwoStep|submitNewPassword)`?(?![\w$])")
 IOS_ONBOARDING_KEEPS = re.compile(r"(?<![\w.])(StarTextField|StarSecretEntry|TextField|SecureField|TextEditor|StarSecureStore|"
                                   r"StarStoreName|StarStoreEntry|UserDefaults|AppStorage|SceneStorage|SecItem\w*)\b")
 # D-355: Sign in's file holds its two fields' text in the view's memory alone, as pinned, names no store, and its
@@ -1837,7 +1842,14 @@ def ios_onboarding_problems(files: dict) -> list:
         return []  # no iOS app in this tree
     out = []
     for name, text in sorted(files.items()):
-        if text is None or not name.startswith("iosApp/StarApp/") or not name.endswith(".swift"):
+        if text is None:
+            continue
+        if name.startswith(IOS_KOTLIN_MAIN) and name.endswith(".kt"):
+            for m in IOS_KOTLIN_SENDS.finditer(_swift_collapsed(text)):
+                out.append(f"{name}: names the model's {m.group(1)}, which sends; no iOS Kotlin reaches a send before "
+                           f"I8b2b's wiring step (D-356; R2's L1 on #295, D-355)")
+            continue
+        if not name.startswith("iosApp/StarApp/") or not name.endswith(".swift"):
             continue
         code = _swift_collapsed(text)
         for m in IOS_ONBOARDING_SENDS.finditer(code):
