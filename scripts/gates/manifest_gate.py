@@ -1071,6 +1071,8 @@ def main() -> None:
     problems += ios_cover_window_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_files_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_lock_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
+    problems += ios_lock_call_site_problems({name: read_text(path) for name, path in files.items()
+                                             if name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt")})
     finish("Manifest gate", problems)
 
 
@@ -1110,10 +1112,10 @@ IOS_STORE_SOURCE = (
     '"session-key", held, checkoutHeld = "checkout:held", lockInfo = "lock-info" case appLock, '
     'appLockOwner = "appLock.owner", appLockEarlierOwner = "appLock.earlierOwner", expiredTryAt, owner '
     'case demoProgress = "demo-progress", pendingSignOut = "pending-sign-out" case offlineKey = '
-    '"offline-key" } final class StarSecureStore { static let servicePrefix = '
-    '"com.starucation.app.store." private let store: StarStoreName init(store: StarStoreName) { '
-    'self.store = store } private func query(_ entry: StarStoreEntry?) -> [CFString: Any] { var base: '
-    '[CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: '
+    '"offline-key" case lockDataKey = "lock-data-key" } final class StarSecureStore { static let '
+    'servicePrefix = "com.starucation.app.store." private let store: StarStoreName init(store: '
+    'StarStoreName) { self.store = store } private func query(_ entry: StarStoreEntry?) -> [CFString: '
+    'Any] { var base: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: '
     'StarSecureStore.servicePrefix + store.rawValue, kSecAttrSynchronizable: kCFBooleanFalse as Any] if '
     'let entry { base[kSecAttrAccount] = entry.rawValue } return base } func read(_ entry: '
     'StarStoreEntry) -> StarStoreRead { var search = query(entry) search[kSecReturnData] = true '
@@ -1138,7 +1140,8 @@ IOS_STORE_SOURCE = (
     'CFDictionary)) } private static func gone(_ status: OSStatus) -> Bool { status == errSecSuccess || '
     'status == errSecItemNotFound } static func prepare(folder: URL? = try? FileManager.default.url(for: '
     '.applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true), wipe: () -> '
-    'Bool = StarSecureStore.clearAll) { let files = FileManager.default guard var marker = '
+    'Bool = { let stores = StarSecureStore.clearAll(); let key = StarEnclaveLockKey().delete(); return '
+    'stores && key }) { let files = FileManager.default guard var marker = '
     'folder?.appendingPathComponent("set-up") else { _ = wipe() return } if files.fileExists(atPath: '
     'marker.path) { return } guard wipe() else { return } if files.createFile(atPath: marker.path, '
     'contents: Data()) { var values = URLResourceValues() values.isExcludedFromBackup = true try? '
@@ -1172,6 +1175,11 @@ def ios_store_problems(files: dict) -> list:
     if IOS_APP not in files and IOS_STORE_FILE not in files:
         return out
     store = _swift_collapsed(files.get(IOS_STORE_FILE) or "")
+    store_code = " ".join(swift_code_text(files.get(IOS_STORE_FILE) or "").split())
+    if store_code.count(IOS_LOCK_WIPE) != 1 or store_code.count("StarEnclaveLockKey") != 1 \
+            or "if files.fileExists(atPath: marker.path) { return } guard wipe() else { return } if files.createFile(" not in store_code:
+        out.append(f"{IOS_STORE_FILE}: the launch wipe clears every store and the lock key, both always, and writes the marker "
+                   f"only when both did (D-333, D-324)")
     if store != IOS_STORE_SOURCE:
         at = next((k for k, (x, y) in enumerate(zip(store, IOS_STORE_SOURCE)) if x != y), min(len(store), len(IOS_STORE_SOURCE)))
         out.append(f"{IOS_STORE_FILE}: must hold, as pinned, the whole store; it differs at: {store[max(0, at - 30):at + 40]!r} (D-324)")
@@ -1332,7 +1340,7 @@ IOS_FILES_SOURCE = (
     'EntryOutcome.missing, entryText: nil) } guard let sealed = try? Data(contentsOf: file) else { '
     'return EntryRead(outcome: EntryOutcome.unreadable, entryText: nil) } guard let box = try? '
     'AES.GCM.SealedBox(combined: sealed), let plain = try? AES.GCM.open(box, using: key, authenticating: '
-    'Data(entry.utf8)), let opened = String(data: plain, encoding: .utf8) else { try? '
+    'Data(entry.utf8)), let opened = StarEncryptedFiles.utf8Words(plain) else { try? '
     'FileManager.default.removeItem(at: file) return EntryRead(outcome: EntryOutcome.missing, entryText: '
     'nil) } return EntryRead(outcome: EntryOutcome.present, entryText: opened) } func put(entry: String, '
     'words: String) -> Bool { guard let folder, let key = key(), let box = try? '
@@ -1343,7 +1351,17 @@ IOS_FILES_SOURCE = (
     'try? FileManager.default.contentsOfDirectory(atPath: folder.path) { for listed in kept where '
     'listed.hasPrefix("offline-") { try? FileManager.default.removeItem(at: '
     'folder.appendingPathComponent(listed)) } } StarSecureStore(store: '
-    'StarStoreName.offline).delete(StarStoreEntry.offlineKey) } }'
+    'StarStoreName.offline).delete(StarStoreEntry.offlineKey) } static func lockSeal(_ words: String, _ '
+    'key: Data, _ entry: String) -> String? { guard key.count == 32, !entry.isEmpty, let box = try? '
+    'AES.GCM.seal(Data(words.utf8), using: SymmetricKey(data: key), authenticating: Data(entry.utf8)), '
+    'let sealed = box.combined else { return nil } return "L1:" + sealed.base64EncodedString() } static '
+    'func lockOpen(_ stored: String, _ key: Data, _ entry: String) -> String? { let parts = '
+    'stored.components(separatedBy: "L1:") guard key.count == 32, !entry.isEmpty, parts.count == 2, '
+    'parts[0].isEmpty, let bytes = Data(base64Encoded: parts[1]), let box = try? '
+    'AES.GCM.SealedBox(combined: bytes), let plain = try? AES.GCM.open(box, using: SymmetricKey(data: '
+    'key), authenticating: Data(entry.utf8)) else { return nil } return '
+    'StarEncryptedFiles.utf8Words(plain) } static func utf8Words(_ plain: Data) -> String? { '
+    'String(data: plain, encoding: .utf8) } }'
 )
 IOS_FILES_WRITE = "sealed.write(to: file, options: StarEncryptedFiles.writeOptions)"
 # The liaison's ruling on run 53101320387: the write's options are one named constant, used once, so the simulator's
@@ -1354,6 +1372,14 @@ IOS_FILES_PATHS = ('appendingPathComponent("offline", isDirectory: true)', "appe
 IOS_FILES_NAME = 'SHA256.hash(data: Data(entry.utf8)).reduce(into: "offline-") { hex, byte in'
 IOS_FILES_SEAL = "AES.GCM.seal(Data(words.utf8), using: key, authenticating: Data(entry.utf8))"
 IOS_FILES_OPEN = "AES.GCM.open(box, using: key, authenticating: Data(entry.utf8))"
+# D-333 (the liaison's ruling): the app lock's values, in Android LockLayer's format, under a key passed for the one call
+IOS_LOCK_SEAL = "AES.GCM.seal(Data(words.utf8), using: SymmetricKey(data: key), authenticating: Data(entry.utf8))"
+IOS_LOCK_OPEN = "AES.GCM.open(box, using: SymmetricKey(data: key), authenticating: Data(entry.utf8))"
+IOS_LOCK_VALUE_TERMS = (
+    "static func lockSeal(_ words: String, _ key: Data, _ entry: String) -> String? { guard key.count == 32, !entry.isEmpty,",
+    "static func lockOpen(_ stored: String, _ key: Data, _ entry: String) -> String? { let parts = stored.components(separatedBy: ",
+    "guard key.count == 32, !entry.isEmpty, parts.count == 2, parts[0].isEmpty,",
+)
 IOS_FILES_NEVER = re.compile(r"(?<![\w$])(Nonce|HMAC|P256|P384|P521|Curve25519|KeyAgreement|PrivateKey|PublicKey|ChaChaPoly|"
                              r"SharedSecret|HKDF|Insecure|SecItem\w*|kSec\w+|ubiquity\w*|Ubiquit\w*|iCloud\w*)(?![\w$])")
 
@@ -1382,15 +1408,28 @@ def ios_files_problems(files: dict) -> list:
             or kept.count(IOS_FILES_NAME) != 1 or kept.count('"offline-"') != 2:
         out.append(f"{IOS_FILES_FILE}: a file here is named `offline-` and its entry name's SHA-256 hex alone, never from "
                    f"the entry's text (the liaison's Q3, D-330)")
-    if code.count("AES.GCM.seal(") != 1 or code.count(IOS_FILES_SEAL) != 1 or code.count("AES.GCM.open(") != 1 \
-            or code.count(IOS_FILES_OPEN) != 1:
+    if code.count("AES.GCM.seal(") != 2 or code.count(IOS_FILES_SEAL) != 1 or code.count("AES.GCM.open(") != 2 \
+            or code.count(IOS_FILES_OPEN) != 1 or code.count(IOS_LOCK_SEAL) != 1 or code.count(IOS_LOCK_OPEN) != 1:
         out.append(f"{IOS_FILES_FILE}: each seal and open binds the entry's name as the authenticated data (D-330)")
     # R3's E-L2 on #278: the key is also read for each file and deleted when it is not 32 bytes, so five uses; still one add
     if code.count("StarStoreEntry.offlineKey") != 5 or code.count(".add(StarStoreEntry.offlineKey, encoded)") != 1 \
-            or code.count("SymmetricKey(data:") != 1 or "data.count == 32 ? SymmetricKey(data: data) : nil" not in code \
+            or code.count("SymmetricKey(data:") != 3 or "data.count == 32 ? SymmetricKey(data: data) : nil" not in code \
             or code.count("SymmetricKey(size: .bits256)") != 1:
         out.append(f"{IOS_FILES_FILE}: the key is the offline store's one key entry, made once at 256 bits and added, "
                    f"never replaced (the liaison's Q1, D-330)")
+    # D-333: the lock's values, in Android's format ("L1:", standard base64 of nonce, ciphertext and tag), the key 32
+    # bytes and used for the one call only (no stored property in the file), the entry named
+    kept_text = _swift_collapsed(text)
+    if any(code.count(t) != 1 for t in IOS_LOCK_VALUE_TERMS) or kept_text.count('return "L1:" + sealed.base64EncodedString()') != 1 \
+            or kept_text.count('components(separatedBy: "L1:")') != 1 \
+            or re.search(r"(?<![\w$])(?:static\s+)?var\s+\w+\s*:", re.sub(r"func [^{]*\{.*", "", code)):
+        out.append(f"{IOS_FILES_FILE}: the lock's values are sealed in Android's format under a 32-byte key passed for the one "
+                   f"call, never kept, for a named entry (D-333)")
+    for name, other in sorted(files.items()):
+        if name.endswith(".swift") and other and name.startswith("iosApp/StarApp/") and name not in (IOS_FILES_FILE, IOS_LOCK_FILE) \
+                and re.search(r"(?<![\w$])(lockSeal|lockOpen)(?![\w$])", swift_code_text(other)):
+            out.append(f"{name}: seals the lock's values; only StarLockLayer (LockKeys.swift) and the tests call lockSeal and "
+                       f"lockOpen (D-333)")
     for m in IOS_FILES_NEVER.finditer(code):
         out.append(f"{IOS_FILES_FILE}: names {m.group(1)}; CryptoKit chooses every nonce, and no other key, MAC, agreement, "
                    f"Keychain call or iCloud name is used here (the liaison's Q2, D-330)")
@@ -1413,12 +1452,16 @@ def ios_files_problems(files: dict) -> list:
 # before every use. No LocalAuthentication until I5f3, and no software key in app code: that is the test target's.
 IOS_LOCK_FILE = "iosApp/StarApp/Platform/LockKeys.swift"
 IOS_LOCK_TESTS = "iosApp/StarAppTests/StarLockKeysTests.swift"
+# D-333 (the liaison's ruling (ii)): the launch wipe clears every store and the lock key, both always, and writes its
+# marker only when both did: one exact text in SecureStore.swift, the one place outside LockKeys.swift that names the key
+IOS_LOCK_WIPE = ("wipe: () -> Bool = { let stores = StarSecureStore.clearAll(); let key = StarEnclaveLockKey().delete(); "
+                 "return stores && key }")
 IOS_LOCK_SOURCE = (
-    'import Foundation import Security protocol StarLockKeyProvider { func makeKey() -> Bool func wrap(_ '
-    'dataKey: Data) -> Data? func unwrap(_ wrapped: Data) -> Data? func delete() -> Bool } enum '
-    'StarLockKeyRead { case found(SecKey), absent, unavailable } enum StarLockAlgorithm { static let '
-    'wrapping: SecKeyAlgorithm = .eciesEncryptionCofactorVariableIVX963SHA256AESGCM } final class '
-    'StarEnclaveLockKey: StarLockKeyProvider { static let keyTag = '
+    'import Foundation import Security import StarCore protocol StarLockKeyProvider { func makeKey() -> '
+    'Bool func wrap(_ dataKey: Data) -> Data? func unwrap(_ wrapped: Data) -> Data? func delete() -> '
+    'Bool } enum StarLockKeyRead { case found(SecKey), absent, unavailable } enum StarLockAlgorithm { '
+    'static let wrapping: SecKeyAlgorithm = .eciesEncryptionCofactorVariableIVX963SHA256AESGCM } final '
+    'class StarEnclaveLockKey: StarLockKeyProvider { static let keyTag = '
     'Data("com.starucation.app.lock-key".utf8) private func query() -> [CFString: Any] { [kSecClass: '
     'kSecClassKey, kSecAttrApplicationTag: StarEnclaveLockKey.keyTag, kSecAttrKeyType: '
     'kSecAttrKeyTypeECSECPrimeRandom, kSecAttrTokenID: kSecAttrTokenIDSecureEnclave] } private func '
@@ -1450,7 +1493,32 @@ IOS_LOCK_SOURCE = (
     'Data? } static func opening(_ wrapped: Data, _ privateKey: SecKey) -> Data? { guard '
     'SecKeyIsAlgorithmSupported(privateKey, .decrypt, StarLockAlgorithm.wrapping) else { return nil } '
     'return SecKeyCreateDecryptedData(privateKey, StarLockAlgorithm.wrapping, wrapped as CFData, nil) as '
-    'Data? } }'
+    'Data? } } final class StarLockLayer: NSObject, LockLayerSeam { private let keys: '
+    'StarLockKeyProvider private var dataKey: Data? init(keys: StarLockKeyProvider = '
+    'StarEnclaveLockKey()) { self.keys = keys } func makeKey() -> Bool { let provider: '
+    'StarLockKeyProvider = keys return provider.makeKey() } func holdsWrappedKey() -> Bool { switch '
+    'StarSecureStore(store: StarStoreName.lock).read(StarStoreEntry.lockDataKey) { case '
+    'StarStoreRead.absent: return false case StarStoreRead.found, StarStoreRead.unavailable: return true '
+    '} } func isOpen() -> Bool { dataKey != nil } func turnOn() -> Bool { let provider: '
+    'StarLockKeyProvider = keys guard provider.makeKey(), var made = StarLockLayer.randomKey() else { '
+    'return false } guard let wrapped = provider.wrap(made) else { StarLockLayer.zero(&made) return '
+    'false } guard StarSecureStore(store: StarStoreName.lock).put(StarStoreEntry.lockDataKey, '
+    'wrapped.base64EncodedString()) else { StarLockLayer.zero(&made) return false } replaceKey(made) '
+    'return true } func turnOff() { closeKey() StarSecureStore(store: '
+    'StarStoreName.lock).delete(StarStoreEntry.lockDataKey) let provider: StarLockKeyProvider = keys _ = '
+    'provider.delete() } func closeKey() { if let held = dataKey?.count { dataKey?.resetBytes(in: 0 ..< '
+    'held) } dataKey = nil } func openKey() -> Bool { let provider: StarLockKeyProvider = keys let '
+    'stored: StarStoreRead = StarSecureStore(store: StarStoreName.lock).read(StarStoreEntry.lockDataKey) '
+    'guard case StarStoreRead.found(let kept) = stored, let wrapped = Data(base64Encoded: kept), var '
+    'opened = provider.unwrap(wrapped) else { return false } guard opened.count == 32 else { '
+    'StarLockLayer.zero(&opened) return false } replaceKey(opened) return true } func sealWords(entry: '
+    'String, words: String) -> String? { dataKey.flatMap { key in StarEncryptedFiles.lockSeal(words, '
+    'key, entry) } } func openWords(entry: String, stored: String) -> String? { dataKey.flatMap { key in '
+    'StarEncryptedFiles.lockOpen(stored, key, entry) } } private func replaceKey(_ key: Data) { '
+    'closeKey() dataKey = key } static func randomKey() -> Data? { var bytes = Data(count: 32) let '
+    'status = bytes.withUnsafeMutableBytes { raw in SecRandomCopyBytes(kSecRandomDefault, 32, '
+    'raw.baseAddress!) } return status == errSecSuccess ? bytes : nil } static func zero(_ key: inout '
+    'Data) { key.resetBytes(in: 0 ..< key.count) } }'
 )
 IOS_LOCK_ENCLAVE = "kSecAttrTokenID: kSecAttrTokenIDSecureEnclave"
 IOS_LOCK_ACCESS = ("SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, "
@@ -1503,7 +1571,15 @@ def ios_lock_problems(files: dict) -> list:
             or code.count("guard case StarLockKeyRead.found(let privateKey) = kept() else { return nil }") != 2:
         out.append(f"{IOS_LOCK_FILE}: the key is read three ways, and a key is made only when none is found, never while the "
                    f"Keychain does not answer (R3's M1, D-324, D-332)")
-    if kept.count(IOS_LOCK_TAG) != 1 or code.count("StarEnclaveLockKey.keyTag") != 2:
+    # D-333 (the liaison's conditions 3 and 4): the one random call, failing closed; best-effort zeroing on close and on
+    # a failed turn-on; the layer makes the key through the provider alone, twice (ahead of a sign-in, and at turn-on)
+    if code.count("SecRandomCopyBytes(kSecRandomDefault, 32, raw.baseAddress!)") != 1 or code.count("SecRandomCopyBytes(") != 1 \
+            or code.count("return status == errSecSuccess ? bytes : nil") != 1 or code.count("resetBytes(in: 0 ..<") != 2 \
+            or code.count("provider.makeKey()") != 2 or code.count("StarLockLayer.zero(&") != 3:
+        out.append(f"{IOS_LOCK_FILE}: the data key's 32 bytes come from the one random call, failing closed, and are zeroed "
+                   f"on close, as best effort (D-333)")
+    if kept.count(IOS_LOCK_TAG) != 1 or code.count("StarEnclaveLockKey.keyTag") != 2 \
+            or code.count("SecItemDelete(") != 1 or code.count("SecItemDelete(query() as CFDictionary)") != 1:
         out.append(f"{IOS_LOCK_FILE}: the key is found by its one fixed tag (D-332)")
     for m in IOS_LOCK_NEVER.finditer(code):
         out.append(f"{IOS_LOCK_FILE}: names {m.group(1)}; no prompt, software key or other protection here until I5f3 "
@@ -1524,11 +1600,48 @@ def ios_lock_problems(files: dict) -> list:
         out.append(f"{IOS_LOCK_TESTS}: the software P-256 key is made once, in StarSoftwareLockKey, with no token (D-332)")
     # no other app file makes or holds a key: a software key, or any SecKey, is the test target's alone
     for name, other in sorted(files.items()):
+        seen = swift_code_text(other or "")
+        if name == IOS_STORE_FILE:  # D-333: the launch wipe's one exact text, there alone
+            seen = " ".join(seen.split()).replace(IOS_LOCK_WIPE, "", 1)
         if name.endswith(".swift") and other and name.startswith("iosApp/StarApp/") and name != IOS_LOCK_FILE \
-                and re.search(r"(?<![\w$])(SecKey\w*|kSecClassKey|kSecAttrTokenID\w*|StarEnclaveLockKey|StarLockAlgorithm|StarLockKeyProvider|StarLockKeyRead)(?![\w$])",
-                              swift_code_text(other)):
+                and re.search(r"(?<![\w$])(SecKey\w*|kSecClassKey|kSecAttrTokenID\w*|StarEnclaveLockKey|StarLockAlgorithm|StarLockKeyProvider|StarLockKeyRead|StarLockLayer)(?![\w$])",
+                              seen):
             out.append(f"{name}: makes or names a key; the app lock's key is LockKeys.swift's alone, and a software key the "
                        f"test target's (the liaison's Q3, D-332)")
+    return out
+
+# D-333 (the liaison's condition 3): the lock key is made at one Kotlin call site, IosAppGraph's prepareLockKey, on the
+# background dispatcher under the account lock, and nothing waits for it. Read on the code alone.
+IOS_GRAPH_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt"
+IOS_LOCK_CALL_SITE = ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { "
+                      "layer.makeKey() } } }")
+IOS_LOCK_SCOPE = "private val lockScope = CoroutineScope(SupervisorJob() + lockRun.background)"
+IOS_LOCK_LAYER_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosLockLayer.kt"
+IOS_LOCK_BACKGROUND = "val background: CoroutineDispatcher = Dispatchers.Default,"
+
+
+def ios_lock_call_site_problems(files: dict) -> list:
+    """makeKey's one Kotlin call site (D-333). [files]: path to text for shared/'s main Kotlin files."""
+    graph = files.get(IOS_GRAPH_FILE)
+    if graph is None:
+        return []
+    out = []
+    code = " ".join(code_only(graph).split())
+    run = " ".join(code_only(files.get(IOS_LOCK_LAYER_FILE) or "").split())
+    if code.count(IOS_LOCK_CALL_SITE) != 1 or code.count(IOS_LOCK_SCOPE) != 1 or run.count(IOS_LOCK_BACKGROUND) != 1 \
+            or code.count("private val accountLock: PlatformLock = lockRun.lock") != 1 \
+            or re.search(r"(?<![\w$])(runBlocking|Dispatchers\.Main|Dispatchers\.Unconfined|\.join\(\))", code + " " + run):
+        out.append(f"{IOS_GRAPH_FILE}: the lock key is made at prepareLockKey alone, on the background dispatcher, under the "
+                   f"account lock, and nothing waits for it (D-333)")
+    # R3's M1 on #283: the bare word, so a function reference counts; the declaration in IosLockLayer.kt, the one call in
+    # IosAppGraph.kt, nothing else. prepareLockKey is named in IosAppGraph.kt alone until I5f2b pins its one wiring site.
+    for name, text in sorted(files.items()):
+        kept = code_only(text)
+        uses = len(re.findall(r"(?<![\w$])makeKey(?![\w$])", kept))
+        if uses != (1 if name in (IOS_GRAPH_FILE, IOS_LOCK_LAYER_FILE) else 0):
+            out.append(f"{name}: names makeKey {uses} time(s); the lock key is made at IosAppGraph.prepareLockKey alone (D-333)")
+        if name != IOS_GRAPH_FILE and re.search(r"(?<![\w$])prepareLockKey(?![\w$])", kept):
+            out.append(f"{name}: names prepareLockKey; it is IosAppGraph's alone until I5f2b pins its one wiring site (D-333)")
     return out
 
 def _swift_collapsed(text: str) -> str:

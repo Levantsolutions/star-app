@@ -146,6 +146,9 @@ final class StarLockKeysTests: XCTestCase {
     func testTheEnclaveKeyIsTheEnclavesOrSealsNothing() async {
         let made = await offMain { StarEnclaveLockKey().makeKey() }
         let wrapped = await offMain { StarEnclaveLockKey().wrap(Data((0 ..< 32).map { UInt8($0) })) }
+        // D-333 (the liaison's low on #282): the branch taken, by name only, no key bytes and no tag, kept in the results
+        // R3's L1 on #283: on the main actor, so it compiles whether or not the SDK marks runActivity main-actor
+        await MainActor.run { XCTContext.runActivity(named: made ? "Enclave key: made" : "Enclave key: not made on this device") { _ in } }
         if made {
             // the liaison's ruling (3): a key that is made is the Secure Enclave's, and its public half seals
             XCTAssertEqual(kSecAttrTokenIDSecureEnclave as String, keptTokenID())
@@ -182,5 +185,38 @@ final class StarLockKeysTests: XCTestCase {
         // a seal that does not open is refused off the main thread for its own reason, not for the thread
         let opened = await offMain { StarEnclaveLockKey().unwrap(Data([1, 2, 3])) }
         XCTAssertNil(opened)
+    }
+
+    /// D-333: the data-key layer on the test target's software key: on, sealed, closed (nothing opens), opened again,
+    /// and off (the wrapped key and the lock key gone). Each call off the main thread, as the app makes them.
+    func testTheLockLayerSealsOnlyWhileOpen() async {
+        let software = StarSoftwareLockKey()
+        let layer = StarLockLayer(keys: software)
+        defer { StarSecureStore(store: StarStoreName.lock).delete(StarStoreEntry.lockDataKey) }
+        let on = await offMain { layer.turnOn() }
+        XCTAssertTrue(on)
+        XCTAssertTrue(layer.holdsWrappedKey())
+        XCTAssertTrue(layer.isOpen())
+        let sealed = layer.sealWords(entry: "sessions", words: "demo session")
+        XCTAssertEqual(true, sealed?.hasPrefix("L1:"))
+        XCTAssertEqual("demo session", layer.openWords(entry: "sessions", stored: sealed ?? ""))
+        layer.closeKey()
+        XCTAssertFalse(layer.isOpen())
+        XCTAssertNil(layer.openWords(entry: "sessions", stored: sealed ?? ""), "closed: nothing opens")
+        XCTAssertNil(layer.sealWords(entry: "sessions", words: "demo"), "closed: nothing seals")
+        let opened = await offMain { layer.openKey() }
+        XCTAssertTrue(opened)
+        XCTAssertEqual("demo session", layer.openWords(entry: "sessions", stored: sealed ?? ""))
+        layer.turnOff()
+        XCTAssertFalse(layer.holdsWrappedKey())
+        XCTAssertFalse(layer.isOpen())
+        let reopened = await offMain { layer.openKey() }
+        XCTAssertFalse(reopened, "off: the wrapped key is gone")
+    }
+
+    func testTheRandomKeyIs32Bytes() throws {
+        let first = try XCTUnwrap(StarLockLayer.randomKey()), second = try XCTUnwrap(StarLockLayer.randomKey())
+        XCTAssertEqual(32, first.count)
+        XCTAssertNotEqual(first, second)
     }
 }

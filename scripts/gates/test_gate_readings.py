@@ -5358,9 +5358,10 @@ class D324SecureStoreTest(unittest.TestCase):
                      "XCTAssertNotEqual(StarSecureStore.reading(errSecItemNotFound, nil), StarSecureStore.reading(errSecInteractionNotAllowed, nil))"):
             self.assertIn(line, reading)
         # The Keychain's tests stay in classes of their own, so a Keychain that refuses fails them alone; the offline files'
-        # tests (D-330) are the other such class, as their key is a Keychain item.
+        # tests (D-330) are another such class, as their key is a Keychain item, and the lock key's (D-333), whose data-key
+        # layer keeps its wrapped key in the lock store.
         others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/")
-                         and not r.endswith(("StarSecureStoreTests.swift", "StarEncryptedFilesTests.swift")))
+                         and not r.endswith(("StarSecureStoreTests.swift", "StarEncryptedFilesTests.swift", "StarLockKeysTests.swift")))
         self.assertNotIn("StarSecureStore", others)
 
 
@@ -7218,6 +7219,153 @@ class D332LockKeysTest(unittest.TestCase):
         code, out = run_main(manifest_gate, files)
         self.assertEqual(1, code, out)
         self.assertIn("the key is permanent under the passcode and user presence", out)
+
+class D333LockLayerTest(unittest.TestCase):
+    """I5f2a (D-333, the liaison's rulings): the lock's data-key layer, its values' seal, the launch wipe of the lock
+    key, and the lock key's one Kotlin call site. Each planted change asserts its own rule's message."""
+
+    FILES = "iosApp/StarApp/Platform/EncryptedFiles.swift"
+    LOCK = "iosApp/StarApp/Platform/LockKeys.swift"
+    STORE = "iosApp/StarApp/Platform/SecureStore.swift"
+    GRAPH = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt"
+    SHELL = "iosApp/StarApp/ShellView.swift"
+
+    def ios(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def kotlin(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if common.rel(p).startswith("shared/src/") and "Main/" in common.rel(p) and common.rel(p).endswith(".kt")}
+
+    def planted(self, check, files, name, rule, pairs):
+        for old, new in pairs:
+            with self.subTest(name=name, new=new):
+                changed = dict(files)
+                self.assertEqual(1, changed[name].count(old), old)
+                changed[name] = changed[name].replace(old, new)
+                self.assertIn(rule, "\n".join(check(changed)))
+
+    def test_the_real_files_pass(self):
+        ios = self.ios()
+        for check in (manifest_gate.ios_files_problems, manifest_gate.ios_lock_problems, manifest_gate.ios_store_problems):
+            with self.subTest(check=check.__name__):
+                self.assertEqual([], check(ios))
+        self.assertEqual([], manifest_gate.ios_lock_call_site_problems(self.kotlin()))
+        for name in (self.FILES, self.LOCK, self.STORE):
+            self.assertEqual([], privacy_gate.swift_allowlist_problems(name, ios[name]))
+
+    def test_the_lock_values_are_androids_format_under_a_passed_key(self):
+        rule = "the lock's values are sealed in Android's format under a 32-byte key passed for the one call"
+        self.planted(manifest_gate.ios_files_problems, self.ios(), self.FILES, rule, (
+            ("    private let folder: URL?\n", "    private let folder: URL?\n    private static var keptKey: Data?\n"),
+            ("        guard key.count == 32, !entry.isEmpty,\n              let box = try? AES.GCM.seal(",
+             "        guard !entry.isEmpty,\n              let box = try? AES.GCM.seal("),
+            ('        return "L1:" + sealed.base64EncodedString()', '        return "L2:" + sealed.base64EncodedString()'),
+            ('        let parts = stored.components(separatedBy: "L1:")', '        let parts = stored.components(separatedBy: ":")')))
+        self.planted(manifest_gate.ios_files_problems, self.ios(), self.FILES, "each seal and open binds the entry's name", (
+            ("using: SymmetricKey(data: key), authenticating: Data(entry.utf8)),\n              let sealed",
+             "using: SymmetricKey(data: key)),\n              let sealed"),
+            ("        return \"L1:\" + sealed.base64EncodedString()",
+             "        _ = try? AES.GCM.seal(Data(), using: SymmetricKey(data: key))\n        return \"L1:\" + sealed.base64EncodedString()")))
+        # a caller other than StarLockLayer (LockKeys.swift) and the tests
+        ios = self.ios()
+        ios[self.SHELL] = ios[self.SHELL] + '\nlet x = StarEncryptedFiles.lockSeal("", Data(), "")\n'
+        self.assertIn(f"{self.SHELL}: seals the lock's values", "\n".join(manifest_gate.ios_files_problems(ios)))
+
+    def test_the_data_key_comes_from_the_one_random_call_and_is_zeroed(self):
+        rule = "the data key's 32 bytes come from the one random call, failing closed, and are zeroed"
+        self.planted(manifest_gate.ios_lock_problems, self.ios(), self.LOCK, rule, (
+            ("SecRandomCopyBytes(kSecRandomDefault, 32, raw.baseAddress!)", "SecRandomCopyBytes(kSecRandomDefault, 16, raw.baseAddress!)"),
+            ("        return status == errSecSuccess ? bytes : nil", "        return bytes"),
+            ("            dataKey?.resetBytes(in: 0 ..< held)\n", ""),
+            ("        guard provider.makeKey(), var made = StarLockLayer.randomKey() else {",
+             "        guard var made = StarLockLayer.randomKey() else {"),
+            ("        guard let wrapped = provider.wrap(made) else {\n            StarLockLayer.zero(&made)\n",
+             "        guard let wrapped = provider.wrap(made) else {\n")))
+        # the liaison's condition 3 on the wipe: a delete query without the tag
+        self.planted(manifest_gate.ios_lock_problems, self.ios(), self.LOCK, "the key is found by its one fixed tag", (
+            ("SecItemDelete(query() as CFDictionary)", "SecItemDelete([kSecClass: kSecClassKey] as CFDictionary)"),))
+
+    def test_the_launch_wipe_clears_the_stores_and_the_lock_key_both(self):
+        rule = "the launch wipe clears every store and the lock key, both always, and writes the marker only when both did"
+        self.planted(manifest_gate.ios_store_problems, self.ios(), self.STORE, rule, (
+            ("return stores && key }", "return stores }"),
+            ("{ let stores = StarSecureStore.clearAll(); let key = StarEnclaveLockKey().delete(); return stores && key }",
+             "{ StarSecureStore.clearAll() && StarEnclaveLockKey().delete() }"),
+            ("        guard wipe() else {\n            return\n        }\n", "        _ = wipe()\n"),
+            ("    static func clearAll() -> Bool {", "    static let spare = StarEnclaveLockKey.self\n    static func clearAll() -> Bool {")))
+        # the same call anywhere else is a key named outside LockKeys.swift (#282's L4)
+        ios = self.ios()
+        ios[self.SHELL] = ios[self.SHELL] + "\nlet gone = StarEnclaveLockKey().delete()\n"
+        self.assertIn(f"{self.SHELL}: makes or names a key", "\n".join(manifest_gate.ios_lock_problems(ios)))
+        # a second use in the store is no longer the one allowance
+        ios = self.ios()
+        ios[self.STORE] = ios[self.STORE].replace("    static func clearAll() -> Bool {", "    static func again() -> Bool { StarEnclaveLockKey().delete() }\n    static func clearAll() -> Bool {", 1)
+        self.assertIn(f"{self.STORE}: makes or names a key", "\n".join(manifest_gate.ios_lock_problems(ios)))
+
+    def test_the_lock_key_is_made_at_one_kotlin_call_site(self):
+        rule = "the lock key is made at prepareLockKey alone, on the background dispatcher, under the account lock"
+        self.planted(manifest_gate.ios_lock_call_site_problems, self.kotlin(), self.GRAPH, rule, (
+            ("lockScope.launch { accountLock.withLock { layer.makeKey() } }", "layer.makeKey().let { null }"),
+
+            ("lockScope.launch { accountLock.withLock { layer.makeKey() } }", "lockScope.launch { layer.makeKey() }"),
+            ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }",
+             "fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }\n"
+             "    fun prepareAndWait() = kotlinx.coroutines.runBlocking { prepareLockKey()?.join() }"),
+            ("CoroutineScope(SupervisorJob() + lockRun.background)", "CoroutineScope(SupervisorJob() + Dispatchers.Default)"),
+            ("private val accountLock: PlatformLock = lockRun.lock", "private val accountLock: PlatformLock = platformLock()")))
+        self.planted(manifest_gate.ios_lock_call_site_problems, self.kotlin(), manifest_gate.IOS_LOCK_LAYER_FILE, rule, (
+            ("val background: CoroutineDispatcher = Dispatchers.Default,", "val background: CoroutineDispatcher = Dispatchers.Main,"),
+            ("val background: CoroutineDispatcher = Dispatchers.Default,", "val background: CoroutineDispatcher = Dispatchers.IO,")))
+        kotlin = self.kotlin()
+        other = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosOfflineStore.kt"
+        kotlin[other] = kotlin[other] + "\ninternal fun early(layer: LockLayerSeam) = layer.makeKey()\n"
+        self.assertIn(f"{other}: names makeKey 1 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        # R3's M1 on #283: a function reference is a call, and a wait for the key in another file is found
+        kotlin = self.kotlin()
+        kotlin[other] = kotlin[other] + "\ninternal fun early(layer: LockLayerSeam) = (layer::makeKey)()\n"
+        self.assertIn(f"{other}: names makeKey 1 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        kotlin = self.kotlin()
+        kotlin[self.GRAPH] = kotlin[self.GRAPH].replace("layer.makeKey() } } }", "(layer::makeKey)() } } }", 1)
+        self.assertEqual([], [p for p in manifest_gate.ios_lock_call_site_problems(kotlin) if "names makeKey" in p])
+        self.assertIn(rule, "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        kotlin = self.kotlin()
+        kotlin[other] = kotlin[other] + "\ninternal fun waitForKey(graph: IosAppGraph) = kotlinx.coroutines.runBlocking { graph.prepareLockKey()?.join() }\n"
+        self.assertIn(f"{other}: names prepareLockKey", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+        kotlin = self.kotlin()
+        layer = manifest_gate.IOS_LOCK_LAYER_FILE
+        kotlin[layer] = kotlin[layer].replace("    fun makeKey(): Boolean\n", "    fun makeKey(): Boolean\n    fun makeKeyTwice(): Boolean = makeKey()\n", 1)
+        self.assertIn(f"{layer}: names makeKey 2 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
+
+    def test_no_other_app_file_uses_the_lock_layer(self):
+        # R3's M2 on #283: the layer is LockKeys.swift's; no other app file makes one or calls it
+        state = "iosApp/StarApp/StarAppState.swift"
+        for line in ("\nlet early = StarLockLayer().turnOn()\n", "\nlet early = StarLockLayer().makeKey()\n"):
+            with self.subTest(line=line):
+                ios = self.ios()
+                self.assertIn(state, ios)
+                ios[state] = ios[state] + line
+                self.assertIn(f"{state}: makes or names a key", "\n".join(manifest_gate.ios_lock_problems(ios)))
+
+    def test_the_tests_hold_the_terms(self):
+        tests = self.ios()
+        lock = tests["iosApp/StarAppTests/StarLockKeysTests.swift"]
+        for name in ("testTheLockLayerSealsOnlyWhileOpen", "testTheRandomKeyIs32Bytes"):
+            self.assertIn(f"func {name}()", lock)
+        self.assertIn('XCTContext.runActivity(named: made ? "Enclave key: made" : "Enclave key: not made on this device")', lock)
+        files = tests["iosApp/StarAppTests/StarEncryptedFilesTests.swift"]
+        for name in ("testTheLockSealRoundTripsInAndroidsFormat", "testTheLockSealOpensForItsKeyAndEntryAlone"):
+            self.assertIn(f"func {name}()", files)
+        store = tests["iosApp/StarAppTests/StarSecureStoreTests.swift"]
+        self.assertIn("func testAFailedLockKeyDeleteWritesNoMarker()", store)
+        kotlin = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosLockLayerTest.kt")
+        self.assertIn("import kotlinx.coroutines.Runnable\n", kotlin)  # run 53140421835: Kotlin/Native has no default Runnable
+        for name in ("theLockKeyIsMadeOffTheMainThreadUnderTheAccountLock", "theCallerNeverWaitsForTheKey", "noLayerMakesNoKey"):
+            self.assertIn(f"fun {name}()", kotlin)
+        timing = common.read_text(common.ROOT / "shared/src/commonTest/kotlin/com/starucation/core/session/LockTimingTest.kt")
+        self.assertIn("fun aClockSetBackwardsLocks()", timing)
+        self.assertIn("fun lockDue(at: Long, now: Long): Boolean = at != 0L && (now - at >= LOCK_AFTER_MILLIS || now < at)",
+                      common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/session/LockTiming.kt"))
 
 class D348TodayTest(unittest.TestCase):
     """D-348 (I9b2b): Today's words come from the shared core's TodayFrame by name; each name is one of the app's closed

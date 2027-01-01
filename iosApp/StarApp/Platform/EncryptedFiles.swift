@@ -118,7 +118,7 @@ final class StarEncryptedFiles: NSObject, EncryptedEntries {
         }
         guard let box = try? AES.GCM.SealedBox(combined: sealed),
               let plain = try? AES.GCM.open(box, using: key, authenticating: Data(entry.utf8)),
-              let opened = String(data: plain, encoding: .utf8) else {
+              let opened = StarEncryptedFiles.utf8Words(plain) else {
             try? FileManager.default.removeItem(at: file)
             return EntryRead(outcome: EntryOutcome.missing, entryText: nil)
         }
@@ -143,5 +143,35 @@ final class StarEncryptedFiles: NSObject, EncryptedEntries {
             }
         }
         StarSecureStore(store: StarStoreName.offline).delete(StarStoreEntry.offlineKey)
+    }
+
+    /// I5f2a (D-333, the liaison's ruling): the app lock's values sealed under its data key, in Android LockLayer's exact
+    /// format, "L1:" and the standard base64 (with padding) of the 12-byte nonce, the ciphertext and the 16-byte tag,
+    /// with the entry's name as the authenticated data. The key is used only inside the call, never kept; nil unless it
+    /// is 32 bytes and the entry is named. Called from StarLockLayer alone (LockKeys.swift) and the tests.
+    static func lockSeal(_ words: String, _ key: Data, _ entry: String) -> String? {
+        guard key.count == 32, !entry.isEmpty,
+              let box = try? AES.GCM.seal(Data(words.utf8), using: SymmetricKey(data: key), authenticating: Data(entry.utf8)),
+              let sealed = box.combined else {
+            return nil
+        }
+        return "L1:" + sealed.base64EncodedString()
+    }
+
+    /// A value lockSeal made for [entry] under [key], or nil: another key or entry, a tampered byte, no "L1:" prefix.
+    static func lockOpen(_ stored: String, _ key: Data, _ entry: String) -> String? {
+        let parts = stored.components(separatedBy: "L1:")
+        guard key.count == 32, !entry.isEmpty, parts.count == 2, parts[0].isEmpty,
+              let bytes = Data(base64Encoded: parts[1]),
+              let box = try? AES.GCM.SealedBox(combined: bytes),
+              let plain = try? AES.GCM.open(box, using: SymmetricKey(data: key), authenticating: Data(entry.utf8)) else {
+            return nil
+        }
+        return StarEncryptedFiles.utf8Words(plain)
+    }
+
+    /// A sealed value's bytes read back as the text they sealed: text, never a count (the one excused form, D-347).
+    static func utf8Words(_ plain: Data) -> String? {
+        String(data: plain, encoding: .utf8)
     }
 }
