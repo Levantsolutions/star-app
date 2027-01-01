@@ -2,9 +2,14 @@
 """CI gate tests for D-303 and D-304: the one manual-only macOS job (its exact text and its conditions), the scripts it
 runs, full-SHA action pins (D-104), the YAML forms the gate refuses, and Linux-only runners elsewhere. Each rule has a
 passing case and the forms that must fail, including every bypass the D-304 review found. Standard library only."""
+import json
 import re
 import signal
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import ci_gate
 from common import ROOT
@@ -278,7 +283,9 @@ def rule_kind(problem: str) -> str:
     command's pair, a name built at run time, or a signing word (with the word)."""
     for kind, text in (("pin", "must be, as pinned, the whole script"), ("cmds", "exactly the two pinned ones"),
                        ("udid", "the device must be the one"), ("each", "each xcodebuild command names"),
-                       ("runtime", "builds a name or command at run time")):
+                       ("runtime", "builds a name or command at run time"),
+                       ("pairs", "checked in en and ar pairs"),
+                       ("listed", "the pair check's lists are exactly the pinned")):
         if text in problem:
             return kind
     word = re.search(r"may not sign, read a secret, upload a build or download code: '(.*)' \(D-303\)", problem)
@@ -490,7 +497,7 @@ class IosFilesTest(unittest.TestCase):
     def test_each_screenshot_notice_gives_its_sha256(self):
         # D-329: the notice gives each screenshot's SHA-256 beside its size, so the log alone shows whether two images
         # are the same; macOS's own shasum, no new action, network call or artifact
-        line = """  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"\n"""
+        line = """  notice "Launch screenshot" "$(basename "$shot") (launch screen, no words until I8b), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"\n"""
         self.assertEqual(1, SCRIPT.count(line))
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
         self.assertTrue(any("must be, as pinned, the whole script" in p
@@ -544,6 +551,176 @@ class TimingTest(unittest.TestCase):
             signal.alarm(0)
             signal.signal(signal.SIGALRM, saved)
 
+
+def pair_check_code() -> str:
+    """The pair check's Python as ci.sh runs it: the `python3 -c '...'` right after the pinned export (D-331)."""
+    start = SCRIPT.index("python3 -c '\n", SCRIPT.index(ci_gate.IOS_CI_ATTACHMENTS)) + len("python3 -c '\n")
+    return SCRIPT[start:SCRIPT.index("\n' \"$render\"\n", start)]
+
+
+class ScreenshotPairsTest(unittest.TestCase):
+    """D-331 (the liaison's ruling, 2027-01-01): the render images come out of tests.xcresult by one pinned command, and
+    the job fails unless each en image has an ar twin with a different SHA-256 and at least one pair is found. The
+    check itself is run here, as ci.sh holds it, on planted exports."""
+
+    def run_check(self, images: dict | None, manifest: list | None = None) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as folder:
+            entries = []
+            for i, (shown, data) in enumerate((images or {}).items()):
+                kept = f"{i}_export.png"
+                if data is not None:
+                    Path(folder, kept).write_bytes(data)
+                entries.append({"exportedFileName": kept, "suggestedHumanReadableName": shown + f"_0_{i:08X}.png"})
+            if images is not None or manifest is not None:
+                shaped = manifest if manifest is not None else [{"testIdentifier": "T/t()", "attachments": entries}]
+                Path(folder, "manifest.json").write_text(json.dumps(shaped), encoding="utf-8")
+            done = subprocess.run([sys.executable, "-c", pair_check_code(), folder], capture_output=True, text=True, timeout=30)
+            return done.returncode, done.stdout + done.stderr
+
+    def test_the_script_holds_the_export_and_the_check(self):
+        self.assertEqual(1, SCRIPT.count(ci_gate.IOS_CI_ATTACHMENTS))
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
+        for part in (ci_gate.IOS_CI_ATTACHMENTS,) + ci_gate.IOS_CI_PAIR_CHECK:
+            with self.subTest(part=part):
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace(part, "", 1))}
+                self.assertIn("pairs", found)  # its own message, not only the pin
+
+    def test_another_export_still_fails(self):
+        # the one pinned export is read out, and only once: a second, or any other, still fails the run-time rule
+        at = SCRIPT.index(ci_gate.IOS_CI_ATTACHMENTS)
+        for line in (ci_gate.IOS_CI_ATTACHMENTS, "export CODE_SIGN_STYLE=Manual\n",
+                     'xcrun xcresulttool export attachments --path "$out/tests.xcresult" --output-path /tmp/x\n'):
+            with self.subTest(line=line):
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT[:at] + line + SCRIPT[at:])}
+                self.assertIn("runtime", found)
+
+    @staticmethod
+    def listed() -> dict:
+        """Every listed pair: a same-by-design pair the same image in both runs, a clock-dependent one differing."""
+        same = ci_gate.IOS_CI_PAIR_LISTS["same_by_design"]
+        clock = ci_gate.IOS_CI_PAIR_LISTS["clock_dependent"]
+        compared = ci_gate.IOS_CI_PAIR_LISTS["compared"]
+        return {**{f"{stem}_{lang}": stem.encode() for stem in same for lang in ("en", "ar")},
+                **{f"{stem}_{lang}": (stem + lang).encode() for stem in clock | compared for lang in ("en", "ar")}}
+
+    def test_pairs_that_differ_pass(self):
+        code, said = self.run_check({**self.listed(), "demo_today_river_light_en": b"en", "demo_today_river_light_ar": b"ar"})
+        self.assertEqual(0, code, said)
+        lists = ci_gate.IOS_CI_PAIR_LISTS
+        self.assertEqual(1 + len(lists["same_by_design"]) + len(lists["clock_dependent"]) + len(lists["compared"]),
+                         said.count("::notice title=Screenshot pair::"), said)
+        self.assertIn("kit_dark: en sha256 ", said)
+        self.assertIn("demo_picker_arabic_dark: the same by design, sha256 ", said)
+        self.assertIn("demo_shell_arabic-guardian_dark: not compared, the wall clock draws it", said)
+        # a clock-dependent pair that happens to match passes too: it is only noted
+        same_clock = dict(self.listed(), **{"demo_shell_river-student_dark_en": b"x", "demo_shell_river-student_dark_ar": b"x"})
+        code, said = self.run_check(same_clock)
+        self.assertEqual(0, code, said)
+
+    def test_the_job_fails(self):
+        good = {"demo_today_river_dark_en": b"a", "demo_today_river_dark_ar": b"b"}
+        cases = {  # each with its own error, beside a pair that is compared and differs
+            "an identical pair": ({**good, "demo_picker_schools_light_en": b"same", "demo_picker_schools_light_ar": b"same"},
+                                  "demo_picker_schools_light: en and ar are the same image"),
+            # the liaison's plant: a new screen's pair, not on a list, identical in both runs
+            "a new identical pair off the lists": ({**good, "demo_today_river_light_en": b"same", "demo_today_river_light_ar": b"same"},
+                                                   "demo_today_river_light: en and ar are the same image"),
+            # the liaison's ruling on 1469a8c0: a same-by-design pair that differs means the app's language leaked
+            "a same-by-design pair that differs": ({**good, "demo_picker_lycee_dark_en": b"en", "demo_picker_lycee_dark_ar": b"ar"},
+                                                   "demo_picker_lycee_dark: drawn in its demo school language, yet en and ar differ"),
+            # and an image with no language, not on the (empty) no-language list
+            "an image with no language": ({**good, "shell_launch": b"c"},
+                                          "png: an image with no _en or _ar name, and not on the no-language list"),
+            "no ar twin": ({**good, "demo_inbox_light_en": b"c"}, "demo_inbox_light: no ar twin"),
+            "no en twin": ({**good, "demo_inbox_light_ar": b"c"}, "demo_inbox_light: no en twin"),
+            "a listed pair with no ar twin": ({**good, "demo_picker_river_light_en": b"c"}, "demo_picker_river_light: no ar twin"),
+            "a file the manifest names is missing": ({**good, "demo_inbox_dark_en": b"a", "demo_inbox_dark_ar": None},
+                                                     "the manifest names no exported file"),
+            "an image twice": ({**good, "demo_today_river_dark_en_again": b"c"}, "a second image for demo_today_river_dark_en"),
+            # R2's L1 on #279: a compared pair that is the same fails as any pair does
+            "a compared pair the same": ({**good, "kit_light_en": b"same", "kit_light_ar": b"same"},
+                                         "kit_light: en and ar are the same image"),
+        }
+        for why, (images, error) in cases.items():
+            with self.subTest(why=why):
+                listed = self.listed()
+                if why in ("a listed pair with no ar twin", "a same-by-design pair that differs"):
+                    stem = "demo_picker_river_light" if why.startswith("a listed") else "demo_picker_lycee_dark"
+                    del listed[stem + "_ar"], listed[stem + "_en"]
+                code, said = self.run_check({**listed, **images})
+                self.assertEqual(1, code, said)
+                errors = [line for line in said.splitlines() if line.startswith("::error title=Screenshot pairs::")]
+                self.assertTrue(any(error in line for line in errors), said)
+        # a listed pair, of either list, that was not exported at all fails too: the lists hold only what is drawn
+        for gone_stem in ("demo_picker_arabic_light", "demo_shell_river-student_dark", "tokens_dark"):
+            with self.subTest(gone=gone_stem):
+                gone = {k: v for k, v in self.listed().items() if not k.startswith(gone_stem + "_")}
+                code, said = self.run_check({**gone, **good})
+                self.assertEqual(1, code, said)
+                self.assertIn(gone_stem + ": listed but not exported", said)
+        code, said = self.run_check({})
+        self.assertEqual(1, code, said)
+        self.assertIn("no en and ar pair compared", said)
+        code, said = self.run_check(None)  # the export wrote nothing
+        self.assertNotEqual(0, code, said)
+        self.assertIn("no manifest.json was written", said)
+        code, said = self.run_check(None, manifest=[{"testIdentifier": "T/t()"}])  # other fields: named in the error
+        self.assertEqual(1, code, said)
+        self.assertIn("no en and ar pair compared", said)
+
+    def test_the_evidence_is_drawn_as_the_app_draws_it(self):
+        # the liaison's ruling on run 53102711980: ImageRenderer leaves a ScrollView's content out, so the evidence
+        # images come from the hosted hierarchy (StarScreenPicture), and the picker's four steps must each differ
+        tests = ROOT / "iosApp/StarAppTests"
+        helper = (tests / "StarScreenPicture.swift").read_text(encoding="utf-8")
+        for part in ("UIHostingController(rootView: view)", "UIWindow(windowScene: scene)",
+                     "drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)", "format.scale = 2"):
+            self.assertEqual(1, helper.count(part), part)
+        self.assertIsNone(re.search(r"(?<![\w])ImageRenderer\(", helper))  # UIGraphicsImageRenderer is the one used
+        for name, call in (("StarDemoPickerRenderTests.swift", "StarScreenPicture.draw(picker, width: 390, height: 1000, isDark: isDark)"),
+                           ("StarKitRenderTests.swift", "StarScreenPicture.draw(gallery, width: 390, isDark: isDark)"),
+                           ("StarDesignRenderTests.swift", "StarScreenPicture.draw(sheet, width: 390, isDark: isDark)")):
+            with self.subTest(name=name):
+                text = (tests / name).read_text(encoding="utf-8")
+                self.assertEqual(1, text.count(call))
+                # the test that makes the evidence image, from its name to the next test: no ImageRenderer there
+                # (the direction test's ImageRenderer only runs the picker's body for its onDrawn reading)
+                drawing = text[text.rindex("func test", 0, text.index(call)):]
+                drawing = drawing[:drawing.find("\n    func ", 1) % (len(drawing) + 1)]
+                self.assertNotIn("ImageRenderer(", drawing)
+        # R2's L1 on #279: the window takes the look the view draws in
+        self.assertEqual(1, helper.count("host.overrideUserInterfaceStyle = isDark ? .dark : .light"))
+        # R2's L2 and L3: each evidence image drew in its band, and the band check fails a blank view (its plant)
+        for name, band in (("StarDemoPickerRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.2, bottom: 0.5)"),
+                           ("StarKitRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1)"),
+                           ("StarDesignRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1)")):
+            with self.subTest(band=name):
+                self.assertEqual(1, (tests / name).read_text(encoding="utf-8").count("XCTAssertTrue(try " + band))
+        self.assertIn("XCTAssertFalse(try StarScreenPicture.drewSomething(blank, top: 0, bottom: 1)", helper)
+        self.assertIn("XCTAssertTrue(try StarScreenPicture.drewSomething(drawn, top: 0, bottom: 1)", helper)
+        picker = (tests / "StarDemoPickerRenderTests.swift").read_text(encoding="utf-8")
+        self.assertIn('XCTAssertEqual(4, Set(steps).count, "the picker\'s four steps drew the same image', picker)
+        for soft in ("XCTSkip", "XCTExpectFailure"):
+            self.assertNotIn(soft, picker + helper)
+
+    def test_the_lists_are_pinned_by_name(self):
+        self.assertEqual({n: [set(v)] for n, v in ci_gate.IOS_CI_PAIR_LISTS.items()}, ci_gate.pair_lists(SCRIPT))
+        self.assertEqual(frozenset(), ci_gate.IOS_CI_PAIR_LISTS["no_language"])
+        start = SCRIPT.index("same_by_design = {\n")
+        for why, changed in {
+                "a name added": SCRIPT.replace('"demo_picker_river_light", ', '"demo_today_river_light", "demo_picker_river_light", ', 1),
+                "a name dropped": SCRIPT.replace('"demo_shell_arabic-guardian_light", ', "", 1),
+                "a name changed": SCRIPT.replace('"demo_picker_lycee_dark",', '"demo_picker_lycee_dak",', 1),
+                "a name moved between lists": SCRIPT.replace('"demo_picker_arabic_dark",\n}', '\n}', 1).replace(
+                    '"demo_shell_arabic-guardian_dark",\n}', '"demo_shell_arabic-guardian_dark", "demo_picker_arabic_dark",\n}', 1),
+                "a no-language name": SCRIPT.replace("    # images drawn in no language, allowed without an _en or _ar twin: none today\n",
+                                                     "    # images drawn in no language, allowed without an _en or _ar twin: none today\n    \"shell_launch\",\n", 1),
+                "a compared name dropped": SCRIPT.replace('"kit_light", "kit_dark", ', '"kit_light", ', 1),
+                "a second list": SCRIPT[:start] + "same_by_design = {\n    \"kit_dark\",\n}\n" + SCRIPT[start:]}.items():
+            with self.subTest(why=why):
+                self.assertNotEqual(SCRIPT, changed)
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", changed)}
+                self.assertIn("listed", found)
 
 if __name__ == "__main__":
     unittest.main()
