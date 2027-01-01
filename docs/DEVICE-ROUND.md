@@ -309,3 +309,16 @@ Phone: an iPhone with VoiceOver on, the app's language set in turn to English, F
 and let VoiceOver read the app's card, or focus the cover while the app is inactive. Expected: VoiceOver says the name
 as a word. As recorded, it may spell the all-caps STARUCATION letter by letter; report which it does. If it spells it,
 a spoken form on both platforms is a decision for then (D-328). In Arabic it reads ستاريوكيشن.
+
+### 7.5 The offline copy's files are protected while the phone is locked (D-330)
+Phone: an iPhone with a passcode set. First run the app tests on the phone:
+`testEachFileIsProtectedAndTheFolderIsOutOfBackup` must pass. Its device-only half reads each file's class and
+expects `FileProtectionType.complete`. Then, with a demo account's offline copy written, lock the phone and wait a
+minute. Read the files in `Library/Application Support/offline` from a connected Mac: Xcode's Devices window,
+Download Container.
+Expected:
+- each `offline-` file reads `NSFileProtectionComplete`;
+- while the phone is locked, the files' contents cannot be read;
+- the app, opened after the unlock, still has its copy.
+
+The simulator reports no protection class (nil in run 53101320387), so only the write's options are checked there.
