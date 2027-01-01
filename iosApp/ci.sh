@@ -83,26 +83,37 @@ print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + ("
 ' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"
 [ "$tests_status" -eq 0 ] || exit "$tests_status"
 
-# D-331: the demo picker's images from the render tests (the test plan's English and Arabic runs) are the AR/EN evidence
-# until I8b gives the launch screen words. They are exported from tests.xcresult and their names read from the manifest
-# written beside them; each English image needs its Arabic twin with a different SHA-256, and at least one pair must be found.
+# D-331: the render tests' images (the test plan's English and Arabic runs) are the AR/EN evidence until I8b gives the
+# launch screen words. They are exported from tests.xcresult and their names read from the manifest written beside them.
+# Every image named <name>_en or <name>_ar needs its twin, and the two must differ, unless the name is on the exact
+# same-by-design list below with its reason; a listed pair must still be exported whole, and at least one pair compared.
 render="$out/render"
 mkdir -p "$render"
 notice "xcresulttool" "$(xcrun xcresulttool version 2>&1 | head -1)"
 xcrun xcresulttool export attachments --path "$out/tests.xcresult" --output-path "$render"
 python3 -c '
 import hashlib, json, os, re, sys
+same_by_design = {
+    # a school role step draws in that school language and direction, whatever the app language (D-346)
+    "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",
+    "demo_picker_arabic_light", "demo_picker_arabic_dark",
+    # the demo shell draws in its school language and direction, whatever the app language (D-348)
+    "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",
+    "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
+    "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",
+}
 folder = sys.argv[1]
 manifest = os.path.join(folder, "manifest.json")
 if not os.path.isfile(manifest):
     sys.exit("::error title=Screenshot pairs::no manifest.json was written")
-images, problems, fields = {}, [], set()
+images, problems, fields, other = {}, [], set(), []
 for test in json.load(open(manifest)):
     for item in test.get("attachments", []):
         fields.update(item)
         shown, kept = item.get("suggestedHumanReadableName", ""), item.get("exportedFileName", "")
-        m = re.match(r"(demo_picker_[a-z]+_(?:light|dark))_(en|ar)(?![a-z])", shown)
+        m = re.match(r"(.+)_(en|ar)(?=$|[_.])", shown)
         if not m:
+            other.append(shown)
             continue
         path = os.path.join(folder, kept)
         if not kept or not os.path.isfile(path):
@@ -115,13 +126,19 @@ pairs = 0
 for stem, twins in sorted(images.items()):
     if set(twins) != {"en", "ar"}:
         problems.append(stem + ": no " + ("ar" if "en" in twins else "en") + " twin")
+    elif stem in same_by_design:
+        print("::notice title=Screenshot pair::" + stem + ": same by design, not compared; en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])
     elif twins["en"] == twins["ar"]:
         problems.append(stem + ": en and ar are the same image, sha256 " + twins["en"])
     else:
         pairs += 1
         print("::notice title=Screenshot pair::" + stem + ": en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])
+for stem in sorted(same_by_design - set(images)):
+    problems.append(stem + ": on the same-by-design list but not exported")
+if other:
+    print("::notice title=Screenshot pairs::not in a language pair: " + ", ".join(sorted(other)))
 if pairs < 1:
-    problems.append("no en and ar pair found; the manifest gave the fields " + ", ".join(sorted(fields)))
+    problems.append("no en and ar pair compared; the manifest gave the fields " + ", ".join(sorted(fields)))
 for problem in problems:
     print("::error title=Screenshot pairs::" + problem)
 sys.exit(1 if problems else 0)
