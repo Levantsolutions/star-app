@@ -22,14 +22,14 @@ class LanguagePickTest {
 
     @Test
     fun sameAsPhoneInADemoFollowsThePhoneOnlyWhenNothingWasChosen() {
-        // MainActivity.kt:316: `if (c == null && chosen == null) demoFollowsPhone = true else setLanguage(c)`
+        // MainActivity.kt:317: `if (c == null && chosen == null) demoFollowsPhone = true else setLanguage(c)`
         assertEquals(LanguagePickOutcome.FOLLOW_PHONE_IN_DEMO, languagePick(pickTag = null, keptTag = null, inDemo = true))
         assertEquals(LanguagePickOutcome.KEEP, languagePick(pickTag = null, keptTag = "fr", inDemo = true))
         for (tag in APP_LANGUAGE_TAGS) {
             assertEquals(LanguagePickOutcome.KEEP, languagePick(pickTag = tag, keptTag = null, inDemo = true))
             assertEquals(LanguagePickOutcome.KEEP, languagePick(pickTag = tag, keptTag = "ar", inDemo = true))
         }
-        // MainActivity.kt:303: outside a demo every pick is kept (setLanguage), "Same as phone" removing the kept one.
+        // MainActivity.kt:304: outside a demo every pick is kept (setLanguage), "Same as phone" removing the kept one.
         assertEquals(LanguagePickOutcome.KEEP, languagePick(pickTag = null, keptTag = null, inDemo = false))
         assertEquals(LanguagePickOutcome.KEEP, languagePick(pickTag = "de", keptTag = null, inDemo = false))
     }

@@ -2,7 +2,7 @@ import StarCore
 import SwiftUI
 
 /// I9c1 (D-351): the language picked under More > Language, kept on this phone in the Keychain's choices store (the
-/// liaison's ruling 2), Android's `language` preference (MainActivity.kt:295). A kept value is one of the four tags;
+/// liaison's ruling 2), Android's `language` preference (MainActivity.kt:296). A kept value is one of the four tags;
 /// anything else, nothing kept, or a Keychain that cannot tell is "Same as phone", and reading writes nothing.
 enum StarLanguageKeep {
     /// The kept language, or nil for "Same as phone".
@@ -21,7 +21,7 @@ enum StarLanguageKeep {
         StarLanguageKeep.reading(StarSecureStore(store: StarStoreName.choices).read(StarStoreEntry.chosenLanguage))
     }
 
-    /// Keeps [pick] as Android's setLanguage does (MainActivity.kt:295): a language is saved by its tag, "Same as
+    /// Keeps [pick] as Android's setLanguage does (MainActivity.kt:296): a language is saved by its tag, "Same as
     /// phone" removes the kept one.
     static func keep(_ pick: StarLanguage?) -> Bool {
         let place: StarSecureStore = StarSecureStore(store: StarStoreName.choices)
@@ -34,7 +34,7 @@ enum StarLanguageKeep {
 
 /// The app's language on this phone (D-351): the one picked under More > Language, and the demo school whose demo
 /// follows the phone for now ("Same as phone" picked in a demo while nothing was picked, never kept; Android's
-/// demoFollowsPhone, MainActivity.kt:309, which another school or leaving the demo ends).
+/// demoFollowsPhone, MainActivity.kt:310, which another school or leaving the demo ends).
 @MainActor
 final class StarLanguageHold: ObservableObject {
     @Published private(set) var picked: StarLanguage?
@@ -52,7 +52,7 @@ final class StarLanguageHold: ObservableObject {
     }
 
     /// A pick on the Language screen, inside the demo of [demoSchool] or outside any demo (nil): the shared core's
-    /// rule (LanguagePick.kt, Android's MainActivity.kt:303 and :316) says whether it is kept.
+    /// rule (LanguagePick.kt, Android's MainActivity.kt:304 and :317) says whether it is kept.
     func choose(_ pick: StarLanguage?, inDemoOf: String?) {
         let verdict: LanguagePickOutcome = LanguagePickKt.languagePick(pickTag: pick?.rawValue, keptTag: picked?.rawValue,
                                                                        inDemo: inDemoOf != nil)
@@ -69,7 +69,7 @@ final class StarLanguageHold: ObservableObject {
 
     /// The demo's school changed, a demo left included (R2's M1 on #284): "Same as phone" lasts while the same school
     /// is in use, so another school, or the same one opened again, shows its own language again, as Android's
-    /// `LaunchedEffect(demoSchool) { demoFollowsPhone = false }` (MainActivity.kt:402).
+    /// `LaunchedEffect(demoSchool) { demoFollowsPhone = false }` (MainActivity.kt:403).
     func demoSchoolChanged() {
         phoneFollowedAt = nil
     }

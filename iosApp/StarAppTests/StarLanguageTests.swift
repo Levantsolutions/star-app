@@ -39,7 +39,7 @@ final class StarLanguageTests: XCTestCase {
         let (hold, kept) = counting()
         hold.choose(StarLanguage.german, inDemoOf: nil)
         XCTAssertEqual(StarLanguage.german, hold.picked)
-        hold.choose(nil, inDemoOf: nil)  // MainActivity.kt:303: "Same as phone" removes the kept one
+        hold.choose(nil, inDemoOf: nil)  // MainActivity.kt:304: "Same as phone" removes the kept one
         XCTAssertNil(hold.picked)
         XCTAssertEqual([StarLanguage.german, nil], kept())
     }
@@ -49,7 +49,7 @@ final class StarLanguageTests: XCTestCase {
         let app: StarLanguage = StarWords.appLanguage()
         let other: DemoSchoolRow = app == StarLanguage.french ? arabicSchool : lycee
         XCTAssertNotNil(hold.demoShown(other))  // the school's language, which is not the app's
-        hold.choose(nil, inDemoOf: other.id)  // MainActivity.kt:316: nothing chosen, so the demo follows the phone
+        hold.choose(nil, inDemoOf: other.id)  // MainActivity.kt:317: nothing chosen, so the demo follows the phone
         XCTAssertEqual([], kept())
         XCTAssertNil(hold.picked)
         XCTAssertNil(hold.demoShown(other))
@@ -81,7 +81,7 @@ final class StarLanguageTests: XCTestCase {
     }
 
     /// R2's M1 on #284: a demo's "Same as phone" ends when the demo's school changes, leaving the demo included, as
-    /// Android's LaunchedEffect(demoSchool) (MainActivity.kt:402).
+    /// Android's LaunchedEffect(demoSchool) (MainActivity.kt:403).
     func testSameAsPhoneEndsWhenTheDemosSchoolChanges() {
         let (hold, kept) = counting()
         let school: StarLanguage? = StarLanguage.school(lycee.languageTag)

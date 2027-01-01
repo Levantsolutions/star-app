@@ -7785,7 +7785,7 @@ class D351LanguageTest(unittest.TestCase):
         for key in ("language_system", "settings_language", "language_note"):
             self.assertIn(f'name="{key}"', common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml"))
 
-    # The liaison's ruling on MainActivity.kt:316: it stays in I9c1, and the core's copy of its pick rule is pinned to it
+    # The liaison's ruling on MainActivity.kt:317: it stays in I9c1, and the core's copy of its pick rule is pinned to it
     # by the texts of both, so neither changes without the other; I9c3 may route it through the core.
     ANDROID_PICK = "onChoose = { c -> if (c == null && chosen == null) demoFollowsPhone = true else setLanguage(c) },"
     CORE_PICK = ("if (inDemo && pickTag == null && keptTag == null) LanguagePickOutcome.FOLLOW_PHONE_IN_DEMO "

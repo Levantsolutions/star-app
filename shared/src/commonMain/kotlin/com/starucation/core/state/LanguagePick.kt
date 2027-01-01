@@ -15,7 +15,7 @@ val APP_LANGUAGE_TAGS: List<String> = listOf("en", "ar", "fr", "de")
 fun demoLanguageTag(keptTag: String?, showingTag: String, schoolTag: String?): String? =
     if (keptTag != null) null else schoolTag?.takeIf { it in APP_LANGUAGE_TAGS && it != showingTag }
 
-/** What a pick on the Language screen does (Android's MainActivity.kt:303 and :316). */
+/** What a pick on the Language screen does (Android's MainActivity.kt:304 and :317). */
 enum class LanguagePickOutcome {
     /** "Same as phone" picked inside a demo while nothing was chosen: the demo follows the phone, never saved. */
     FOLLOW_PHONE_IN_DEMO,
