@@ -328,6 +328,7 @@ and unlock it.
 Expected:
 - the system's prompt appears, and the data key opens only after it;
 - cancelling the prompt opens nothing and offers signing in again;
-- after the passcode is removed and set again, the old data key does not open, and the app asks to sign in.
+- when the passcode is removed the key goes: unwrap returns nil, and the app asks to sign in; after a passcode is set
+  again, the old data key still does not open.
 This also settles whether decryption in the Secure Enclave needs `.privateKeyUsage` (Unverified): if the unwrap fails
 with the key present, report the error text.
