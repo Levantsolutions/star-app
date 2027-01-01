@@ -7584,8 +7584,19 @@ class D339RequestHoldTest(unittest.TestCase):
         for line in ("typealias Wire = HttpTransport", "internal typealias Wire = com.starucation.core.net.HttpTransport",
                      "import com.starucation.core.net.HttpTransport as Wire"):
             self.planted(self.OTHER, None, line + "\ninternal object Leaky : Wire { }", alias)
+        # R3's N1 on #294: a sub-interface (refused where it is declared, whatever implements it) and a generic class
+        for line in ("internal interface Wire : HttpTransport\ninternal object Leaky : Wire { }",
+                     "internal fun interface Wire2 : HttpTransport",
+                     "internal interface Wire3 : Foo, com.starucation.core.net.HttpTransport { }",
+                     "internal class G<T> : HttpTransport where T : Any { }",
+                     "internal class G2<T : List<Int>> : HttpTransport { }",
+                     "internal object Named : HttpTransport"):
+            self.planted(self.OTHER, None, line, "makes a transport of its own")
         files = self.files()
-        files[self.OTHER] += "\nimport com.starucation.core.net.HttpTransport\nprivate fun pass(t: HttpTransport) = t\n"
+        files[self.OTHER] += ("\nimport com.starucation.core.net.HttpTransport\nprivate fun pass(t: HttpTransport) = t\n"
+                              "internal class Box<T : Any>(val t: T) : Comparable<Box<T>> { }\n"
+                              "internal interface Plain : Comparable<Plain> where Plain : Any\n"
+                              "internal class Holder<T>(val t: HttpTransport) { }\n")
         self.assertEqual([], manifest_gate.ios_request_hold_problems(files))
         self.planted(self.OTHER, None, "val allowed = IOS_REQUESTS_ALLOWED", "names IOS_REQUESTS_ALLOWED 1 time(s)")
         self.planted(self.OTHER, None, "fun early() = StarCoreBridge.transport()", "calls StarCoreBridge.transport() 1 time(s)")

@@ -2136,10 +2136,13 @@ def ios_request_hold_problems(files: dict) -> list:
             out.append(f"{name}: names IOS_REQUESTS_ALLOWED {uses} time(s); it is declared in IosRequests.kt and read at "
                        f"transport() alone (D-339)")
         # no other transport in the iOS sources: no class or object of HttpTransport but HeldTransport
-        # a supertype position: after a class's constructor `)`, after `object Name` or `class Name`, or an anonymous
-        # `object :`, possibly after other supertypes, and followed by `,`, `{`, a delegation `by`, a `where` or the
-        # line's end; a parameter or a return type is never one
-        made = re.findall(r"(?:\)|\b(?:object|class)\s+(\w+)|\bobject)\s*:\s*(?:[\w.<>?*]+\s*(?:\([^)]*\))?\s*,\s*)*"
+        # a supertype position: after a class's constructor `)`, after `object Name`, `class Name` or `interface Name`
+        # (which reads a `fun interface` too, and a type's own `<...>`, one level nested), or an anonymous `object :`, possibly
+        # after other supertypes, and followed by `,`, `{`, a delegation `by`, a `where` or the line's end; a parameter
+        # or a return type is never one. An interface of HttpTransport is a transport for whatever implements it, so it
+        # is refused where it is declared, as an abstract base is (R3's N1 on #294)
+        made = re.findall(r"(?:\)|\b(?:interface|object|class)\s+(\w+)(?:\s*<(?:[^<>]|<[^<>]*>)*>)?|\bobject)"
+                          r"\s*:\s*(?:[\w.<>?*]+\s*(?:\([^)]*\))?\s*,\s*)*"
                           r"(?:com\.starucation\.core\.net\.)?HttpTransport\b\s*(?=[,{]|by\b|where\b|$)", kept, re.M)
         # nor HttpTransport under another name, which the supertype reading would not know (R3's L1 on #294)
         if re.search(r"\btypealias\s+\w+(?:\s*<[^>]*>)?\s*=\s*(?:com\.starucation\.core\.net\.)?HttpTransport\b", kept) or \
