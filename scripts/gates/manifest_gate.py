@@ -1078,6 +1078,9 @@ def main() -> None:
     problems += ios_config_swift_problems({name: read_text(path) for name, path in files.items()
                                            if name.startswith("iosApp/") and name.endswith(".swift")})
     problems += ios_record_problems({name: read_text(path) for name, path in files.items() if name in IOS_RECORD_FILES})
+    problems += ios_request_hold_problems({name: read_text(path) for name, path in files.items()
+                                           if (name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt"))
+                                           or (name.startswith("iosApp/") and name.endswith(".swift"))})
     problems += ios_language_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_appearance_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     problems += ios_onboarding_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
@@ -2086,6 +2089,71 @@ def ios_record_problems(files: dict) -> list:
                 out.append(f"{name}: {label!r} cites no decision (D-336)")
             for d in sorted(cited - taken):
                 out.append(f"{name}: {label!r} cites {d}, which is no row of DECISIONS.md (D-336)")
+    return out
+
+
+# D-339 (I8b1a, the liaison's rulings): no request leaves an iOS build until the owner says yes. One compile-time
+# constant, off, read at the one transport choke point alone; while off, the transport is HeldTransport, which opens
+# nothing; no other transport is made in the iOS sources; the graph's default reaches the choke point; the app's Swift
+# names none of it.
+IOS_REQUESTS_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosRequests.kt"
+IOS_BRIDGE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
+IOS_REQUESTS_OFF = "const val IOS_REQUESTS_ALLOWED = false"
+IOS_HELD_TRANSPORT = ("internal object HeldTransport : HttpTransport { override suspend fun execute(request: HttpRequest): "
+                      "HttpResponse = throw NetworkUnavailable() }")
+IOS_HOLD_CHOKE = ("fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); "
+                  "false -> HeldTransport }")
+IOS_GRAPH_TRANSPORT = "private val transport: () -> HttpTransport = { StarCoreBridge.transport() },"
+
+
+def ios_request_hold_problems(files: dict) -> list:
+    """The hold switch (D-339). [files]: path to text for shared/'s main Kotlin and iosApp/'s Swift."""
+    held = files.get(IOS_REQUESTS_FILE)
+    if held is None and IOS_BRIDGE_FILE not in files:
+        return []
+    out = []
+    code = " ".join(code_only(held or "").split())
+    if code.count(IOS_REQUESTS_OFF) != 1 or code.count(IOS_HELD_TRANSPORT) != 1:
+        out.append(f"{IOS_REQUESTS_FILE}: requests are held, by the one constant set to false and the transport that opens "
+                   f"nothing (D-339)")
+    bridge = " ".join(code_only(files.get(IOS_BRIDGE_FILE) or "").split())
+    if bridge.count(IOS_HOLD_CHOKE) != 1:
+        out.append(f"{IOS_BRIDGE_FILE}: transport() is the one choke point, held while requests are held (D-339)")
+    graph = " ".join(code_only(files.get(IOS_GRAPH_FILE) or "").split())
+    if graph.count(IOS_GRAPH_TRANSPORT) != 1:
+        out.append(f"{IOS_GRAPH_FILE}: the graph's default transport is StarCoreBridge.transport(), the held choke point (D-339)")
+    for name, text in sorted(files.items()):
+        if name.endswith(".swift"):
+            if name.startswith("iosApp/StarApp/") and re.search(
+                    r"(?<![\w$])(IOS_REQUESTS_ALLOWED|HeldTransport|IosRequestsKt|transport)(?![\w$])", swift_code_text(text or "")):
+                out.append(f"{name}: names the transport or the hold switch; requests are held in the shared core alone (D-339)")
+            continue
+        if not (name.startswith("shared/src/iosMain/") or name.startswith("shared/src/appleMain/")):
+            continue
+        kept = code_only(text)
+        uses = len(re.findall(r"(?<![\w$])IOS_REQUESTS_ALLOWED(?![\w$])", kept))
+        if uses != {IOS_REQUESTS_FILE: 1, IOS_BRIDGE_FILE: 1}.get(name, 0):
+            out.append(f"{name}: names IOS_REQUESTS_ALLOWED {uses} time(s); it is declared in IosRequests.kt and read at "
+                       f"transport() alone (D-339)")
+        # no other transport in the iOS sources: no class or object of HttpTransport but HeldTransport
+        # a supertype position: after a class's constructor `)`, after `object Name`, `class Name` or `interface Name`
+        # (which reads a `fun interface` too, and a type's own `<...>`, one level nested), or an anonymous `object :`, possibly
+        # after other supertypes, and followed by `,`, `{`, a delegation `by`, a `where` or the line's end; a parameter
+        # or a return type is never one. An interface of HttpTransport is a transport for whatever implements it, so it
+        # is refused where it is declared, as an abstract base is (R3's N1 on #294)
+        made = re.findall(r"(?:\)|\b(?:interface|object|class)\s+(\w+)(?:\s*<(?:[^<>]|<[^<>]*>)*>)?|\bobject)"
+                          r"\s*:\s*(?:[\w.<>?*]+\s*(?:\([^)]*\))?\s*,\s*)*"
+                          r"(?:com\.starucation\.core\.net\.)?HttpTransport\b\s*(?=[,{]|by\b|where\b|$)", kept, re.M)
+        # nor HttpTransport under another name, which the supertype reading would not know (R3's L1 on #294)
+        if re.search(r"\btypealias\s+\w+(?:\s*<[^>]*>)?\s*=\s*(?:com\.starucation\.core\.net\.)?HttpTransport\b", kept) or \
+                re.search(r"^\s*import\s+com\.starucation\.core\.net\.HttpTransport\s+as\b", kept, re.M):
+            out.append(f"{name}: names HttpTransport by another name; the iOS sources name it by its own (D-339)")
+        others = [m for m in made if m != "HeldTransport"] if name == IOS_REQUESTS_FILE else made
+        if others:
+            out.append(f"{name}: makes a transport of its own; the iOS sources reach the network through transport() alone (D-339)")
+        calls = len(re.findall(r"(?<![\w$])StarCoreBridge\s*\.\s*transport\s*\(", kept))
+        if calls != (1 if name == IOS_GRAPH_FILE else 0):
+            out.append(f"{name}: calls StarCoreBridge.transport() {calls} time(s); the graph's default alone calls it (D-339)")
     return out
 
 if __name__ == "__main__":

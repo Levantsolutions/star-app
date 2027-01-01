@@ -1320,7 +1320,9 @@ KEEP_NOTHING_DARWIN = (
     "setURLCache(null) setRequestCachePolicy(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData) "
     "setHTTPCookieStorage(null) setHTTPShouldSetCookies(false) setURLCredentialStorage(null) } }")
 DARWIN_CREATE = "HttpClientEngine = Darwin.create {"
-DARWIN_TRANSPORT = "fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)"
+# D-339: the transport is the held one while requests are held; KtorTransport stands only inside this when
+DARWIN_TRANSPORT = ("fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); "
+                    "false -> HeldTransport }")
 DARWIN_IMPORTS = frozenset({"import io.ktor.client.engine.darwin.Darwin", "import com.starucation.core.net.ktor.KtorTransport"})
 KTOR_CLASS = "class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientConfig<*>.() -> Unit = {}) : HttpTransport {"
 KTOR_CLIENT = "private val client = HttpClient(engine) {"
