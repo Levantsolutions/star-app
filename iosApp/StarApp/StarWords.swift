@@ -68,6 +68,15 @@ enum StarWords {
         return answer(found, key.rawValue)
     }
 
+    /// A count's plural pattern in [pick]'s language from its compiled table, or nil (D-347: StarCounts in a shown
+    /// language, so a demo school's count has its words and its plural rule).
+    static func countPattern(_ key: StarCountKey, _ pick: StarLanguage) -> String? {
+        let tongue: String = pick.rawValue
+        let folder: String? = Bundle.main.path(forResource: tongue, ofType: "lproj")
+        let found: String? = folder.flatMap { place in Bundle(path: place) }?.localizedString(forKey: key.rawValue, value: nil, table: nil)
+        return answer(found, key.rawValue)
+    }
+
     /// The words in the app's own language, or nil.
     static func own(_ key: StarWordKey) -> String? {
         let found: String = Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
