@@ -6902,6 +6902,14 @@ class D330EncryptedFilesTest(unittest.TestCase):
                 self.assertIn(self.PIN, found)
         found = self.found("        return (try? sealed.write(", "        try? sealed.write(to: file)\n        return (try? sealed.write(")
         self.assertIn(rule, found)
+        # R3's D-L1 on #278: each of the rule's per-term counts, on its own (no other term changes)
+        clear = "    func clear() {\n"
+        for extra in ("        _ = StarEncryptedFiles.writeOptions\n",
+                      "        _ = Data.WritingOptions.atomic\n",
+                      "        _ = Data.WritingOptions.completeFileProtection\n"):
+            with self.subTest(extra=extra):
+                found = self.found(clear, clear + extra)
+                self.assertIn(rule, found)
 
     def test_the_folder_is_out_of_backup(self):
         found = self.found("        values.isExcludedFromBackup = true\n", "")
