@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 
 /** D-350: one school clock on AppPlatform, the system's by default, behind the demo's day and the shell's greeting. */
 class AppModelClockTest {
-    /** Tuesday 5 January 2027, 16:30 UTC: 08:30 that morning at the River school, in Vancouver. */
+    /** Tuesday 5 January 2027, 16:30 UTC: that morning at the River school, in Vancouver (the date, by any offset). */
     private val fixedAt = 1_799_166_600_000L
     private val fixed = schoolClockAt { fixedAt }
     private val thread = object : StoreThread { override suspend fun <T> run(block: () -> T): T = block() }

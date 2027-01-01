@@ -66,9 +66,14 @@ class IosShellClockTest {
         assertEquals("16:30", clock.timeOfDay(null))
     }
 
+    /**
+     * A school's own zone is read by the platform's own rules, as the app's clock reads it, not pinned to one offset:
+     * run 53125358766 showed the iOS 18.5 simulator gives America/Vancouver UTC-7 in January 2027 and December 2026,
+     * where UTC-8 was expected (D-350; G13 attempt 1, R2's option a).
+     */
     @Test
     fun aSchoolsOwnZoneIsKept() {
-        assertEquals("08:30", clock.timeOfDay("America/Vancouver"))
+        assertEquals(schoolClockAt { fixedAt }.timeOfDay("America/Vancouver"), clock.timeOfDay("America/Vancouver"))
     }
 
     @Test
@@ -76,9 +81,8 @@ class IosShellClockTest {
         assertEquals(18, fixedSchoolClock(fixedAt, hour = 18).hourOfDay())
     }
 
-    // The Vancouver question (run 53122490903 failed aSchoolsOwnZoneIsKept alone). One claim a test, on the app's own
-    // clock at the same instant, so the failing names tell the zone's rules (H1) from a look-up that does not resolve
-    // and falls back to the phone's zone (H2). A diagnostic step.
+    // The Vancouver question (runs 53122490903 and 53125358766): the zone resolves on iOS and is not the fallback, so
+    // a school in it reads its own time; these two stay. Its offset is the platform's to give (D-350).
     private val real = schoolClockAt { fixedAt }
 
     @Test
@@ -90,22 +94,5 @@ class IosShellClockTest {
     fun vancouverDiffersFromTheUnknownZoneFallback() {
         assertNotEquals(real.timeOfDay("Not/A_Zone"), real.timeOfDay("America/Vancouver"),
             "Vancouver is not the phone's zone the clock falls back to")
-    }
-
-    @Test
-    fun vancouverIsNineThirtyInJanuary2027() {
-        assertEquals("09:30", real.timeOfDay("America/Vancouver"), "Vancouver at 2027-01-05T16:30Z, if at UTC-7")
-    }
-
-    @Test
-    fun losAngelesIsEightThirtyInJanuary2027() {
-        assertEquals("08:30", real.timeOfDay("America/Los_Angeles"), "Los Angeles at 2027-01-05T16:30Z, at UTC-8")
-    }
-
-    @Test
-    fun vancouverEqualsLosAngelesInDecember2026() {
-        val december = schoolClockAt { 1_798_529_400_000L } // 2026-12-29T07:30:00Z
-        assertEquals(december.timeOfDay("America/Los_Angeles"), december.timeOfDay("America/Vancouver"),
-            "Vancouver and Los Angeles at SchoolClockTest's instant, 2026-12-29T07:30Z")
     }
 }

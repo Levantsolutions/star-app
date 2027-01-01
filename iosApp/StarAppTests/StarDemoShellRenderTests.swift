@@ -12,8 +12,9 @@ import XCTest
 final class StarDemoShellRenderTests: XCTestCase {
     private var arabic: Bool { (ProcessInfo.processInfo.environment["STAR_EXPECTED_LANGUAGE"] ?? "en") == "ar" }
 
-    /// Tuesday 5 January 2027, 16:30 UTC (D-350; 08:30 at the River school): the demo's dates, its times and the
-    /// greeting's hour come from this one instant and hour, so every run draws the same pictures on any simulator.
+    /// Tuesday 5 January 2027, 16:30 UTC (D-350; 09:30 at the River school by iOS 18.5's zone data): the demo's dates,
+    /// its times and the greeting's hour come from this one instant and hour, so every run draws the same pictures on
+    /// any simulator.
     static let fixedAt: Int64 = 1_799_166_600_000
     /// The greeting's hour, fixed too: the app's comes from the phone's zone, which a simulator need not share.
     static let fixedHour: Int32 = 9
