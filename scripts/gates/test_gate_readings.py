@@ -7254,6 +7254,10 @@ class D334ConfigRunTest(unittest.TestCase):
 
     def test_the_real_files_pass(self):
         self.assertEqual([], manifest_gate.ios_config_run_problems(self.kotlin()))
+        swift = {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                 if common.rel(p).startswith("iosApp/") and common.rel(p).endswith(".swift")}
+        self.assertEqual([], manifest_gate.ios_config_swift_problems(swift))
+        self.assertEqual([], manifest_gate.ios_cover_problems({k: v for k, v in swift.items() if k.startswith("iosApp/StarApp/")}))
 
     def test_the_apps_run_is_the_unpinned_update_started_at_refresh_alone(self):
         self.planted(self.UPDATE, self.RUN, (
@@ -7264,7 +7268,11 @@ class D334ConfigRunTest(unittest.TestCase):
             ("return scope.async { update.runIfDue() }", "return scope.async { update.runIfDue() }.also { kotlinx.coroutines.runBlocking { it.await() } }"),
             ("private val scope = CoroutineScope(SupervisorJob() + background)",
              "private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)"),
-            ("    background: CoroutineDispatcher = Dispatchers.Default,\n", "    background: CoroutineDispatcher = Dispatchers.Main,\n")))
+            ("    background: CoroutineDispatcher = Dispatchers.Default,\n", "    background: CoroutineDispatcher = Dispatchers.Main,\n"),
+            # off the pinned background without naming the main thread
+            ("    background: CoroutineDispatcher = Dispatchers.Default,\n", "    background: CoroutineDispatcher = Dispatchers.IO,\n"),
+            ("private val scope = CoroutineScope(SupervisorJob() + background)",
+             'private val scope = CoroutineScope(SupervisorJob() + newSingleThreadContext("config"))')))
 
     def test_the_graph_reads_the_verified_config_alone(self):
         self.planted(self.GRAPH, self.READS, (
@@ -7311,6 +7319,10 @@ class D334ConfigRunTest(unittest.TestCase):
         rule = "the config run is asked at the process start and at each return to the foreground, once each"
         for old, new in (("        _ = IosConfig.shared.refresh()\n    }\n", "    }\n"),
                          ("            if next == .active {\n", "            if next != .background {\n"),
+                         # a call in another form, and the name held for a later call
+                         ("        _ = IosConfig.shared.refresh()\n    }\n", "        IosConfig.shared.run.refresh()\n    }\n"),
+                         ("        _ = IosConfig.shared.refresh()\n    }\n",
+                          "        _ = IosConfig.shared.refresh()\n        let later = IosConfig.shared.refresh\n    }\n"),
                          ("            if next == .active {\n                _ = IosConfig.shared.refresh()\n",
                           "            if next == .active {\n                _ = IosConfig.shared.refresh()\n                _ = IosConfig.shared.refresh()\n")):
             with self.subTest(new=new):
