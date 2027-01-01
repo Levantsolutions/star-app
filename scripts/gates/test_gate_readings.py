@@ -7412,6 +7412,8 @@ class D336IosRecordTest(unittest.TestCase):
                  "### 7.1 A focused field's keyboard in the snapshot (#272 review Z-L1, Unverified)", "cites no decision"),
                 # an unknown decision, in each file
                 (self.MASVS, "held by D-318's project pin. |", "held by D-999's project pin. |", "cites D-999, which is no row"),
+                # a decision DECISIONS.md names in passing but has no row for
+                (self.MASVS, "held by D-318's project pin. |", "held by D-222's project pin. |", "cites D-222, which is no row"),
                 (self.SECURITY, "| D-305, D-318 |", "| D-305, D-998 |", "cites D-998, which is no row"),
                 (self.DEVICE, "### 7.7 The Keychain is cleared after a reinstall (D-324, Unverified)",
                  "### 7.7 The Keychain is cleared after a reinstall (D-997, Unverified)", "cites D-997, which is no row")):
@@ -7421,6 +7423,11 @@ class D336IosRecordTest(unittest.TestCase):
                 docs[name] = docs[name].replace(old, new)
                 self.assertIn(f"{name}: ", self.found(docs))
                 self.assertIn(rule, self.found(docs))
+
+    def test_the_plant_decision_is_named_but_has_no_row(self):
+        decisions = self.docs()["docs/DECISIONS.md"]
+        self.assertIn("D-222", decisions)
+        self.assertNotIn("| D-222 |", decisions)
 
     def test_a_claim_of_certification_is_found_and_plain_evidence_is_not(self):
         for name, line in ((self.MASVS, "The iOS app is MASVS certified."), (self.MASVS, "This build passes MASVS L2."),
