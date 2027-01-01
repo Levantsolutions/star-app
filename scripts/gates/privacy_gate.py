@@ -1469,23 +1469,23 @@ SWIFT_ALLOWED_API = frozenset({
     "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await", "background",
     "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center",
     "children", "closeSubpath", "color", "colorScheme", "combine", "contains", "contentShape", "control",
-    "coordinator", "cornerRadius", "custom", "dark", "defaultLow", "delegate", "describing", "descriptor",
-    "destructive", "disabled", "ellipseIn", "end", "enumerated", "environment", "fill", "filter", "final",
-    "fixedSize", "focused", "font", "footnote", "forTextStyle", "foregroundColor", "frame", "from",
-    "generalCategory", "green", "headline", "heavy", "height", "horizontal", "iOS", "ignoresSafeArea", "infinity",
-    "insertText", "isEnabled", "isHeader", "isPresented", "isPressed", "isSecureTextEntry", "isStaticText", "label",
-    "largeTitle", "layoutDirection", "leading", "leftToRight", "length", "lineCap", "lineHeight", "lineSpacing",
-    "lineWidth", "locale", "location", "lowercaseLetter", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth",
-    "modifier", "modifierLetter", "move", "multilineTextAlignment", "never", "newPassword", "no", "none",
-    "notification", "offset", "oneTimeCode", "opacity", "otherLetter", "overlay", "padding", "password", "position",
-    "post", "properties", "radius", "rawValue", "red", "regular", "relativeTo", "removeAllActions",
-    "replacingCharacters", "resignFirstResponder", "rightToLeft", "round", "scaledFont", "scenePhase",
-    "selectedTextRange", "semibold", "sentences", "setContentCompressionResistancePriority", "shadow", "size",
-    "smartDashesType", "smartInsertDeleteType", "smartQuotesType", "spacing", "spellCheckingType", "standardEdit",
-    "start", "stroke", "subheadline", "systemName", "task", "text", "textColor", "textContentType",
-    "textDragInteraction", "textInputAutocapitalization", "textRange", "title2", "title3", "titlecaseLetter", "to",
-    "top", "tracking", "undoManager", "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim",
-    "vertical", "weight", "width", "with", "writingToolsBehavior", "x", "y",
+    "coordinator", "cornerRadius", "custom", "dark", "defaultLow", "delegate", "descriptor", "destructive",
+    "disabled", "ellipseIn", "end", "enumerated", "environment", "fill", "filter", "final", "fixedSize", "focused",
+    "font", "footnote", "forTextStyle", "foregroundColor", "frame", "from", "generalCategory", "green", "headline",
+    "heavy", "height", "horizontal", "iOS", "ignoresSafeArea", "infinity", "insertText", "isEnabled", "isHeader",
+    "isPresented", "isPressed", "isSecureTextEntry", "isStaticText", "label", "largeTitle", "layoutDirection",
+    "leading", "leftToRight", "length", "lineCap", "lineHeight", "lineSpacing", "lineWidth", "locale", "location",
+    "lowercaseLetter", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth", "modifier", "modifierLetter",
+    "move", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification", "offset", "oneTimeCode",
+    "opacity", "otherLetter", "overlay", "padding", "password", "position", "post", "properties", "radius",
+    "rawValue", "red", "regular", "relativeTo", "removeAllActions", "replacingCharacters", "resignFirstResponder",
+    "rightToLeft", "round", "scaledFont", "scenePhase", "selectedTextRange", "semibold", "sentences",
+    "setContentCompressionResistancePriority", "shadow", "size", "smartDashesType", "smartInsertDeleteType",
+    "smartQuotesType", "spacing", "spellCheckingType", "standardEdit", "start", "stroke", "subheadline",
+    "systemName", "task", "text", "textColor", "textContentType", "textDragInteraction",
+    "textInputAutocapitalization", "textRange", "title2", "title3", "titlecaseLetter", "to", "top", "tracking",
+    "undoManager", "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim", "vertical", "weight",
+    "width", "with", "writingToolsBehavior", "x", "y",
     # StarCore (the shared core, gated as Kotlin)
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag",
 })
@@ -1603,6 +1603,21 @@ SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
 # verbatim literal fails, a count included (`Text(verbatim: "\(n) new")`); a count goes through StarCounts, words
 # through the catalogue, and `verbatim:` takes a literal's fixed text or a value whole. Read on the code with the
 # strings' text blanked, so any literal (multi-line, raw, escaped) reads the same.
+# D-347 (the liaison's terms on R2's L2): the other readable ways a value becomes text, outside StarCounts.swift:
+# `String(...)` (or `String.init(...)`) of anything but a literal, and `.description` / `.debugDescription`. A form the
+# gate cannot read (a value made into text by the shared core and passed as a String) is recorded in D-347, not pinned.
+SWIFT_TEXT_OF_VALUE = re.compile(r"(?<![\w$.])String\s*(?:\.\s*init\s*)?\((?!\s*[\"#)])|"
+                                 r"\.\s*(debugDescription|description)(?![\w$])")
+# Each exemption is one exact text in one file, with its reason (and a test): never a path or a pattern.
+SWIFT_TEXT_OF_VALUE_EXCUSED = {
+    # StarDirection.plain rebuilds a person's own words without the bidi controls (Android's stripBidiControls): text
+    # made from text, never a count.
+    ("iosApp/StarApp/StarKit.swift", "String(words.unicodeScalars.filter { scalar in"),
+    # StarCounts' own formatting, the one place a count becomes words (D-344)
+    ("iosApp/StarApp/StarCounts.swift", "String(format: pattern, locale: digits, tally)"),
+    # The Keychain store (I5d, D-324) reads an item's bytes back as the text it saved: text, never a count
+    ("iosApp/StarApp/Platform/SecureStore.swift", "String(data: data, encoding: .utf8)"),
+}
 SWIFT_VERBATIM_LABEL = re.compile(r"(?<![\w$])verbatim\s*:")
 SWIFT_INTERPOLATION = re.compile(r"\\#*\(")
 
@@ -1811,10 +1826,10 @@ SWIFT_APP_LOCALS = frozenset({
     "make", "mark", "marked", "marker", "message", "middle", "mint", "n", "next", "note", "now", "offered",
     "onDrawn", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "pick", "picked", "place",
     "points", "publicKey", "r", "range", "reading", "replacementString", "row", "rows", "scalar", "scene", "scheme",
-    "school", "search", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft",
-    "solid", "span", "spoken", "star", "status", "store", "string", "strong", "style", "suggestedActions", "tally",
-    "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "values", "wght", "which", "window",
-    "wipe", "wordmark", "words",
+    "school", "search", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sizes", "sky",
+    "soft", "solid", "span", "spoken", "star", "status", "store", "string", "strong", "style", "suggestedActions",
+    "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "values", "wght", "which",
+    "window", "wipe", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -2252,6 +2267,13 @@ def swift_problems(r: str, source: str) -> list:
             line = plain.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a value interpolated into a string in app code: words come from StarWords, counts "
                        f"from StarCounts, a person's text whole (D-347)")
+        for m in SWIFT_TEXT_OF_VALUE.finditer(plain):
+            if any(r == where and source.startswith(text, m.start()) and source.count(text) == 1
+                   for where, text in SWIFT_TEXT_OF_VALUE_EXCUSED):
+                continue
+            line = plain.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: a value made into text in app code ({m.group(0).strip()}): a count goes through "
+                       f"StarCounts, words through StarWords, a person's text whole (D-347)")
         for at in swift_verbatim_values(plain):
             line = plain.count("\n", 0, at) + 1
             out.append(f"{r}:{line}: a value interpolated into verbatim text, which skips a count's plural form: a count "

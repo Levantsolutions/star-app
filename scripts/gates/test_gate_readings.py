@@ -6715,6 +6715,34 @@ class D347ShellTodayTest(unittest.TestCase):
             if r.startswith("iosApp/StarApp/") and r.endswith(".swift"):
                 self.assertFalse([x for x in privacy_gate.swift_problems(r, common.read_text(p)) if "interpolated into a string" in x], r)
 
+    def test_the_other_ways_a_value_becomes_text_fail(self):
+        head = "import SwiftUI\nstruct ShellView: View {\n    let n: Int = 3\n    var body: some View {\n        "
+        def found(body, r=self.SHELL):
+            return [p for p in privacy_gate.swift_problems(r, head + body + "\n    }\n}\n") if "made into text in app code" in p]
+        for body in ("let s = String(n)", "let s = String(describing: n)", "let s = String(reflecting: n)", "let s = String.init(n)",
+                     "let s = String ( n )", "let s = n.description", "let s = n.debugDescription", "let s = n . description",
+                     'let s = String(format: "%d", n)'):
+            with self.subTest(body=body):
+                self.assertTrue(found(body))
+        for body in ('let s = String("x")', "let s = String()", 'let s = String(#"x"#)', "let s = String(\n            \"x\")",
+                     "let s = descriptionOfThing"):
+            with self.subTest(body=body):
+                self.assertEqual([], found(body))
+        # Each exemption is its one exact text in its one file, once.
+        kit = "iosApp/StarApp/StarKit.swift"
+        kit_text = common.read_text(common.ROOT / kit)
+        self.assertEqual([], [p for p in privacy_gate.swift_problems(kit, kit_text) if "made into text" in p])
+        self.assertTrue(found("let s = String(words.unicodeScalars.filter { scalar in true })"))  # the same text elsewhere
+        second = kit_text.replace("    static func plain(", "    static func other(_ words: String) -> String {\n"
+                                  "        String(words.unicodeScalars.filter { scalar in true })\n    }\n\n    static func plain(", 1)
+        self.assertTrue([p for p in privacy_gate.swift_problems(kit, second) if "made into text" in p])
+        self.assertEqual(3, len(privacy_gate.SWIFT_TEXT_OF_VALUE_EXCUSED))
+        # The app's Swift as it stands has no other.
+        for p in common.tracked_files():
+            r = common.rel(p)
+            if r.startswith("iosApp/StarApp/") and r.endswith(".swift"):
+                self.assertFalse([x for x in privacy_gate.swift_problems(r, common.read_text(p)) if "made into text" in x], r)
+
     def test_a_count_takes_the_shown_language(self):
         counts = common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift")
         self.assertIn("static func words(_ key: StarCountKey, tally: Int, place: Locale, shown: StarLanguage? = nil)", counts)
