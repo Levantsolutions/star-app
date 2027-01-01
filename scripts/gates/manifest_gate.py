@@ -1412,10 +1412,11 @@ def ios_files_problems(files: dict) -> list:
 # with no prompt and the private half opens it. One ECIES algorithm, its name read in Apple's documentation, checked
 # before every use. No LocalAuthentication until I5f3, and no software key in app code: that is the test target's.
 IOS_LOCK_FILE = "iosApp/StarApp/Platform/LockKeys.swift"
+IOS_LOCK_TESTS = "iosApp/StarAppTests/StarLockKeysTests.swift"
 IOS_LOCK_SOURCE = (
-    'import Foundation import Security protocol StarLockKeyProvider: Sendable { func makeKey() async -> '
-    'Bool func wrap(_ dataKey: Data) async -> Data? func unwrap(_ wrapped: Data) async -> Data? func '
-    'delete() async -> Bool } enum StarLockAlgorithm { static let wrapping: SecKeyAlgorithm = '
+    'import Foundation import Security protocol StarLockKeyProvider { func makeKey() -> Bool func wrap(_ '
+    'dataKey: Data) -> Data? func unwrap(_ wrapped: Data) -> Data? func delete() -> Bool } enum '
+    'StarLockAlgorithm { static let wrapping: SecKeyAlgorithm = '
     '.eciesEncryptionCofactorVariableIVX963SHA256AESGCM } final class StarEnclaveLockKey: '
     'StarLockKeyProvider { static let keyTag = Data("com.starucation.app.lock-key".utf8) private func '
     'query() -> [CFString: Any] { [kSecClass: kSecClassKey, kSecAttrApplicationTag: '
@@ -1424,20 +1425,19 @@ IOS_LOCK_SOURCE = (
     'search[kSecReturnRef] = true search[kSecMatchLimit] = kSecMatchLimitOne var found: CFTypeRef? guard '
     'SecItemCopyMatching(search as CFDictionary, &found) == errSecSuccess, let found else { return nil } '
     'guard CFGetTypeID(found) == SecKeyGetTypeID() else { return nil } return (found as! SecKey) } func '
-    'makeKey() async -> Bool { dispatchPrecondition(condition: .notOnQueue(.main)) if kept() != nil { '
-    'return true } guard let access = SecAccessControlCreateWithFlags(nil, '
+    'makeKey() -> Bool { guard !Thread.isMainThread else { return false } if kept() != nil { return true '
+    '} guard let access = SecAccessControlCreateWithFlags(nil, '
     'kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, [.privateKeyUsage, .userPresence], nil) else { '
     'return false } let privateAttributes: [CFString: Any] = [kSecAttrIsPermanent: true, '
     'kSecAttrApplicationTag: StarEnclaveLockKey.keyTag, kSecAttrAccessControl: access] let attributes: '
     '[CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256, '
     'kSecAttrTokenID: kSecAttrTokenIDSecureEnclave, kSecPrivateKeyAttrs: privateAttributes] return '
-    'SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil } func wrap(_ dataKey: Data) async -> '
-    'Data? { dispatchPrecondition(condition: .notOnQueue(.main)) return kept().flatMap { privateKey in '
-    'SecKeyCopyPublicKey(privateKey) }.flatMap { publicKey in StarEnclaveLockKey.sealing(dataKey, '
-    'publicKey) } } func unwrap(_ wrapped: Data) async -> Data? { dispatchPrecondition(condition: '
-    '.notOnQueue(.main)) return kept().flatMap { privateKey in StarEnclaveLockKey.opening(wrapped, '
-    'privateKey) } } func delete() async -> Bool { dispatchPrecondition(condition: .notOnQueue(.main)) '
-    'let status = SecItemDelete(query() as CFDictionary) return status == errSecSuccess || status == '
+    'SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil } func wrap(_ dataKey: Data) -> Data? '
+    '{ kept().flatMap { privateKey in SecKeyCopyPublicKey(privateKey) }.flatMap { publicKey in '
+    'StarEnclaveLockKey.sealing(dataKey, publicKey) } } func unwrap(_ wrapped: Data) -> Data? { guard '
+    '!Thread.isMainThread else { return nil } return kept().flatMap { privateKey in '
+    'StarEnclaveLockKey.opening(wrapped, privateKey) } } func delete() -> Bool { let status = '
+    'SecItemDelete(query() as CFDictionary) return status == errSecSuccess || status == '
     'errSecItemNotFound } static func sealing(_ dataKey: Data, _ publicKey: SecKey) -> Data? { guard '
     'SecKeyIsAlgorithmSupported(publicKey, .encrypt, StarLockAlgorithm.wrapping) else { return nil } '
     'return SecKeyCreateEncryptedData(publicKey, StarLockAlgorithm.wrapping, dataKey as CFData, nil) as '
@@ -1481,10 +1481,11 @@ def ios_lock_problems(files: dict) -> list:
     if code.count(IOS_LOCK_ALGORITHM) != 1 or code.count("StarLockAlgorithm.wrapping") != 4 \
             or code.count("SecKeyIsAlgorithmSupported(") != 2 or code.count("ecies") != 1:
         out.append(f"{IOS_LOCK_FILE}: every seal and open uses the one algorithm, checked before each use (D-332)")
-    # the liaison's ruling (4): the provider's four calls are async, off the main actor, and each checks so
-    if code.count(") async -> ") != 8 or code.count("dispatchPrecondition(condition: .notOnQueue(.main))") != 4 \
-            or "protocol StarLockKeyProvider: Sendable {" not in code or "@MainActor" in code:
-        out.append(f"{IOS_LOCK_FILE}: every key call is async and runs off the main actor, and checks so (D-332)")
+    # the liaison's ruling b: making the key and opening the data key refuse the main thread, failing closed
+    if "func makeKey() -> Bool { guard !Thread.isMainThread else { return false }" not in code \
+            or "func unwrap(_ wrapped: Data) -> Data? { guard !Thread.isMainThread else { return nil }" not in code \
+            or code.count("isMainThread") != 2 or "async" in code or "@MainActor" in code:
+        out.append(f"{IOS_LOCK_FILE}: making the key and opening the data key refuse the main thread, failing closed (D-332)")
     if kept.count(IOS_LOCK_TAG) != 1 or code.count("StarEnclaveLockKey.keyTag") != 2:
         out.append(f"{IOS_LOCK_FILE}: the key is found by its one fixed tag (D-332)")
     for m in IOS_LOCK_NEVER.finditer(code):
@@ -1493,6 +1494,16 @@ def ios_lock_problems(files: dict) -> list:
     if kept != IOS_LOCK_SOURCE:
         at = next((k for k, (x, y) in enumerate(zip(kept, IOS_LOCK_SOURCE)) if x != y), min(len(kept), len(IOS_LOCK_SOURCE)))
         out.append(f"{IOS_LOCK_FILE}: must hold, as pinned, the whole file; it differs at: {kept[max(0, at - 30):at + 40]!r} (D-332)")
+    # the liaison's ruling d: a key is made (SecKeyCreateRandomKey) only here, with the Enclave's token, and in the test
+    # target's software key alone, nowhere else under iosApp/
+    for name, other in sorted(files.items()):
+        if name.endswith(".swift") and other and name not in (IOS_LOCK_FILE, IOS_LOCK_TESTS) \
+                and re.search(r"(?<![\w$])SecKeyCreateRandomKey(?![\w$])", swift_code_text(other)):
+            out.append(f"{name}: makes a key; a software key is StarLockKeysTests.swift's alone (the liaison's ruling d, D-332)")
+    tests = files.get(IOS_LOCK_TESTS)
+    if tests is not None and (swift_code_text(tests).count("SecKeyCreateRandomKey(") != 1
+                              or "kSecAttrTokenID" in tests.split("private final class StarSoftwareLockKey")[-1].split("\n    }\n")[0]):
+        out.append(f"{IOS_LOCK_TESTS}: the software P-256 key is made once, in StarSoftwareLockKey, with no token (D-332)")
     # no other app file makes or holds a key: a software key, or any SecKey, is the test target's alone
     for name, other in sorted(files.items()):
         if name.endswith(".swift") and other and name.startswith("iosApp/StarApp/") and name != IOS_LOCK_FILE \

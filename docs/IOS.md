@@ -282,6 +282,9 @@ Failed (HANDOFF "Report for each PR").
   files (D-330: the offline copy only, AES-GCM under a Keychain key; sealing each copy under the app lock, D-142, is
   I5f's) and I5f the app lock with LocalAuthentication (Q6), in three parts: I5f1 the Secure Enclave key (D-332), I5f2
   the lock's logic lifted to commonMain with the key per platform, I5f3 the prompt, the one usage text and the switch.
+  Conditions on I5f2 (D-332): makeKey is called only under the graph's accountLock, off the main thread, at one call site a
+  gate rule pins, with a test; the launch wipe after a reinstall deletes the lock key too, with a test. Before the first
+  TestFlight build (I18): read SecKey.h's comments on both ECIES variants, until then **Unverified** (section 9, item 16).
 - **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes). I6 is D-325: the store, the verifier through `SignatureVerifier` and the launch and foreground update, not wired yet (the step that first builds `IosAppGraph` from Swift wires them); no background run while Q5 is open.
 - **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML. I7a is D-340 (tokens, the type scale and the fonts); I7b is D-341 (the components); I7c is D-342 (the wording catalogue, generated from the Android XML).
 - **I8** Onboarding: welcome, sign-in, two-step, set-up, refusals, update required, demo picker. In parts (I2's chain since G8): I8a is D-345 (the app model and its iOS graph for the demo path); I8b the welcome and sign-in screens after I5d and I5e. I8b also adds the launch screenshots to the macOS job's en/ar pair check (D-331): until Welcome has its own view with words, the launch screen is the same image in both languages, and the demo picker's render images are the job's AR/EN evidence.

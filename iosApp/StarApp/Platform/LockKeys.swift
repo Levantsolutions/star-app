@@ -6,25 +6,26 @@ import Security
 /// private half opens it only after the system's own prompt (Face ID or Touch ID, then the passcode). The app holds one
 /// provider, and its only kind is the Secure Enclave's key: a phone that cannot make one has no lock key, and the lock
 /// then asks to sign in again (fail closed). A software key lives in the test target alone. No prompt is shown here and
-/// no usage text is added: that is I5f3's (Q6). Nothing is logged. Every call is async and runs off the main actor, as
-/// Apple's documentation asks of access-controlled keys ("may block execution on the main thread"), and each checks so.
-protocol StarLockKeyProvider: Sendable {
+/// no usage text is added: that is I5f3's (Q6). Nothing is logged. Making the key and opening the data key are background
+/// calls, as Apple's documentation asks of access-controlled keys ("may block execution on the main thread"): on the main
+/// thread they refuse, failing closed (the liaison's ruling b). Sealing and deleting show no prompt and may run anywhere.
+protocol StarLockKeyProvider {
     /// The key, made once when none is kept; false when it cannot be made (no Secure Enclave, no passcode, a Keychain
     /// that does not answer). Called only under the caller's lock (I5f2: the graph's account lock), so two first calls
     /// never make two keys; a key is found by its tag. A key that is gone (the passcode was removed) is made anew only
-    /// here, at the next sign-in's call, never to open an earlier data key.
-    func makeKey() async -> Bool
+    /// here, at the next sign-in's call, never to open an earlier data key. A background call: false on the main thread.
+    func makeKey() -> Bool
 
     /// [dataKey] sealed with the public half, with no prompt; nil when no key is kept or it does not seal.
-    func wrap(_ dataKey: Data) async -> Data?
+    func wrap(_ dataKey: Data) -> Data?
 
     /// The data key opened with the private half, after the system's prompt; nil when the prompt is cancelled or fails,
     /// the key is gone (the passcode was removed), or the data does not open. A nil is never retried with another key:
-    /// the lock asks to sign in again (D-142).
-    func unwrap(_ wrapped: Data) async -> Data?
+    /// the lock asks to sign in again (D-142). A background call: nil on the main thread.
+    func unwrap(_ wrapped: Data) -> Data?
 
     /// The key goes; true when none is kept afterwards.
-    func delete() async -> Bool
+    func delete() -> Bool
 }
 
 /// The one algorithm every seal and open uses, checked with SecKeyIsAlgorithmSupported before each use; its name is read
@@ -56,8 +57,10 @@ final class StarEnclaveLockKey: StarLockKeyProvider {
         return (found as! SecKey)
     }
 
-    func makeKey() async -> Bool {
-        dispatchPrecondition(condition: .notOnQueue(.main))
+    func makeKey() -> Bool {
+        guard !Thread.isMainThread else {
+            return false
+        }
         if kept() != nil {
             return true
         }
@@ -73,20 +76,20 @@ final class StarEnclaveLockKey: StarLockKeyProvider {
         return SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil
     }
 
-    func wrap(_ dataKey: Data) async -> Data? {
-        dispatchPrecondition(condition: .notOnQueue(.main))
-        return kept().flatMap { privateKey in SecKeyCopyPublicKey(privateKey) }.flatMap { publicKey in
+    func wrap(_ dataKey: Data) -> Data? {
+        kept().flatMap { privateKey in SecKeyCopyPublicKey(privateKey) }.flatMap { publicKey in
             StarEnclaveLockKey.sealing(dataKey, publicKey)
         }
     }
 
-    func unwrap(_ wrapped: Data) async -> Data? {
-        dispatchPrecondition(condition: .notOnQueue(.main))
+    func unwrap(_ wrapped: Data) -> Data? {
+        guard !Thread.isMainThread else {
+            return nil
+        }
         return kept().flatMap { privateKey in StarEnclaveLockKey.opening(wrapped, privateKey) }
     }
 
-    func delete() async -> Bool {
-        dispatchPrecondition(condition: .notOnQueue(.main))
+    func delete() -> Bool {
         let status = SecItemDelete(query() as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }

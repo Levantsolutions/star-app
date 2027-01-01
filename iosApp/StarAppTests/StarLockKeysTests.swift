@@ -6,14 +6,14 @@ import XCTest
 /// I5f1 (D-332, the liaison's rulings): the lock key's wrap and unwrap, run through the app's own sealing and opening on
 /// a software P-256 key, which lives in the test target alone (the app's one kind is the Secure Enclave's). On the
 /// simulator the Enclave's key is asked for too: it is made, and then it is the Enclave's and seals, or the provider says
-/// it cannot be and seals nothing; it never falls back to a software key. Every call runs off the main actor. Demo bytes
-/// only.
+/// it cannot be and seals nothing; it never falls back to a software key. Making and opening refuse the main thread.
+/// Demo bytes only.
 final class StarLockKeysTests: XCTestCase {
     /// The test target's key: the same contract on a software key kept in memory, never in the app.
-    private final class StarSoftwareLockKey: StarLockKeyProvider, @unchecked Sendable {
+    private final class StarSoftwareLockKey: StarLockKeyProvider {
         private var privateKey: SecKey?
 
-        func makeKey() async -> Bool {
+        func makeKey() -> Bool {
             if privateKey == nil {
                 let attributes: [CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256]
                 privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, nil)
@@ -21,15 +21,15 @@ final class StarLockKeysTests: XCTestCase {
             return privateKey != nil
         }
 
-        func wrap(_ dataKey: Data) async -> Data? {
+        func wrap(_ dataKey: Data) -> Data? {
             privateKey.flatMap { key in SecKeyCopyPublicKey(key) }.flatMap { key in StarEnclaveLockKey.sealing(dataKey, key) }
         }
 
-        func unwrap(_ wrapped: Data) async -> Data? {
+        func unwrap(_ wrapped: Data) -> Data? {
             privateKey.flatMap { key in StarEnclaveLockKey.opening(wrapped, key) }
         }
 
-        func delete() async -> Bool {
+        func delete() -> Bool {
             privateKey = nil
             return true
         }
@@ -37,69 +37,74 @@ final class StarLockKeysTests: XCTestCase {
 
     private let dataKey = Data((0 ..< 32).map { UInt8($0) })
 
-    override func tearDown() async throws {
-        _ = await StarEnclaveLockKey().delete()
-        try await super.tearDown()
+    override func tearDown() {
+        _ = StarEnclaveLockKey().delete()
+        super.tearDown()
     }
 
-    func testTheDataKeyRoundTrips() async {
+    /// [work] on a background thread, as the app calls the key (the liaison's ruling b), waited for here.
+    private func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await Task.detached { work() }.value
+    }
+
+    func testTheDataKeyRoundTrips() {
         let key = StarSoftwareLockKey()
-        let made = await key.makeKey()
+        let made = key.makeKey()
         XCTAssertTrue(made)
-        let wrapped = await key.wrap(dataKey)
+        let wrapped = key.wrap(dataKey)
         XCTAssertNotNil(wrapped)
         XCTAssertNotEqual(dataKey, wrapped)
-        let opened = await key.unwrap(wrapped ?? Data())
+        let opened = key.unwrap(wrapped ?? Data())
         XCTAssertEqual(dataKey, opened)
     }
 
-    func testEachSealIsFresh() async {
+    func testEachSealIsFresh() {
         let key = StarSoftwareLockKey()
-        let made = await key.makeKey()
+        let made = key.makeKey()
         XCTAssertTrue(made)
-        let first = await key.wrap(dataKey), second = await key.wrap(dataKey)
+        let first = key.wrap(dataKey), second = key.wrap(dataKey)
         XCTAssertNotNil(first)
         XCTAssertNotEqual(first, second, "a fresh ephemeral key each time")
     }
 
-    func testAnotherKeyOpensNothing() async {
+    func testAnotherKeyOpensNothing() {
         let mine = StarSoftwareLockKey(), other = StarSoftwareLockKey()
-        let madeMine = await mine.makeKey(), madeOther = await other.makeKey()
+        let madeMine = mine.makeKey(), madeOther = other.makeKey()
         XCTAssertTrue(madeMine && madeOther)
-        let wrapped = await mine.wrap(dataKey)
+        let wrapped = mine.wrap(dataKey)
         XCTAssertNotNil(wrapped)
-        let opened = await other.unwrap(wrapped ?? Data())
+        let opened = other.unwrap(wrapped ?? Data())
         XCTAssertNil(opened)
     }
 
-    func testATamperedSealOpensNothing() async throws {
+    func testATamperedSealOpensNothing() throws {
         let key = StarSoftwareLockKey()
-        let made = await key.makeKey()
+        let made = key.makeKey()
         XCTAssertTrue(made)
-        var wrapped = try XCTUnwrap(await key.wrap(dataKey))
+        var wrapped = try XCTUnwrap(key.wrap(dataKey))
         wrapped[wrapped.count - 1] ^= 0x01
-        let opened = await key.unwrap(wrapped)
+        let opened = key.unwrap(wrapped)
         XCTAssertNil(opened)
     }
 
-    func testAKeyThatIsGoneOpensNothing() async throws {
+    func testAKeyThatIsGoneOpensNothing() throws {
         let key = StarSoftwareLockKey()
-        let made = await key.makeKey()
+        let made = key.makeKey()
         XCTAssertTrue(made)
-        let wrapped = try XCTUnwrap(await key.wrap(dataKey))
-        let deleted = await key.delete()
+        let wrapped = try XCTUnwrap(key.wrap(dataKey))
+        let deleted = key.delete()
         XCTAssertTrue(deleted)
-        let opened = await key.unwrap(wrapped), resealed = await key.wrap(dataKey)
+        let opened = key.unwrap(wrapped), resealed = key.wrap(dataKey)
         XCTAssertNil(opened)
         XCTAssertNil(resealed)
     }
 
-    func testTheAlgorithmIsTheOneTheKeyTakes() async {
+    func testTheAlgorithmIsTheOneTheKeyTakes() {
         let key = StarSoftwareLockKey()
-        let made = await key.makeKey()
+        let made = key.makeKey()
         XCTAssertTrue(made)
         XCTAssertEqual(SecKeyAlgorithm.eciesEncryptionCofactorVariableIVX963SHA256AESGCM, StarLockAlgorithm.wrapping)
-        let wrapped = await key.wrap(dataKey)
+        let wrapped = key.wrap(dataKey)
         XCTAssertNotNil(wrapped)
     }
 
@@ -116,36 +121,43 @@ final class StarLockKeysTests: XCTestCase {
     }
 
     func testTheEnclaveKeyIsTheEnclavesOrSealsNothing() async {
-        let key = StarEnclaveLockKey()
-        let made = await key.makeKey()
+        let made = await offMain { StarEnclaveLockKey().makeKey() }
+        let wrapped = await offMain { StarEnclaveLockKey().wrap(Data((0 ..< 32).map { UInt8($0) })) }
         if made {
             // the liaison's ruling (3): a key that is made is the Secure Enclave's, and its public half seals
             XCTAssertEqual(kSecAttrTokenIDSecureEnclave as String, keptTokenID())
-            let again = await key.makeKey()
+            let again = await offMain { StarEnclaveLockKey().makeKey() }
             XCTAssertTrue(again, "a kept key is used again")
-            let wrapped = await key.wrap(dataKey)
             XCTAssertNotNil(wrapped, "the public half seals with no prompt")
         } else {
             XCTAssertNil(keptTokenID(), "no key is kept when none could be made")
-            let wrapped = await key.wrap(dataKey)
             XCTAssertNil(wrapped, "no Enclave key, so nothing is sealed: no software fallback")
         }
-        let deleted = await key.delete()
+        let deleted = await offMain { StarEnclaveLockKey().delete() }
         XCTAssertTrue(deleted)
-        let resealed = await key.wrap(dataKey)
+        let resealed = await offMain { StarEnclaveLockKey().wrap(Data([1])) }
         XCTAssertNil(resealed, "a deleted key seals nothing")
     }
 
-    /// The liaison's ruling (4): every call runs off the main actor. Called from the main actor here, each checks with
-    /// dispatchPrecondition, so a call that ran on the main queue would stop this test.
+    /// The liaison's ruling b: making the key and opening the data key refuse the main thread, failing closed, and work
+    /// from a background thread. On the simulator a key may not be made at all, so "works" is "the same answer as from a
+    /// background thread", and a made key proves it.
     @MainActor
-    func testEveryCallRunsOffTheMainActor() async {
+    func testMakingAndOpeningRefuseTheMainThread() {
         XCTAssertTrue(Thread.isMainThread)
         let key = StarEnclaveLockKey()
-        _ = await key.makeKey()
-        _ = await key.wrap(dataKey)
-        _ = await key.unwrap(Data([1, 2, 3]))
-        let deleted = await key.delete()
-        XCTAssertTrue(deleted)
+        XCTAssertFalse(key.makeKey(), "no key is made on the main thread")
+        XCTAssertNil(keptTokenID(), "and none is kept")
+        XCTAssertNil(key.unwrap(Data([1, 2, 3])), "nothing is opened on the main thread")
+    }
+
+    func testMakingAndOpeningWorkOffTheMainThread() async {
+        let onBackground = await offMain { Thread.isMainThread }
+        XCTAssertFalse(onBackground)
+        let made = await offMain { StarEnclaveLockKey().makeKey() }
+        XCTAssertEqual(made, keptTokenID() != nil, "made off the main thread exactly when a key is kept")
+        // a seal that does not open is refused off the main thread for its own reason, not for the thread
+        let opened = await offMain { StarEnclaveLockKey().unwrap(Data([1, 2, 3])) }
+        XCTAssertNil(opened)
     }
 }
