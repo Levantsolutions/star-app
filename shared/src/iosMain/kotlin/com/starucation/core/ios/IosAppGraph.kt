@@ -61,7 +61,7 @@ class IosAppGraph(
      * The process's one config run (D-334): the verified stored config the update-required read and the demo prefer.
      * An iOS build pins no keys (D-325), so nothing stored is used; a test passes its own.
      */
-    private val config: IosConfigRun = IosConfig.run,
+    internal val config: IosConfigRun = IosConfig.run,
 ) : AppServices {
     /** The app lock's data-key layer (I5f2a, D-333), Swift's StarLockLayer; null keeps no lock key. */
     private val lockLayer: LockLayerSeam? = lockRun.layer

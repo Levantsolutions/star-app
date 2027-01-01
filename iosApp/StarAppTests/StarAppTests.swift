@@ -88,5 +88,16 @@ final class StarAppTests: XCTestCase {
         XCTAssertFalse(verifier.verifyEd25519(publicKey: bytes(Self.key1), message: bytes(""), signature: bytes(Self.sig1PlusOrder)))
         XCTAssertFalse(verifier.verifyEd25519(publicKey: bytes(Self.key2), message: bytes(""), signature: bytes(Self.sig1)))
     }
+
+    /// I6b (D-334): the test host's launch asked the config run once at the process start (StarApp's init) and once at
+    /// its first activation (the phase's onChange), and nothing else asked it. The run is unpinned, so neither asked
+    /// anything of the network.
+    func testEachTriggerAsksTheConfigRunOnce() {
+        let run: IosConfigRun = IosConfig.shared.run
+        let asked = expectation(for: NSPredicate { _, _ in run.asked() >= 2 }, evaluatedWith: nil)
+        wait(for: [asked], timeout: 10)
+        XCTAssertEqual(2, run.asked(), "the process start and the first activation, once each")
+        XCTAssertNil(run.verified(), "an iOS build pins no keys: nothing stored is used")
+    }
 }
 

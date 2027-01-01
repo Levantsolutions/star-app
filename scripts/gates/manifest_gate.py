@@ -1075,6 +1075,8 @@ def main() -> None:
                                              if name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt")})
     problems += ios_config_run_problems({name: read_text(path) for name, path in files.items()
                                          if name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt")})
+    problems += ios_config_swift_problems({name: read_text(path) for name, path in files.items()
+                                           if name.startswith("iosApp/") and name.endswith(".swift")})
     finish("Manifest gate", problems)
 
 
@@ -1084,8 +1086,9 @@ def main() -> None:
 # pinned as written (comments blanked, white space collapsed), so a change to either is a reviewed change here.
 IOS_APP = "iosApp/StarApp/StarApp.swift"
 IOS_COVER_FILE = "iosApp/StarApp/ShellView.swift"
-IOS_APP_SCENE = ("@main struct StarApp: App { init() { StarSecureStore.prepare() StarCoverWindow.install() } "
-                 "var body: some Scene { WindowGroup { ShellRoot() } } } "
+IOS_APP_SCENE = ("@main struct StarApp: App { @Environment(\\.scenePhase) private var phase init() { StarSecureStore.prepare() "
+                 "StarCoverWindow.install() _ = IosConfig.shared.refresh() } var body: some Scene { WindowGroup { ShellRoot() } "
+                 ".onChange(of: phase) { next in if next == .active { _ = IosConfig.shared.refresh() } } } } "
                  "struct ShellRoot: View { @Environment(\\.scenePhase) private var phase var body: some View { "
                  "ShellView() .overlay { if phase != .active { ShellCover() } } } }")
 # #259 review (Z1): the pinned files hold no conditional compilation (an `#if false` branch could hold the pinned text
@@ -1227,7 +1230,8 @@ IOS_COVER_WINDOW_KEY = re.compile(r"(?<![\w$])(makeKeyAndVisible|makeKey|becomeK
                                   r"windows|keyWindow|isKeyWindow)(?![\w$])")
 IOS_COVER_WINDOW_LEVEL = "window.windowLevel = UIWindow.Level.alert + 1"
 IOS_COVER_WINDOW_ROOT = "window.rootViewController = UIHostingController(rootView: ShellCover())"
-IOS_COVER_WINDOW_INIT = re.compile(r"(?<![\w$])init\(\) \{ StarSecureStore\.prepare\(\) StarCoverWindow\.install\(\) \}")
+IOS_COVER_WINDOW_INIT = re.compile(r"(?<![\w$])init\(\) \{ StarSecureStore\.prepare\(\) StarCoverWindow\.install\(\) "
+                                   r"_ = IosConfig\.shared\.refresh\(\) \}")  # D-334: then the config run
 IOS_COVER_WINDOW_POST = re.compile(r"NotificationCenter\.default\.post\(name: UIScene\.(?:willDeactivate|didActivate|"
                                    r"didDisconnect)Notification, object: scene\)")
 
@@ -1720,13 +1724,15 @@ def merged_file_problems(merged: str) -> list:
 # run is the unpinned update (no keys, no store, no request); no main file makes another update or names the keys; the
 # run is started at refresh alone, on its background scope; the graph reads the verified config at two pinned places.
 IOS_CONFIG_UPDATE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigUpdate.kt"
-IOS_CONFIG_SHARED = "object IosConfig { val run: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() }) }"
+IOS_CONFIG_STORE_HOME_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigStore.kt"
+IOS_CONFIG_SHARED = ("object IosConfig { val run: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() }) fun refresh(): "
+                     "Deferred<UpdateSummary?> = run.refresh() }")
 IOS_CONFIG_UNPINNED = "fun unpinned(): IosConfigUpdate = IosConfigUpdate(store = null, updater = null, nowMillis = ::systemNowMillis)"
-IOS_CONFIG_REFRESH = "fun refresh(): Deferred<UpdateSummary?> = scope.async { update.runIfDue() }"
+IOS_CONFIG_REFRESH = "counting.withLock { refreshes++ } return scope.async { update.runIfDue() }"
 IOS_CONFIG_SCOPE = "private val scope = CoroutineScope(SupervisorJob() + background)"
 IOS_CONFIG_BACKGROUND = "background: CoroutineDispatcher = Dispatchers.Default,"
 IOS_CONFIG_GRAPH_TERMS = (
-    "private val config: IosConfigRun = IosConfig.run,",
+    "internal val config: IosConfigRun = IosConfig.run,",
     "val min = config.verified()?.config?.minAppVersionIos ?: return false",
     "return runCatching { AppVersion.parse(appVersion) < min }.getOrDefault(false)",
     'override fun demoDataset(): DemoDataset = checkNotNull(config.verified()?.demo ?: bundledDemo) { "no demo in this build" }',
@@ -1768,8 +1774,37 @@ def ios_config_run_problems(files: dict) -> list:
             out.append(f"{name}: makes a config update or run; the app's one is IosConfig's unpinned run (D-334)")
         if len(re.findall(r"(?<![\w$])runIfDue(?![\w$])", kept)) != (2 if mine else 0):
             out.append(f"{name}: runs the config update; it runs at IosConfigRun.refresh alone (D-334)")
+        if len(re.findall(r"(?<![\w$])refresh(?![\w$])", kept)) != (3 if mine else 0):
+            out.append(f"{name}: names refresh; the config run's refresh is IosConfigUpdate.kt's alone, called by StarApp (D-334)")
+        # the liaison's condition: nothing but IosConfig makes the update or the store; the store is made at its one
+        # home (IosConfigStore.kt, pinned by D-325) and only the update's create names that home
+        homes = len(re.findall(r"(?<![\w$.])IosConfigStore\s*\(", kept)), len(re.findall(r"(?<![\w$])inApplicationSupport(?![\w$])", kept))
+        if homes != {IOS_CONFIG_UPDATE_FILE: (0, 1), IOS_CONFIG_STORE_HOME_FILE: (1, 1)}.get(name, (0, 0)):
+            out.append(f"{name}: makes the config store; only IosConfigUpdate's create names its one home (D-334, D-325)")
     return out
 
+
+
+def ios_config_swift_problems(files: dict) -> list:
+    """StarApp's two refresh calls, and no other Swift caller (D-334). [files]: path to text for iosApp/'s Swift."""
+    app = files.get(IOS_APP)
+    if app is None:
+        return []
+    out = []
+    code = " ".join(swift_code_text(app).split())
+    if code.count("_ = IosConfig.shared.refresh()") != 2 or len(re.findall(r"(?<![\w$])refresh(?![\w$])", code)) != 2 \
+            or ".onChange(of: phase) { next in if next == .active { _ = IosConfig.shared.refresh() } }" not in code:
+        out.append(f"{IOS_APP}: the config run is asked at the process start and at each return to the foreground, once "
+                   f"each, and nowhere else (D-334)")
+    for name, text in sorted(files.items()):
+        if name == IOS_APP or not name.endswith(".swift") or text is None:
+            continue
+        seen = swift_code_text(text)
+        # the tests may read the run (its count, its verified config) but never ask for one
+        if re.search(r"(?<![\w$])(refresh|runIfDue)(?![\w$])", seen) \
+                or (name.startswith("iosApp/StarApp/") and re.search(r"(?<![\w$])(IosConfig\w*|verified)(?![\w$])", seen)):
+            out.append(f"{name}: runs or reads the config update; StarApp alone asks for a run (D-334)")
+    return out
 
 if __name__ == "__main__":
     main()

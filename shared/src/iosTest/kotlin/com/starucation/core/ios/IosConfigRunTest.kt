@@ -19,6 +19,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlin.random.Random
@@ -27,6 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -101,6 +105,43 @@ class IosConfigRunTest {
         assertEquals(1, sent.size)
         gate.complete(Unit)
         assertEquals(UpdateOutcome.FAILED, first.await()?.outcome)
+    }
+
+    @Test
+    fun everyGraphSharesTheProcesssOneRunAndItsOneUpdate() = runSuspend {
+        val first = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0")
+        val second = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0")
+        assertSame(IosConfig.run, first.config)
+        assertSame(first.config, second.config)
+        // Made once on first use, even when two threads ask at once: one update, so one lock and one store.
+        val run = keyed(store())
+        val made = coroutineScope { List(8) { async(Dispatchers.Default) { run.update } }.awaitAll() }
+        made.forEach { assertSame(made.first(), it) }
+    }
+
+    @Test
+    fun aLaunchAsksTwiceAndRunsOnce() = runSuspend {
+        // The process start and the first activation ask at once: the second finds the first's run going.
+        val gate = CompletableDeferred<Unit>()
+        val held = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                sent += request
+                gate.await()
+                return HttpResponse(304)
+            }
+        }
+        val s = store()
+        s.commit(stored(payload()))
+        s.updateState { it.copy(etag = "e1") }
+        val run = keyed(s, held)
+        val atStart = run.refresh()
+        assertNull(run.refresh().await(), "the first activation's ask, while the start's run is going")
+        gate.complete(Unit)
+        assertEquals(UpdateOutcome.UP_TO_DATE, atStart.await()?.outcome)
+        // Asked again once that run has ended, the update is not due: still one request in all.
+        assertNull(run.refresh().await())
+        assertEquals(1, sent.size)
+        assertEquals(3, run.asked())
     }
 
     @Test

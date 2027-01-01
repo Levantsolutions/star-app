@@ -5,6 +5,7 @@ import com.starucation.core.host.ApiHost
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.HttpTransport
+import com.starucation.core.platform.platformLock
 import com.starucation.core.platform.platformSha256
 import com.starucation.core.platform.toLowerHex
 import com.starucation.core.platform.systemNowMillis
@@ -194,10 +195,21 @@ class IosConfigRun internal constructor(
     background: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + background)
-    private val update: IosConfigUpdate by lazy(made)
+
+    /** Made once, on first use: Kotlin's lazy is synchronized by default, so two threads never make two (D-334). */
+    internal val update: IosConfigUpdate by lazy(made)
+
+    private val counting = platformLock()
+    private var refreshes = 0
 
     /** One run when due, on the background; the answer is for a test, the app does not wait for it. */
-    fun refresh(): Deferred<UpdateSummary?> = scope.async { update.runIfDue() }
+    fun refresh(): Deferred<UpdateSummary?> {
+        counting.withLock { refreshes++ }
+        return scope.async { update.runIfDue() }
+    }
+
+    /** How many times [refresh] was asked in this process: a count, nothing else, for the app's trigger test. */
+    fun asked(): Int = counting.withLock { refreshes }
 
     /** The verified stored config (D-334), or null with no pinned keys: the graph's reads, not on the main thread. */
     fun verified(): IosConfigUpdate.VerifiedConfig? = update.verified()
@@ -207,8 +219,14 @@ class IosConfigRun internal constructor(
  * The process's one config run (D-334), as Android has one graph per process: every window's graph reads it, so two
  * windows never run two updates or open two stores over the same files. An iOS build pins no keys (D-325: where they
  * come from is the owner's build-file step), so it is [IosConfigUpdate.unpinned]: no request is made and nothing stored
- * is used. Swift sees it as `IosConfig.shared`.
+ * is used. Kotlin/Native initialises an object once, thread-safely, on first use, and the run makes its update once
+ * (a synchronized lazy), so the process has one update, one lock and, once keys exist, one store (Android's single
+ * writer, D-325). Swift sees it as `IosConfig.shared`; StarApp calls [refresh] at the process start and at each return
+ * to the foreground, and at nothing else.
  */
 object IosConfig {
     val run: IosConfigRun = IosConfigRun({ IosConfigUpdate.unpinned() })
+
+    /** At a launch and at a return to the foreground (StarApp.swift): one run when due, and the caller never waits. */
+    fun refresh(): Deferred<UpdateSummary?> = run.refresh()
 }
