@@ -1740,6 +1740,10 @@ IOS_APPEARANCE_KEEPS = (
     ".put(StarStoreEntry.displaySizes, DisplaySizesKt.writeDisplaySizes(keptLines: book)) }",
 )
 IOS_APPEARANCE_KEY = "AccountKeyHashes.shared.displaySizeKey(who: who)"
+# R2's L1 on #287: the choices reach the app: the root applies the modifier, and the modifier applies all three
+IOS_APPEARANCE_APPLIED = ("content .dynamicTypeSize(StarAppearanceOrder.stepped(phoneSize, by: step.steps)) "
+                          ".environment(\\.starTheme, keeper.theme) .preferredColorScheme(keeper.scheme) }")
+IOS_APPEARANCE_ROOT = ".modifier(StarAppearanceApplied(hold: style, sizeKey: ShellView.sizeKey(held)))"
 IOS_COVER_FILE = "iosApp/StarApp/ShellView.swift"
 
 
@@ -1773,7 +1777,12 @@ def ios_appearance_problems(files: dict) -> list:
         if re.search(r"StarStoreEntry\.(?:chosenTheme|chosenDarkMode|displaySizes)\b|AccountKeyHashes", code):
             out.append(f"{name}: names an appearance entry or the display size's hash, which StarAppearance.swift alone "
                        f"keeps (D-353)")
+    if _swift_function(kept, "struct StarAppearanceApplied: ViewModifier").count(IOS_APPEARANCE_APPLIED) != 1:
+        out.append(f"{IOS_APPEARANCE_FILE}: StarAppearanceApplied applies the display size, the theme and light or dark, "
+                   f"as pinned (R2's L1 on #287, D-353)")
     cover = _swift_collapsed(files.get(IOS_COVER_FILE) or "")
+    if cover.count(IOS_APPEARANCE_ROOT) != 1:
+        out.append(f"{IOS_COVER_FILE}: the root applies the chosen appearance once, as pinned (R2's L1 on #287, D-353)")
     path = _swift_function(cover, "struct ShellCover: View")
     if "= StarAppearanceHold.current ?? StarAppearanceHold.untouched" not in path \
             or re.search(r"StarSecureStore|StarAppearanceKeep|onPhone|\.read\(|SecItem", path):

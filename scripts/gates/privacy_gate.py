@@ -1522,8 +1522,6 @@ SWIFT_ALLOWED_API = frozenset({
 SWIFT_COUNT_FILE = "iosApp/StarApp/StarCounts.swift"  # D-344: the one count helper
 SWIFT_WORDS_FILE = "iosApp/StarApp/StarWords.swift"  # D-346: the one catalogue reader
 SWIFT_FILE_API = {
-    # D-353: the one environment value's accessor (its extension is StarAppearance.swift's alone, D-353's rule)
-    "iosApp/StarApp/StarAppearance.swift": frozenset({"get"}),
     # I5f1 (D-332, the liaison's Q-rulings): the Secure Enclave key, its access control (the passcode, then biometry or
     # the passcode), and the one ECIES algorithm, checked before each use. The algorithm's name is read in Apple's
     # documentation; its semantics are Unverified until the SDK header is read on the macOS job.
@@ -1622,6 +1620,11 @@ SWIFT_STYLE_NAMES_ELSEWHERE = {
     ("iosApp/StarApp/StarAppearance.swift", "DynamicTypeSize", "medium"),
     ("iosApp/StarApp/StarAppearance.swift", "ColorScheme", "light"),
     ("iosApp/StarApp/StarDemoShell.swift", "PresentationDetent", "medium"),
+}
+# D-353 (R2's L4 on #287): a name allowed as one exact text in one file alone: the one environment value's accessor.
+# The name passes only where that text starts; any other use of it, in that file or another, fails.
+SWIFT_EXACT_TEXT_NAMES = {
+    ("iosApp/StarApp/StarAppearance.swift", "get", "get { self[StarThemeKey.self] }"),
 }
 SWIFT_TOKEN_FILE = "iosApp/StarApp/StarTokens.swift"
 # D-321's cover, pinned whole in ShellView.swift (manifest_gate.IOS_COVER), draws the wordmark in the system's large
@@ -2418,6 +2421,9 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                        f"D-348)")
         elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in extra_api or name in SWIFT_FILE_API.get(r, ()):  # imports: their rule
             ok = True
+        elif any(r == home and name == word and code.startswith(text, m.start())
+                 for home, word, text in SWIFT_EXACT_TEXT_NAMES):
+            ok = True  # D-353 (R2's L4 on #287): the one exact text, in its one file
         elif after_dot and before.endswith("\\.") and name in SWIFT_APP_ENVIRONMENT:
             ok = True  # D-353: the app's one environment value, read as a key path (\\.starTheme)
         elif after_dot:

@@ -4100,7 +4100,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
         self.assertEqual(23, len(app))  # D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
-        font_api = set()
+        font_api, exact = set(), set()
         for r, s in app:
             self.assertEqual([], privacy_gate.swift_allowlist_problems(r, s), r)
             s = privacy_gate.swift_app_view(r, s)  # D-340: the font file's exact look-ups, blanked as the gate reads them
@@ -4116,6 +4116,10 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                 if sigil == "#":  # D-341: the kit's `#available`, a directive on the closed list
                     self.assertIn(f"#{name}", privacy_gate.SWIFT_DIRECTIVES)
                     continue
+                if any(r == home and name == word and palette_gate.swift_code_text(s).startswith(text, m.start())
+                       for home, word, text in privacy_gate.SWIFT_EXACT_TEXT_NAMES):
+                    exact.add((r, name))  # D-353 (R2's L4 on #287): one exact text in one file
+                    continue
                 if not (sigil == "@" and name in privacy_gate.SWIFT_ATTRIBUTES or name in privacy_gate.SWIFT_KEYWORDS and not tick):
                     (used if name not in privacy_gate.SWIFT_FILE_API.get(r, ()) else per_file.setdefault(r, set())).add(name)
         # #257 review (S1): the app's own names, pinned to the tree by where they are declared
@@ -4128,6 +4132,8 @@ class D319SwiftAllowlistTest(unittest.TestCase):
         self.assertEqual(set(privacy_gate.SWIFT_FONT_API), font_api - declared - set(privacy_gate.SWIFT_ALLOWED_API)
                          - privacy_gate.SWIFT_KEYWORDS - privacy_gate.SWIFT_IMPORTS
                          - privacy_gate.SWIFT_ATTRIBUTES)  # D-340: used there, all of them (D-342: `@MainActor` is no API)
+        # D-353 (R2's L4 on #287): each exact text is used, once listed
+        self.assertEqual({(home, word) for home, word, _ in privacy_gate.SWIFT_EXACT_TEXT_NAMES}, exact)
         # D-322: a file's own names are what that file uses, and no other file uses them
         self.assertEqual({r: set(n) for r, n in privacy_gate.SWIFT_FILE_API.items()}, per_file)
         for names in privacy_gate.SWIFT_FILE_API.values():
@@ -8039,6 +8045,39 @@ class D353AppearanceTest(unittest.TestCase):
         planted["iosApp/StarApp/StarToday.swift"] += "\nlet kept = StarStoreEntry.displaySizes\n"
         self.assertIn("names an appearance entry", "\n".join(manifest_gate.ios_appearance_problems(planted)))
 
+    def test_the_choices_are_applied_as_pinned(self):
+        # R2's L1 on #287: removing any of the three applications, or the root's modifier, fails
+        files = self.files()
+        home, root = "iosApp/StarApp/StarAppearance.swift", manifest_gate.IOS_COVER_FILE
+        self.assertEqual([], manifest_gate.ios_appearance_problems(files))
+        for where, old, message in (
+                (home, "            .dynamicTypeSize(StarAppearanceOrder.stepped(phoneSize, by: step.steps))\n",
+                 "StarAppearanceApplied applies the display size"),
+                (home, "            .environment(\\.starTheme, keeper.theme)\n", "StarAppearanceApplied applies the display size"),
+                (home, "            .preferredColorScheme(keeper.scheme)\n", "StarAppearanceApplied applies the display size"),
+                (root, "        .modifier(StarAppearanceApplied(hold: style, sizeKey: ShellView.sizeKey(held)))\n",
+                 "the root applies the chosen appearance once")):
+            with self.subTest(old=old.strip()):
+                planted = dict(files)
+                self.assertEqual(1, planted[where].count(old), old)
+                planted[where] = planted[where].replace(old, "")
+                self.assertIn(message, "\n".join(manifest_gate.ios_appearance_problems(planted)))
+
+    def test_the_main_runs_the_appearance_rule(self):
+        # R2's L2 on #287: manifest_gate.main() reaches ios_appearance_problems
+        root = common.ROOT
+        ios = [common.rel(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")]
+        base = {name: common.read_text(root / name) for name in ios + [
+            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt"]}
+        base.update({name: (root / name).read_bytes() for name in manifest_gate.XCODE_SHARED_RESOURCES})
+        code, out = run_main(manifest_gate, base)
+        self.assertNotIn("names an appearance entry", out)
+        today = "iosApp/StarApp/StarToday.swift"
+        planted = dict(base, **{today: base[today] + "\nlet kept = StarStoreEntry.chosenTheme\n"})
+        code, out = run_main(manifest_gate, planted)
+        self.assertEqual(1, code, out)
+        self.assertIn(f"{today}: names an appearance entry", out)
+
     def test_the_cover_reads_the_hold_in_memory_alone(self):
         # the liaison's ruling 1: CoverWindow.swift stays as pinned (D-327) and ShellCover reads the hold, never the Keychain
         files = self.files()
@@ -8080,6 +8119,18 @@ class D353AppearanceTest(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn(f'name="{key}"', english)
                 self.assertIn(f'name="{key}"', arabic)
+
+    def test_the_accessor_passes_as_its_exact_text_alone(self):
+        # R2's L4 on #287: `get` is excused as one exact text in one file, not as a name
+        home = "iosApp/StarApp/StarAppearance.swift"
+        accessor = "extension EnvironmentValues {\n    var starTheme: StarThemeName {\n        get { self[StarThemeKey.self] }\n    }\n}\n"
+        self.assertEqual(1, common.read_text(common.ROOT / home).count("get { self[StarThemeKey.self] }"))
+        self.assertFalse(any(" get " in p + " " for p in privacy_gate.swift_allowlist_problems(home, accessor)))
+        for r, code in ((home, "var x: Int {\n    get { 1 }\n}\n"), (home, "let g = get\n"),
+                        (home, "var y: StarThemeName {\n    get { self[StarThemeKey.self].other }\n}\n"),
+                        ("iosApp/StarApp/StarToday.swift", "var y: StarThemeName {\n    get { self[StarThemeKey.self] }\n}\n")):
+            with self.subTest(r=r, code=code):
+                self.assertTrue(any("closed list: get " in p + " " for p in privacy_gate.swift_allowlist_problems(r, code)))
 
     def test_one_environment_value_and_three_exempt_names(self):
         code = "extension EnvironmentValues {\n    var other: Int { get { 1 } }\n}\n"

@@ -108,6 +108,14 @@ final class StarAppearanceTests: XCTestCase {
         XCTAssertEqual(12, StarAppearanceOrder.typeSizes.count)
     }
 
+    /// R2's L1 on #287: the chosen theme reaches the look.
+    func testTheLookReadsItsTheme() {
+        let plum = StarLook.reading(ColorScheme.light, Locale(identifier: "en"), friendly: false, theme: StarThemeName.plum)
+        let classic = StarLook.reading(ColorScheme.light, Locale(identifier: "en"), friendly: false, theme: StarThemeName.classic)
+        XCTAssertNotEqual(plum.accent.brand, classic.accent.brand)
+        XCTAssertEqual(StarThemes.accents(StarThemeName.plum).brand, plum.accent.brand)
+    }
+
     func testTheReadableFloorIsAndroids() {
         XCTAssertEqual(0.6, StarTile.readableFloor(0.6, 1))
         XCTAssertEqual(0.6, StarTile.readableFloor(0.6, 0.85))
@@ -162,12 +170,16 @@ final class StarAppearanceTests: XCTestCase {
             let chips = StarThemeChips(chosen: StarThemeName.classic, shown: nil) { _ in }
             XCTAssertGreaterThan(try fitted(chips, extra, width: width).height, 0)
         }
-        // the tile's label at the readable floor fits its two lines in the preview's 200 pt tile
+        // the tile's label, one word on one line, fits the preview's 200 pt tile at the readable floor for this text
+        // scale (R2's L3 on #287: the floor is StarTile.readableFloor's, not 60%, and a one-word label has one line)
         for label in ["Homework", "الواجبات", "Devoirs", "Hausaufgaben"] {
-            let one: CGFloat = try ideal(StarText(words: label, which: StarTextRole.titleLarge, paint: StarColorSet.lightSet.onSolid,
-                                                  look: StarLook.of(isDark: false, arabic: false, friendly: true,
-                                                                    theme: StarThemes.defaultTheme)), extra).width
-            XCTAssertLessThanOrEqual(one * 0.6, 2 * (200 - 2 * StarSpace.lg), label)
+            let words = StarText(words: label, which: StarTextRole.titleLarge, paint: StarColorSet.lightSet.onSolid,
+                                 look: StarLook.of(isDark: false, arabic: false, friendly: true, theme: StarThemes.defaultTheme))
+            let one: CGSize = try ideal(words, extra)
+            let standard: CGSize = try ideal(words, DynamicTypeSize.large)
+            let scale: CGFloat = one.height / standard.height
+            XCTAssertGreaterThan(scale, 1, label)
+            XCTAssertLessThanOrEqual(one.width * StarTile.readableFloor(0.6, scale), 200 - 2 * StarSpace.lg, label)
         }
     }
 
