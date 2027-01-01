@@ -2,6 +2,7 @@ package com.starucation.app
 
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -32,5 +33,13 @@ class DemoFromTest {
         assertNull(demoFrom(null) { null })
         assertNull(demoFrom("{") { throw java.io.IOException("the bundled file cannot be read") })
         assertNull(demoFrom(null) { throw IllegalStateException("any failure") })
+    }
+
+    /** #271 review A-L1: an Error is no missing dataset; it still crashes rather than quietly turning the demo off. */
+    @Test
+    fun anErrorStillCrashes() {
+        assertFailsWith<StackOverflowError> { demoFrom(null) { throw StackOverflowError() } }
+        assertFailsWith<OutOfMemoryError> { demoFrom("{") { throw OutOfMemoryError() } }
+        assertFailsWith<NoClassDefFoundError> { demoFrom(null) { throw NoClassDefFoundError("x") } }
     }
 }

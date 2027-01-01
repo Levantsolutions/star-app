@@ -708,6 +708,17 @@ private fun holdsToken(sessionStore: SecureStore, sessionLock: AppLockStores, ho
  * not parse fails closed.
  */
 internal fun demoFrom(signed: String?, fallback: () -> String?): DemoDataset? =
-    signed?.let { text -> runCatching { DemoDataset.parse(text) }.getOrNull() }
-        ?: runCatching { fallback()?.let { DemoDataset.parse(it) } }.getOrNull()
+    signed?.let { text -> datasetOrNull { DemoDataset.parse(text) } }
+        ?: datasetOrNull { fallback()?.let { DemoDataset.parse(it) } }
+
+/**
+ * [read]'s dataset, or null when reading or parsing throws an [Exception] (#271 review A-L1). An [Error] (out of memory,
+ * a stack overflow, a class not found) is no missing dataset: it still crashes, so it is never hidden as "no demo".
+ */
+private inline fun datasetOrNull(read: () -> DemoDataset?): DemoDataset? =
+    try {
+        read()
+    } catch (ignored: Exception) {
+        null
+    }
 

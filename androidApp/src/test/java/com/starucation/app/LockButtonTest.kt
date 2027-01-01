@@ -7,14 +7,12 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.lifecycle.ViewModelProvider
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.aead.AeadConfig
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.SoftKeys
-import com.starucation.app.ui.AppViewModel
 import com.starucation.core.state.Screen
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role
@@ -41,10 +39,7 @@ import kotlin.test.fail
 /** The real app as [ShellTestApp], on a phone that cannot hold the app lock's key: the screen-only lock (D-142). */
 class ScreenOnlyLockTestApp : StarApplication(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
-        get() {
-            WorkConfigAsks.asked(this)
-            return androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
-        }
+        get() = androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
 
     private val key: Aead by lazy {
         AeadConfig.register()
@@ -86,9 +81,6 @@ class LockButtonTest {
         app.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().commit()
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
         ShadowBiometricPrompt.reset()
-        // The activity's ViewModel factory keeps the first test's application (a static of androidx's): each test's
-        // window then gets this test's graph.
-        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
     }
 
     // Every window goes, so the activity's count of live windows starts at none in the next test.
@@ -96,8 +88,6 @@ class LockButtonTest {
         // Each window not yet closed by its test, once (review L3: a second destroy could run onDestroy twice).
         windows.filterNot { it in closed }.forEach { w -> runCatching { w.pause() }; runCatching { w.stop() }; runCatching { w.destroy() } }
         settle()
-        // Not left for a later class (review L2): its windows would get this test's application.
-        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
         com.starucation.app.ui.screens.ConcernDraft.clear()
     }
 
@@ -106,7 +96,8 @@ class LockButtonTest {
         Thread.sleep(SETTLE_MS)
     }
 
-    private fun MainActivity.vm() = ViewModelProvider(this)[AppViewModel::class.java]
+    // D-326: the activity's own model, so lifecycle's process-wide factory (and its reset by reflection) is never needed.
+    private fun MainActivity.vm() = appViewModel()
 
     private fun ActivityController<MainActivity>.waitFor(what: String, done: (Screen) -> Boolean): Screen {
         repeat(MAX_WAITS) {
