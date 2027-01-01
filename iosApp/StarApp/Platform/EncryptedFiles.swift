@@ -6,9 +6,9 @@ import StarCore
 /// entry, sealed with AES-GCM under a key held in the Keychain (the offline store's one key entry), the entry's name as
 /// the seal's authenticated data, so a file moved onto another entry's name does not open. Each file is written
 /// atomically with complete file protection, in one folder excluded from backup, and named `offline-` and the hex of its
-/// entry name's SHA-256: no name, id or pupil's text reaches a file name. A file that does not open reads as nothing and
-/// is deleted, as on Android. A Keychain that does not answer keeps no copy. Sealing under the app lock is I5f's (D-142).
-/// CryptoKit chooses every nonce. Nothing is logged.
+/// entry name's SHA-256: no name, id or pupil's text reaches a file name. A file that does not open reads as absent and
+/// is deleted, as on Android; one that cannot be read now, or a Keychain that does not answer, is unavailable, never
+/// absent (D-324). Sealing under the app lock is I5f's (D-142). CryptoKit chooses every nonce. Nothing is logged.
 final class StarEncryptedFiles: NSObject, EncryptedEntries {
     private let folder: URL?
 
@@ -46,51 +46,83 @@ final class StarEncryptedFiles: NSObject, EncryptedEntries {
         }
     }
 
-    /// The key from the Keychain; made once when [making] and none is kept. Add-only: a key another first write added
-    /// meanwhile is read back and used, never replaced, so no file is orphaned (the liaison's Q1).
-    private func key(making: Bool) -> SymmetricKey? {
+    /// The key from the Keychain, made once when none is kept. Add-only: a key another first write added meanwhile is
+    /// read back and used, never replaced, so no file is orphaned (the liaison's Q1). A kept key that is not 32 bytes is
+    /// deleted and made anew (R3's E-L2 on #278); a Keychain that does not answer gives none.
+    private func key() -> SymmetricKey? {
         switch StarSecureStore(store: StarStoreName.offline).read(StarStoreEntry.offlineKey) {
         case StarStoreRead.found(let kept):
-            return StarEncryptedFiles.symmetric(kept)
+            if let usable = StarEncryptedFiles.symmetric(kept) {
+                return usable
+            }
+            guard StarSecureStore(store: StarStoreName.offline).delete(StarStoreEntry.offlineKey) else {
+                return nil
+            }
+            return madeKey()
         case StarStoreRead.absent:
-            guard making else {
-                return nil
-            }
-            let made = SymmetricKey(size: .bits256)
-            let encoded = made.withUnsafeBytes { bytes in Data(bytes) }.base64EncodedString()
-            guard case StarStoreRead.found(let kept) = StarSecureStore(store: StarStoreName.offline)
-                .add(StarStoreEntry.offlineKey, encoded) else {
-                return nil
-            }
-            return StarEncryptedFiles.symmetric(kept)
+            return madeKey()
         case StarStoreRead.unavailable:
             return nil
         }
     }
 
-    private static func symmetric(_ kept: String) -> SymmetricKey? {
-        Data(base64Encoded: kept).map { data in SymmetricKey(data: data) }
-    }
-
-    func read(entry: String) -> String? {
-        guard let folder, let key = key(making: false) else {
+    private func madeKey() -> SymmetricKey? {
+        let made = SymmetricKey(size: .bits256)
+        let encoded = made.withUnsafeBytes { bytes in Data(bytes) }.base64EncodedString()
+        guard case StarStoreRead.found(let kept) = StarSecureStore(store: StarStoreName.offline)
+            .add(StarStoreEntry.offlineKey, encoded) else {
             return nil
         }
+        return StarEncryptedFiles.symmetric(kept)
+    }
+
+    /// A 256-bit key from its kept text, or nil: not base64, or not 32 bytes (R3's E-L2).
+    static func symmetric(_ kept: String) -> SymmetricKey? {
+        Data(base64Encoded: kept).flatMap { data in data.count == 32 ? SymmetricKey(data: data) : nil }
+    }
+
+    func read(entry: String) -> EntryRead {
+        StarEncryptedFiles.reading(entry, folder, StarSecureStore(store: StarStoreName.offline).read(StarStoreEntry.offlineKey))
+    }
+
+    /// [entry]'s read from [folder] under the Keychain's answer [kept] for the key (R3's E-M1 on #278; unavailable is
+    /// never absent, D-324): no folder, a Keychain that does not answer and a file that cannot be read (the device locked
+    /// under complete protection) are unavailable and delete nothing; no key, a key that is not 32 bytes and no file are
+    /// absent; a file that does not open (wrong key, tampered, moved onto another entry) is deleted, then absent.
+    static func reading(_ entry: String, _ folder: URL?, _ kept: StarStoreRead) -> EntryRead {
+        guard let folder else {
+            return EntryRead(outcome: EntryOutcome.unreadable, entryText: nil)
+        }
+        let key: SymmetricKey
+        switch kept {
+        case StarStoreRead.found(let stored):
+            guard let usable = StarEncryptedFiles.symmetric(stored) else {
+                return EntryRead(outcome: EntryOutcome.missing, entryText: nil)
+            }
+            key = usable
+        case StarStoreRead.absent:
+            return EntryRead(outcome: EntryOutcome.missing, entryText: nil)
+        case StarStoreRead.unavailable:
+            return EntryRead(outcome: EntryOutcome.unreadable, entryText: nil)
+        }
         let file = folder.appendingPathComponent(StarEncryptedFiles.fileName(entry))
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            return EntryRead(outcome: EntryOutcome.missing, entryText: nil)
+        }
         guard let sealed = try? Data(contentsOf: file) else {
-            return nil
+            return EntryRead(outcome: EntryOutcome.unreadable, entryText: nil)
         }
         guard let box = try? AES.GCM.SealedBox(combined: sealed),
               let plain = try? AES.GCM.open(box, using: key, authenticating: Data(entry.utf8)),
               let opened = String(data: plain, encoding: .utf8) else {
             try? FileManager.default.removeItem(at: file)
-            return nil
+            return EntryRead(outcome: EntryOutcome.missing, entryText: nil)
         }
-        return opened
+        return EntryRead(outcome: EntryOutcome.present, entryText: opened)
     }
 
     func put(entry: String, words: String) -> Bool {
-        guard let folder, let key = key(making: true),
+        guard let folder, let key = key(),
               let box = try? AES.GCM.seal(Data(words.utf8), using: key, authenticating: Data(entry.utf8)),
               let sealed = box.combined else {
             return false

@@ -6893,8 +6893,8 @@ class D330EncryptedFilesTest(unittest.TestCase):
     def test_a_file_is_named_by_the_hash_alone(self):
         rule = "a file here is named `offline-` and its entry name's SHA-256 hex alone"
         # the liaison's Q3 plant: a name built from the entry's text
-        for old, new in (("appendingPathComponent(StarEncryptedFiles.fileName(entry))\n        guard let sealed",
-                          "appendingPathComponent(\"offline-\" + entry)\n        guard let sealed"),
+        for old, new in (("appendingPathComponent(StarEncryptedFiles.fileName(entry))\n        guard FileManager",
+                          "appendingPathComponent(\"offline-\" + entry)\n        guard FileManager"),
                          ('reduce(into: "offline-")', 'reduce(into: "offline-" + entry)'),
                          ('appendingPathComponent("offline", isDirectory: true)', 'appendingPathComponent("Documents", isDirectory: true)')):
             with self.subTest(new=new):
@@ -6914,7 +6914,13 @@ class D330EncryptedFilesTest(unittest.TestCase):
     def test_the_key_is_the_one_entry_made_once(self):
         rule = "the key is the offline store's one key entry, made once at 256 bits and added, never replaced"
         for old, new in (("SymmetricKey(size: .bits256)", "SymmetricKey(size: .bits128)"),
-                         (".add(StarStoreEntry.offlineKey, encoded)", ".add(StarStoreEntry.owner, encoded)")):
+                         (".add(StarStoreEntry.offlineKey, encoded)", ".add(StarStoreEntry.owner, encoded)"),
+                         # R3's E-L2 on #278: a kept key is used only when it is 32 bytes, else made anew
+                         ("data.count == 32 ? SymmetricKey(data: data) : nil", "SymmetricKey(data: data)"),
+                         ("data.count == 32 ?", "data.count >= 16 ?"),
+                         (".add(StarStoreEntry.offlineKey, encoded)", ".write(StarStoreEntry.offlineKey, encoded)"),
+                         ("guard StarSecureStore(store: StarStoreName.offline).delete(StarStoreEntry.offlineKey) else {\n                return nil\n            }\n",
+                          "")):
             with self.subTest(new=new):
                 found = self.found(old, new)
                 self.assertIn(rule, found)

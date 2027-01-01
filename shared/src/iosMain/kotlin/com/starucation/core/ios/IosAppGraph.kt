@@ -9,6 +9,8 @@ import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.host.ApiHost
 import com.starucation.core.net.HttpTransport
 import com.starucation.core.offline.OfflineStore
+import com.starucation.core.platform.PlatformLock
+import com.starucation.core.platform.platformLock
 import com.starucation.core.platform.systemNowMillis
 import com.starucation.core.session.AppServices
 import com.starucation.core.session.SchoolSession
@@ -93,7 +95,15 @@ class IosAppGraph(
      * files or the copy cannot be claimed. Sealing each copy under the app lock (D-142) is I5f's.
      */
     override fun offlineStore(s: SchoolSession): OfflineStore =
-        offlineFiles?.let { files -> claimOfflineCopy(files, s, live = { sessionLive(s) }, nowMillis = ::systemNowMillis) } ?: KeepsNothing
+        offlineFiles?.let { files ->
+            claimOfflineCopy(files, s, live = { sessionLive(s) }, nowMillis = ::systemNowMillis, lock = accountLock)
+        } ?: KeepsNothing
+
+    /**
+     * Held by every offline-copy call and by every clear (Android's accountLock, R3's E-L1 on #278): I8b's sign-out wipe
+     * takes it too, so nothing wiped is written again (D-152).
+     */
+    private val accountLock: PlatformLock = platformLock()
 
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
 

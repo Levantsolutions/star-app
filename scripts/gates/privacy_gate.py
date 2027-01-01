@@ -174,7 +174,7 @@ SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE, SWIFT_FILES_
 SWIFT_IO_ALLOWED = {
     # I5e (D-330): the offline copy's one folder, its sealed files read and written whole, and their removal
     SWIFT_FILES_FILE: frozenset({"FileManager", "applicationSupportDirectory", "setResourceValues", "contentsOf",
-                                 "write", "open"}),
+                                 "write", "open", "fileExists"}),
     SWIFT_STORE_FILE: frozenset({
     "FileManager", "createFile", "applicationSupportDirectory", "setResourceValues", "SecItemAdd",
     "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "kSecClass", "kSecClassGenericPassword",
@@ -1533,7 +1533,9 @@ SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
         "appropriateFor", "create", "URL", "appendingPathComponent", "isDirectory", "createDirectory",
         "withIntermediateDirectories", "URLResourceValues", "isExcludedFromBackup", "setResourceValues", "contentsOf",
         "write", "options", "atomic", "completeFileProtection", "removeItem", "contentsOfDirectory", "atPath",
-        "path", "reduce", "into", "append", "Array", "map"}),  # `Int`, `size`, `to`, `hasPrefix`, `NSObject`: every file's
+        "path", "reduce", "into", "append", "Array",
+        # R3's E-M1 and E-L2 on #278: the core's three-way read, a missing file told apart, a key that is 32 bytes
+        "EntryRead", "EntryOutcome", "outcome", "entryText", "present", "missing", "unreadable", "fileExists", "flatMap", "count"}),  # `Int`, `size`, `to`, `hasPrefix`, `NSObject`: every file's
     SWIFT_COVER_WINDOW_FILE: frozenset({
         "UIScene", "willDeactivateNotification", "didActivateNotification", "didDisconnectNotification",
         "UIWindowScene", "UIWindow", "windowScene", "windowLevel", "Level", "rootViewController", "isHidden",
@@ -1778,8 +1780,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"latin", "words",}),
     "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),
-    "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "put", "read",
-                                     "symmetric",}),  # D-330: the offline copy's files
+    "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "madeKey", "put", "read",
+                                     "reading", "symmetric",}),  # D-330: the offline copy's files
     "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
     "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
                                      "shown", "wasReset",}),
@@ -1855,7 +1857,8 @@ SWIFT_APP_LOCALS = frozenset({
     "sizes", "sky", "soft", "solid", "span", "spoken", "star", "status", "store", "string", "strong", "style",
     "suggestedActions", "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "used",
     "values", "wght", "which", "window", "wipe", "wordmark", "words",
-    "support", "sealed", "box", "plain", "opened", "listed", "byte", "encoded", "made", "making", "hex",  # D-330
+    "support", "sealed", "box", "plain", "opened", "listed", "byte", "encoded", "made", "hex",  # D-330
+    "usable", "stored",  # R3's E-M1 and E-L2 on #278
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
