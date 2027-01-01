@@ -23,6 +23,7 @@ enum StarLanguage: String, CaseIterable {
 /// The catalogue's keys the iOS screens show, and nothing else (D-346): a Python test holds each to the catalogue and
 /// to a use in the app's Swift.
 enum StarWordKey: String, CaseIterable {
+    case brandWordmark = "brand_wordmark"  // Z3b: the cover's spoken wordmark
     case demoChooseSchool = "demo_choose_school"
     case demoChooseRole = "demo_choose_role"
     case demoIntro = "demo_intro"

@@ -1782,7 +1782,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
     "StarWordKey": frozenset({"cdBack", "demoBadge", "demoChooseRole", "demoChooseSchool", "demoIntro", "demoReset",
                               "demoResetDone", "roleBoard", "roleGuardian", "rolePrincipal", "roleStaff",
-                              "roleStudent", "roleTeacher", "roleVicePrincipal",}),
+                              "roleStudent", "roleTeacher", "roleVicePrincipal",
+                              "brandWordmark",}),  # Z3b: the cover's spoken wordmark
     "StarWords": frozenset({"answer", "inLanguage", "own", "phrase", "settle",}),
     # D-324: Android's store files and entry names, no others; the store's own functions
     "StarSecureStore": frozenset({"clear", "clearAll", "delete", "gone", "prepare", "put", "query", "read", "reading",

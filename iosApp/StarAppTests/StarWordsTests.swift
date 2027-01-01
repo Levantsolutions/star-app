@@ -28,6 +28,15 @@ final class StarWordsTests: XCTestCase {
         XCTAssertNil(StarLanguage.school(""))
     }
 
+    /// Z3b: the cover's spoken wordmark is the catalogue's brand_wordmark in the app's own language, the one this test
+    /// plan's run sets (STAR_EXPECTED_LANGUAGE): ستاريوكيشن in Arabic, never the Latin letters read out.
+    func testTheCoverSpeaksTheWordmarkInTheAppsLanguage() {
+        let arabic = (ProcessInfo.processInfo.environment["STAR_EXPECTED_LANGUAGE"] ?? "en") == "ar"
+        XCTAssertEqual("ستاريوكيشن", StarWords.inLanguage(.brandWordmark, .arabic))
+        XCTAssertEqual("STARUCATION", StarWords.inLanguage(.brandWordmark, .english))
+        XCTAssertEqual(arabic ? "ستاريوكيشن" : "STARUCATION", StarWords.phrase(.brandWordmark, shown: nil))
+    }
+
     /// A planted miss: a look-up that answers with the key's own name, as a missing key does, is a miss; the shown
     /// language falls back to the app's, and with both missing nothing shows, never the key.
     func testAMissFallsBackAndNeverShowsTheKey() {
