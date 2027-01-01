@@ -25,13 +25,12 @@ final class StarOnboardingRenderTests: XCTestCase {
     }
 
     /// The pages are the core's: Welcome offers the demo only when it is on, the six refusals have six titles in the
-    /// catalogue's words, and a page the core does not draw here (sign-in) has no frame.
+    /// catalogue's words, and a page the core does not draw yet (a new password) has no frame.
     func testThePagesAreTheCoresFrames() throws {
         XCTAssertEqual(OnboardingPage.welcome, try frame(ScreenWelcome.shared).page)
         XCTAssertTrue(try frame(ScreenWelcome.shared).offersDemo)
         XCTAssertFalse(try frame(ScreenWelcome.shared, demo: false).offersDemo)
-        XCTAssertNil(OnboardingFrameKt.onboardingFrame(screen: ScreenSignIn(wrong: false, busy: false, problem: nil, again: false,
-                                                                            checkDetails: false),
+        XCTAssertNil(OnboardingFrameKt.onboardingFrame(screen: ScreenNewPassword(rejected: nil, busy: false, problem: nil),
                                                        demoEnabled: true, appVersion: "0.1.0"))
         var titles: Set<String> = []
         for refusal in refusals {
@@ -78,6 +77,27 @@ final class StarOnboardingRenderTests: XCTestCase {
     func testDrawTwoRefusals() throws {
         try draw("refused_two_step", try frame(ScreenRefused(refusal: Refusal.twoStepSetupRequired)))
         try draw("refused_platform", try frame(ScreenRefused(refusal: Refusal.platformAccount)))
+    }
+
+    /// D-355: Sign in, plain, after a session ended (its notice above the fields), and with every error below them.
+    func testDrawSignIn() throws {
+        try draw("sign_in", try frame(ScreenSignIn(wrong: false, busy: false, problem: nil, again: false, checkDetails: false)))
+        try draw("sign_in_again", try frame(ScreenSignIn(wrong: false, busy: false, problem: nil, again: true, checkDetails: false)))
+        try draw("sign_in_wrong", try frame(ScreenSignIn(wrong: true, busy: false, problem: ApiErrorOffline.shared, again: false,
+                                                         checkDetails: true)))
+    }
+
+    /// D-355: Sign in's parts are the core's: the title follows "again", and the errors come in Android's order.
+    func testSignInIsTheCoresFrame() throws {
+        let plain: OnboardingFrame = try frame(ScreenSignIn(wrong: false, busy: false, problem: nil, again: false, checkDetails: false))
+        XCTAssertEqual(OnboardingPage.signIn, plain.page)
+        XCTAssertTrue(plain.backToWelcome)
+        XCTAssertNil(try XCTUnwrap(plain.signIn).againNotice)
+        let wrong: SignInParts = try XCTUnwrap(try frame(ScreenSignIn(wrong: true, busy: true, problem: nil, again: true,
+                                                                      checkDetails: false)).signIn)
+        XCTAssertEqual(["sign_in_wrong"], wrong.errors.map { $0.stringName })
+        XCTAssertTrue(wrong.busy)
+        XCTAssertNotNil(wrong.againNotice)
     }
 
     func testDrawUpdateRequired() throws {

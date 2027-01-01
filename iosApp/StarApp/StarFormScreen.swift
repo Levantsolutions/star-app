@@ -44,9 +44,8 @@ struct StarFormScreen: ViewModifier {
     }
 }
 
-/// Android's BrandLockup on the canvas (Components.kt:339-359): the mark and the wordmark in the app's language.
-/// "Powered by LDS" waits: its string is untranslatable and absent from values-ar, so it is not on the closed list
-/// (D-354, a recorded difference).
+/// Android's BrandLockup on the canvas (Components.kt:339-359): the mark, the wordmark in the app's language, and
+/// "Powered by LDS", one text in every language (D-355).
 struct StarBrandLockup: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
@@ -57,8 +56,14 @@ struct StarBrandLockup: View {
         let colors: StarColorSet = look.colors
         HStack(spacing: StarSpace.md) {
             StarMark(40)
-            StarText(words: StarWords.phrase(StarWordKey.brandWordmark, shown: nil), which: StarTextRole.labelLarge,
-                     paint: colors.ink, look: look)
+            VStack(alignment: .leading, spacing: 0) {
+                StarText(words: StarWords.phrase(StarWordKey.brandWordmark, shown: nil), which: StarTextRole.labelLarge,
+                         paint: colors.ink, look: look)
+                // one text in every language (translatable="false"), always in Latin letters, left to right (D-355)
+                StarText(words: StarWords.phrase(StarWordKey.poweredBy, shown: nil), which: StarTextRole.labelSmall,
+                         paint: colors.emerald, look: look)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
         }
     }
 }

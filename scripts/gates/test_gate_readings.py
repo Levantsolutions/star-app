@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(25, len(app))  # D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(26, len(app))  # D-355: Sign in; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api, exact = set(), set()
         for r, s in app:
@@ -8260,16 +8260,18 @@ class D354OnboardingTest(unittest.TestCase):
     def core_keys(cls) -> set:
         """The keys OnboardingFrame names."""
         kotlin = common.read_text(common.ROOT / cls.FRAME)
-        return set(re.findall(r'Words\("(\w+)"', kotlin)) | set(re.findall(r'"(refusal_\w+)"', kotlin))
+        return (set(re.findall(r'Words\("(\w+)"', kotlin)) | set(re.findall(r'"(refusal_\w+)"', kotlin))
+                | set(re.findall(r'"(sign_in_\w+)"', kotlin)))
 
     def files(self):
         return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
 
     def test_the_words_are_androids_in_both_languages(self):
         keys = self.core_keys()
+        keys = {k for k in keys if not k.startswith("sign_in_")}  # D-355's, held by D355SignInTest
         self.assertEqual(19, len(keys))  # Welcome 3 (the version included), the challenge 2, six refusals 12, Update required 2
         words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
-        block = words[words.index("    // D-354"):words.index("}", words.index("    // D-354"))]
+        block = words[words.index("    // D-354"):words.index("    // D-355", words.index("    // D-354"))]
         cased = set(re.findall(r'case \w+ = "(\w+)"', block))
         self.assertTrue(keys <= cased, keys - cased)
         self.assertEqual({"welcome_explore_demo", "start_again"}, cased - keys)  # the two the page names itself
@@ -8279,9 +8281,12 @@ class D354OnboardingTest(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn(f'<string name="{key}">', english)
                 self.assertIn(f'<string name="{key}">', arabic)
-        # Welcome has no Sign in in I8b2a (the liaison's ruling): neither its words nor a key for them
+        # Welcome has no Sign in in I8b2a (the liaison's ruling): neither its words nor a key for them; since D-355 the
+        # pages file draws Sign in's own page from the frame's parts, and no Sign in button or its words of its own
         self.assertNotIn("sign_in", block)
-        self.assertNotIn("signIn", common.read_text(common.ROOT / self.PAGES))
+        pages = common.read_text(common.ROOT / self.PAGES)
+        self.assertNotIn("StarWordKey.signIn", pages)
+        self.assertEqual(1, pages.count("StarSignInPage(showing: signing, shown: words)"))
 
     def test_no_page_sends_or_keeps(self):
         files = self.files()
@@ -8344,6 +8349,81 @@ class D354OnboardingTest(unittest.TestCase):
         words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
         for key in ("privacy_notice", "open_school_website", "update_open_store"):
             self.assertNotIn(f'"{key}"', words)
+
+
+class D355SignInTest(unittest.TestCase):
+    """I8b2b's first step (D-355): Sign in drawn, inert, keeping nothing typed; "Powered by LDS" in every language."""
+
+    FILE = "iosApp/StarApp/StarSignIn.swift"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def test_the_words_are_androids_in_both_languages(self):
+        words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+        block = words[words.index("    // D-355"):words.index("}", words.index("    // D-355"))]
+        cased = set(re.findall(r'case \w+ = "(\w+)"', block))
+        self.assertEqual(11, len(cased))
+        english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+        arabic = common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml")
+        for key in sorted(cased - {"powered_by"}):
+            with self.subTest(key=key):
+                self.assertIn(f'<string name="{key}">', english)
+                self.assertIn(f'<string name="{key}">', arabic)
+        # the frame's sign-in keys are all on the closed list
+        self.assertTrue({k for k in D354OnboardingTest.core_keys() if k.startswith("sign_in_")} <= cased)
+
+    @staticmethod
+    def powered_problems(english: str, catalogue: dict) -> list:
+        # the liaison's ruling: one text in every language, read from values for both (translatable="false")
+        line = re.search(r'<string name="powered_by"([^>]*)>([^<]*)</string>', english)
+        if not line or 'translatable="false"' not in line.group(1):
+            return ["powered_by is not values' one untranslatable text"]
+        found = catalogue.get("strings", {}).get("powered_by", {}).get("localizations", {})
+        return [f"the catalogue's {tongue} powered_by is not values' text" for tongue in ("en", "ar")
+                if found.get(tongue, {}).get("stringUnit", {}).get("value") != line.group(2)]
+
+    def test_powered_by_is_one_text_in_both_languages(self):
+        english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+        catalogue = json.loads(common.read_text(common.ROOT / "iosApp/StarApp/Localizable.xcstrings"))
+        self.assertEqual([], self.powered_problems(english, catalogue))
+        self.assertNotIn('name="powered_by"', common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml"))
+        gone = json.loads(json.dumps(catalogue))
+        del gone["strings"]["powered_by"]["localizations"]["ar"]
+        self.assertEqual(["the catalogue's ar powered_by is not values' text"], self.powered_problems(english, gone))
+        self.assertTrue(self.powered_problems(english.replace('name="powered_by" translatable="false"', 'name="powered_by"'),
+                                              catalogue))
+        self.assertIn("StarWordKey.poweredBy", common.read_text(common.ROOT / "iosApp/StarApp/StarFormScreen.swift"))
+
+    def test_sign_in_keeps_nothing_and_sends_nothing(self):
+        files = self.files()
+        self.assertEqual([], manifest_gate.ios_onboarding_problems(files))
+        cases = {
+            "a third state": ('    @State private var secret = ""\n', '    @State private var secret = ""\n    @State private var spare = ""\n',
+                              "in its two @State values alone"),
+            "a scene-kept field": ('    @State private var account = ""', '    @SceneStorage("a") private var account = ""',
+                                   "in its two @State values alone"),
+            "a binding": ('    let shown: StarLanguage?\n', '    let shown: StarLanguage?\n    @Binding var leak: String\n',
+                          "in its two @State values alone"),
+            "the Keychain": ("    var body: some View {\n", "    var body: some View {\n        let _ = StarSecureStore(store: StarStoreName.session)\n",
+                             "Sign in keeps nothing it is typed"),
+            "the pasteboard": ("    var body: some View {\n", "    var body: some View {\n        let _ = UIPasteboard.general\n",
+                               "Sign in keeps nothing it is typed"),
+            "a wired button": ("amber: false, ready: false) {}", "amber: false, ready: true) {}", "stays inert"),
+            "a send": ("amber: false, ready: false) {}", "amber: false, ready: false) { starSend() }", "stays inert"),
+        }
+        for why, (old, new, message) in cases.items():
+            with self.subTest(why=why):
+                planted = dict(files)
+                self.assertEqual(1, planted[self.FILE].count(old), old)
+                planted[self.FILE] = planted[self.FILE].replace(old, new, 1)
+                self.assertIn(message, "\n".join(manifest_gate.ios_onboarding_problems(planted)))
+        # and the D-354 rule still refuses a send from this file
+        planted = dict(files)
+        planted[self.FILE] += "\nfunc starPlanted(_ app: IosApp) { app.model.signIn(id: a, password: b) }\n"
+        self.assertIn("calls the model's signIn, which sends", "\n".join(manifest_gate.ios_onboarding_problems(planted)))
+        gone = {k: v for k, v in files.items() if k != self.FILE}
+        self.assertIn(f"{self.FILE}: missing", "\n".join(manifest_gate.ios_onboarding_problems(gone)))
 
 
 class D353AppearanceTest(unittest.TestCase):

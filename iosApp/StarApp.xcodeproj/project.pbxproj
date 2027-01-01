@@ -53,6 +53,7 @@
 		5A0000000000000000000B73 /* StarAppearanceKeepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A73 /* StarAppearanceKeepTests.swift */; };
 		5A0000000000000000000B80 /* StarFormScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A80 /* StarFormScreen.swift */; };
 		5A0000000000000000000B81 /* StarOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A81 /* StarOnboarding.swift */; };
+		5A0000000000000000000B83 /* StarSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A83 /* StarSignIn.swift */; };
 		5A0000000000000000000B82 /* StarOnboardingRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A82 /* StarOnboardingRenderTests.swift */; };
 		5A0000000000000000000B1A /* StarAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3A /* StarAppState.swift */; };
 		5A0000000000000000000B1B /* StarWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3B /* StarWords.swift */; };
@@ -123,6 +124,7 @@
 		5A0000000000000000000A73 /* StarAppearanceKeepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppearanceKeepTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A80 /* StarFormScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarFormScreen.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A81 /* StarOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarOnboarding.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A83 /* StarSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarSignIn.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A82 /* StarOnboardingRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarOnboardingRenderTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3A /* StarAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppState.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3B /* StarWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarWords.swift; sourceTree = "<group>"; };
@@ -184,6 +186,7 @@
 				5A0000000000000000000A71 /* StarAppearanceView.swift */,
 				5A0000000000000000000A80 /* StarFormScreen.swift */,
 				5A0000000000000000000A81 /* StarOnboarding.swift */,
+				5A0000000000000000000A83 /* StarSignIn.swift */,
 				5A0000000000000000000A3A /* StarAppState.swift */,
 				5A0000000000000000000A3B /* StarWords.swift */,
 				5A0000000000000000000A3C /* StarDemoPicker.swift */,
@@ -369,6 +372,7 @@
 				5A0000000000000000000B71 /* StarAppearanceView.swift in Sources */,
 				5A0000000000000000000B80 /* StarFormScreen.swift in Sources */,
 				5A0000000000000000000B81 /* StarOnboarding.swift in Sources */,
+				5A0000000000000000000B83 /* StarSignIn.swift in Sources */,
 				5A0000000000000000000B1A /* StarAppState.swift in Sources */,
 				5A0000000000000000000B1B /* StarWords.swift in Sources */,
 				5A0000000000000000000B1C /* StarDemoPicker.swift in Sources */,

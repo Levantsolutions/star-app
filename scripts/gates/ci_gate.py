@@ -424,6 +424,9 @@ IOS_CI_SCRIPT_SOURCE = (
     '    "onboarding_challenge_ended_dark", "onboarding_refused_two_step_light", "onboarding_refused_two_step_dark",\n'
     '    "onboarding_refused_platform_light", "onboarding_refused_platform_dark", "onboarding_update_required_light",\n'
     '    "onboarding_update_required_dark",\n'
+    '    # D-355: Sign in, plain, after a session ended, and with its errors, in the run language\n'
+    '    "onboarding_sign_in_light", "onboarding_sign_in_dark", "onboarding_sign_in_again_light",\n'
+    '    "onboarding_sign_in_again_dark", "onboarding_sign_in_wrong_light", "onboarding_sign_in_wrong_dark",\n'
     '}\n'
     'folder = sys.argv[1]\n'
     'manifest = os.path.join(folder, "manifest.json")\n'
@@ -556,7 +559,10 @@ IOS_CI_PAIR_LISTS = {
                            "onboarding_challenge_ended_dark", "onboarding_refused_two_step_light",
                            "onboarding_refused_two_step_dark", "onboarding_refused_platform_light",
                            "onboarding_refused_platform_dark", "onboarding_update_required_light",
-                           "onboarding_update_required_dark"}),
+                           "onboarding_update_required_dark",
+                           # D-355: Sign in, in the run language
+                           "onboarding_sign_in_light", "onboarding_sign_in_dark", "onboarding_sign_in_again_light",
+                           "onboarding_sign_in_again_dark", "onboarding_sign_in_wrong_light", "onboarding_sign_in_wrong_dark"}),
 }
 
 

@@ -3,10 +3,17 @@ package com.starucation.core.state
 import com.starucation.core.api.Refusal
 
 /**
- * The onboarding page a platform draws (I8b2a, D-354): the pages that send nothing. Sign-in, two-step, set-up,
- * recovery codes and the new password come with I8b2b, after the sign-in switch (I8b1a).
+ * The onboarding page a platform draws: the pages that send nothing (I8b2a, D-354), and Sign in (I8b2b, D-355). Two-step,
+ * set-up, recovery codes and the new password come with I8b2b's later steps.
  */
-enum class OnboardingPage { WELCOME, CHALLENGE_ENDED, REFUSED, UPDATE_REQUIRED }
+enum class OnboardingPage { WELCOME, CHALLENGE_ENDED, REFUSED, UPDATE_REQUIRED, SIGN_IN }
+
+/**
+ * Sign in's notices, in Android's order (SignInContent, Onboarding.kt): "sign in again" above the fields, then each
+ * error below them (the wrong details, the platform's refusal to check them, a problem's kind); and whether a request
+ * runs, so the button waits.
+ */
+class SignInParts(val againNotice: Words?, val errors: List<Words>, val busy: Boolean)
 
 /**
  * What one onboarding page shows, in Android's words and order (Onboarding.kt): its title, its body (a notice on the
@@ -23,6 +30,8 @@ class OnboardingFrame(
     val version: Words?,
     val backToSignIn: Boolean,
     val backToWelcome: Boolean,
+    /** Sign in's own parts (D-355), on that page alone. */
+    val signIn: SignInParts? = null,
 )
 
 /**
@@ -46,6 +55,19 @@ fun onboardingFrame(screen: Screen, demoEnabled: Boolean, appVersion: String): O
             backToWelcome = true,
         )
     }
+    is Screen.SignIn -> OnboardingFrame(
+        OnboardingPage.SIGN_IN, Words(if (screen.again) "sign_in_again_title" else "sign_in_title"), Words(""),
+        offersDemo = false, version = null, backToSignIn = false, backToWelcome = true,
+        signIn = SignInParts(
+            againNotice = if (screen.again) Words("sign_in_again_body") else null,
+            errors = listOfNotNull(
+                if (screen.wrong) Words("sign_in_wrong") else null,
+                if (screen.checkDetails) Words("sign_in_check_details") else null,
+                screen.problem?.let { problemWords(it) },
+            ),
+            busy = screen.busy,
+        ),
+    )
     Screen.UpdateRequired -> OnboardingFrame(
         OnboardingPage.UPDATE_REQUIRED, Words("update_required_title"), Words("update_required_body"), offersDemo = false,
         version = null, backToSignIn = false, backToWelcome = false,
