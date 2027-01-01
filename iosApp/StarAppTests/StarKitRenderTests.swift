@@ -3,10 +3,10 @@ import UIKit
 import XCTest
 @testable import StarApp
 
-/// I7b (D-341): the kit's controls are at least 44 pt tall, its text grows with Dynamic Type, and a gallery of the kit is
-/// drawn with ImageRenderer in light and dark. The test plan's English and Arabic runs give the four images, kept as
-/// attachments in the test results (tests.xcresult), named kit_<light|dark>_<en|ar>. Demo wording only, from the
-/// Android catalogue's English and Arabic.
+/// I7b (D-341): the kit's controls are at least 44 pt tall, its text grows with Dynamic Type, and a gallery of the kit
+/// is drawn as the app draws it (StarScreenPicture, D-331) in light and dark. The test plan's English and Arabic runs
+/// give the four images, kept as attachments in the test results (tests.xcresult), named kit_<light|dark>_<en|ar>. Demo
+/// wording only, from the Android catalogue's English and Arabic.
 @MainActor
 final class StarKitRenderTests: XCTestCase {
     private var arabic: Bool { (ProcessInfo.processInfo.environment["STAR_EXPECTED_LANGUAGE"] ?? "en") == "ar" }
@@ -238,9 +238,8 @@ final class StarKitRenderTests: XCTestCase {
                 .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
                 .environment(\.locale, Locale(identifier: language))
                 .environment(\.colorScheme, isDark ? .dark : .light)
-            let renderer = ImageRenderer(content: gallery)
-            renderer.scale = 2
-            let image = try XCTUnwrap(renderer.uiImage, "the gallery did not draw")
+            // D-331: the evidence image drawn as the app draws it (StarScreenPicture)
+            let image = try StarScreenPicture.draw(gallery, width: 390)
             XCTAssertGreaterThan(image.size.height, 600)
             let attachment = XCTAttachment(image: image)
             attachment.name = "kit_\(isDark ? "dark" : "light")_\(language)"

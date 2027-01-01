@@ -5,9 +5,9 @@ import XCTest
 @testable import StarApp
 
 /// I7a (D-340): the iOS tokens are Android's values, the three fonts are registered on first use, and a sheet of the
-/// tokens is drawn with ImageRenderer in light and dark. The test plan runs every test in English and in Arabic, so
-/// the four sheets (light, dark; EN, AR) come from the two runs. Each image is kept as an attachment in the test
-/// results (tests.xcresult, which the macOS job keeps), named tokens_<light|dark>_<en|ar>.
+/// tokens is drawn as the app draws it (StarScreenPicture, D-331) in light and dark. The test plan runs every test in
+/// English and in Arabic, so the four sheets (light, dark; EN, AR) come from the two runs. Each image is kept as an
+/// attachment in the test results (tests.xcresult, which the macOS job keeps), named tokens_<light|dark>_<en|ar>.
 @MainActor
 final class StarDesignRenderTests: XCTestCase {
     /// Registered on first use from the app's own bundle (R2 L3): a system font of the same PostScript name would not do.
@@ -95,9 +95,8 @@ final class StarDesignRenderTests: XCTestCase {
                 .frame(width: 390)
                 .environment(\.layoutDirection, language == "ar" ? .rightToLeft : .leftToRight)
                 .environment(\.colorScheme, isDark ? .dark : .light)
-            let renderer = ImageRenderer(content: sheet)
-            renderer.scale = 2
-            let image = try XCTUnwrap(renderer.uiImage, "the sheet did not draw")
+            // D-331: the evidence image drawn as the app draws it (StarScreenPicture)
+            let image = try StarScreenPicture.draw(sheet, width: 390)
             XCTAssertGreaterThan(image.size.height, 400)
             let attachment = XCTAttachment(image: image)
             attachment.name = "tokens_\(isDark ? "dark" : "light")_\(language)"

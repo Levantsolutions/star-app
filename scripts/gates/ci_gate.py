@@ -382,8 +382,8 @@ IOS_CI_SCRIPT_SOURCE = (
     "# D-331: the render tests' images (the test plan's English and Arabic runs) are the AR/EN evidence until I8b gives the\n"
     '# launch screen words. They are exported from tests.xcresult and their names read from the manifest written beside them.\n'
     '# Every image named <name>_en or <name>_ar needs its twin, and the two must differ; the exact lists below, each with its\n'
-    '# reason, hold the pairs that must be the same and those the wall clock draws; a listed pair must be exported whole, an\n'
-    '# image with no language fails unless listed, and at least one pair must be compared.\n'
+    '# reason, hold the pairs that must be the same, those the wall clock draws and those that must be there and differ; a\n'
+    '# listed pair must be exported whole, an image with no language fails unless listed, and at least one pair is compared.\n'
     'render="$out/render"\n'
     'mkdir -p "$render"\n'
     'notice "xcresulttool" "$(xcrun xcresulttool version 2>&1 | head -1)"\n'
@@ -405,6 +405,10 @@ IOS_CI_SCRIPT_SOURCE = (
     '}\n'
     'no_language = {\n'
     '    # images drawn in no language, allowed without an _en or _ar twin: none today\n'
+    '}\n'
+    'compared = {\n'
+    '    # drawn in the run language and direction, so each pair must be exported and must differ (R2 L1 on #279)\n'
+    '    "tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light", "demo_picker_schools_dark",\n'
     '}\n'
     'folder = sys.argv[1]\n'
     'manifest = os.path.join(folder, "manifest.json")\n'
@@ -442,7 +446,7 @@ IOS_CI_SCRIPT_SOURCE = (
     '    else:\n'
     '        pairs += 1\n'
     '        print("::notice title=Screenshot pair::" + stem + ": en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])\n'
-    'for stem in sorted((same_by_design | clock_dependent) - set(images)):\n'
+    'for stem in sorted((same_by_design | clock_dependent | compared) - set(images)):\n'
     '    problems.append(stem + ": listed but not exported")\n'
     'if pairs < 1:\n'
     '    problems.append("no en and ar pair compared; the manifest gave the fields " + ", ".join(sorted(fields)))\n'
@@ -491,13 +495,13 @@ IOS_CI_PAIR_CHECK = (
     'problems.append(stem + ": no " + ("ar" if "en" in twins else "en") + " twin")',
     'elif stem in same_by_design and twins["en"] != twins["ar"]:',
     'elif twins["en"] == twins["ar"]:',
-    'for stem in sorted((same_by_design | clock_dependent) - set(images)):',
+    'for stem in sorted((same_by_design | clock_dependent | compared) - set(images)):',
     'if pairs < 1:',
     'sys.exit(1 if problems else 0)',
     "' \"$render\"\n",
 )
 # The liaison's rulings on c3406263 and 1469a8c0 (G8): every en/ar pair is compared, fail closed, except on three exact
-# lists. Same by design: a school role step, drawn in its demo school's language whatever the app's and reading no
+# lists (and a fourth, compared: R2's L1 on #279). Same by design: a school role step, drawn in its demo school's language whatever the app's and reading no
 # clock, so its two images must be byte-identical (D-346). Clock-dependent: the demo shell, in its school's language
 # too, but its greeting and dates follow the wall clock, so it is only noted (D-348). No language: an image allowed
 # without a twin, none today.
@@ -510,6 +514,9 @@ IOS_CI_PAIR_LISTS = {
         "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
         "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark"}),
     "no_language": frozenset(),
+    # R2's L1 on #279: the pairs that must be exported and must differ, each drawn in the run's language and direction
+    "compared": frozenset({"tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light",
+                           "demo_picker_schools_dark"}),
 }
 
 
@@ -553,8 +560,8 @@ def ci_signing_problems(r: str, text: str, raw: str = "") -> list[str]:
     if ("\n" + raw).count("\n" + IOS_CI_ATTACHMENTS) != 1 or any(raw.count(c) != 1 for c in IOS_CI_PAIR_CHECK):
         out.append(f"{r}: the render images are exported by the one pinned command and checked in en and ar pairs (D-331)")
     if pair_lists(raw) != {name: [set(names)] for name, names in IOS_CI_PAIR_LISTS.items()}:
-        out.append(f"{r}: the pair check's lists are exactly the pinned same-by-design, clock-dependent and no-language "
-                   f"names, each listed once (D-331)")
+        out.append(f"{r}: the pair check's lists are exactly the pinned same-by-design, clock-dependent, no-language "
+                   f"and compared names, each listed once (D-331)")
     # the one pinned export is read out of both views first, so RUNTIME_NAMES reads every other `export` (D-331)
     for as_written, view in ((True, raw.replace(IOS_CI_ATTACHMENTS, "", 1)), (False, text.replace(dequoted(IOS_CI_ATTACHMENTS), "", 1))):
         body = view.split("\n", 1)[1] if view.startswith("#!/usr/bin/env bash\n") else view

@@ -86,8 +86,8 @@ print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + ("
 # D-331: the render tests' images (the test plan's English and Arabic runs) are the AR/EN evidence until I8b gives the
 # launch screen words. They are exported from tests.xcresult and their names read from the manifest written beside them.
 # Every image named <name>_en or <name>_ar needs its twin, and the two must differ; the exact lists below, each with its
-# reason, hold the pairs that must be the same and those the wall clock draws; a listed pair must be exported whole, an
-# image with no language fails unless listed, and at least one pair must be compared.
+# reason, hold the pairs that must be the same, those the wall clock draws and those that must be there and differ; a
+# listed pair must be exported whole, an image with no language fails unless listed, and at least one pair is compared.
 render="$out/render"
 mkdir -p "$render"
 notice "xcresulttool" "$(xcrun xcresulttool version 2>&1 | head -1)"
@@ -109,6 +109,10 @@ clock_dependent = {
 }
 no_language = {
     # images drawn in no language, allowed without an _en or _ar twin: none today
+}
+compared = {
+    # drawn in the run language and direction, so each pair must be exported and must differ (R2 L1 on #279)
+    "tokens_light", "tokens_dark", "kit_light", "kit_dark", "demo_picker_schools_light", "demo_picker_schools_dark",
 }
 folder = sys.argv[1]
 manifest = os.path.join(folder, "manifest.json")
@@ -146,7 +150,7 @@ for stem, twins in sorted(images.items()):
     else:
         pairs += 1
         print("::notice title=Screenshot pair::" + stem + ": en sha256 " + twins["en"] + ", ar sha256 " + twins["ar"])
-for stem in sorted((same_by_design | clock_dependent) - set(images)):
+for stem in sorted((same_by_design | clock_dependent | compared) - set(images)):
     problems.append(stem + ": listed but not exported")
 if pairs < 1:
     problems.append("no en and ar pair compared; the manifest gave the fields " + ", ".join(sorted(fields)))
