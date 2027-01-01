@@ -2,6 +2,7 @@
 """CI gate tests for D-303 and D-304: the one manual-only macOS job (its exact text and its conditions), the scripts it
 runs, full-SHA action pins (D-104), the YAML forms the gate refuses, and Linux-only runners elsewhere. Each rule has a
 passing case and the forms that must fail, including every bypass the D-304 review found. Standard library only."""
+import re
 import signal
 import unittest
 
@@ -106,6 +107,55 @@ class MacosJobTest(unittest.TestCase):
                 fails(self, {IOS: text}, "ios.yml", "differs from the approved text")
                 if word:
                     self.assertTrue(any(word in p for p in ci_gate.macos_rules(text)), (why, ci_gate.macos_rules(text)))
+
+    def test_the_android_unit_tests_step(self):
+        # The owner, 2026-12-31, "Approve Android tests" (D-303): one step, last, these two Gradle tasks. Each planted
+        # change fails on the exact text and on its own rule's message.
+        cmd = "./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest"
+        step = "      - name: Android unit tests (owner, 2026-12-31)\n        run: " + cmd + "\n"
+        self.assertEqual(1, GOOD.count(step))
+        gradle = "the macOS job runs Gradle twice only"
+        last = "the Android unit tests are the macOS job's last step"
+        steps = "the macOS job holds its 12 approved steps and no other"
+        trigger = "the macOS job must start by workflow_dispatch only"
+        before = "the Java 21 set-up comes immediately before the Android unit tests, once"
+        versions = "the macOS job sets Java 17 for the iOS steps and Java 21 for the Android step"
+        java21 = ("      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0\n        with:\n"
+                  "          distribution: temurin\n          java-version: \"21\"\n")
+        self.assertEqual(1, GOOD.count(java21 + step))
+        for why, text, rule in (
+                ("a changed command", GOOD.replace(cmd, cmd + " :androidApp:connectedDebugAndroidTest"), gradle),
+                ("another task", GOOD.replace(cmd, "./gradlew --no-daemon :androidApp:testReleaseUnitTest"), gradle),
+                ("a third Gradle run", GOOD + "      - name: More\n        run: ./gradlew --no-daemon :androidApp:assembleDebug\n", gradle),
+                ("Gradle by another path", GOOD.replace("        run: " + cmd, "        run: sh gradlew --no-daemon :shared:testDebugUnitTest"), gradle),
+                ("Gradle by another path beside both", GOOD + "      - name: Other\n        run: sh gradlew :androidApp:assembleDebug\n", gradle),
+                ("an extra step", GOOD + "      - name: Extra\n        run: echo extra\n", steps),
+                ("an extra step before", GOOD.replace(step, "      - name: Extra\n        run: echo extra\n" + step), steps),
+                ("the step moved first", GOOD.replace(step, "").replace("    steps:\n", "    steps:\n" + step), last),
+                ("the step taken out", GOOD.replace(step, ""), last),
+                ("a second trigger", GOOD.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n  push:\n"), trigger),
+                ("a pull request trigger", GOOD.replace("on:\n  workflow_dispatch:\n", "on:\n  pull_request:\n  workflow_dispatch:\n"), trigger),
+                # Robolectric's SDK 36 needs Java 21 (run 53052907025): the second set-up, right before the Android step
+                ("Java 21 taken out", GOOD.replace(java21, ""), before),
+                ("Java 21 moved first", GOOD.replace(java21, "").replace("    steps:\n", "    steps:\n" + java21), before),
+                ("a step between Java 21 and the tests", GOOD.replace(java21, java21 + "      - name: Between\n        run: echo between\n"), before),
+                ("Java 21 twice", GOOD.replace(java21, java21 + java21), before),
+                ("the iOS steps on Java 21", GOOD.replace('java-version: "17"', 'java-version: "21"'), versions),
+                ("the Android step on Java 22", GOOD.replace('java-version: "21"', 'java-version: "22"'), versions),
+                # R3: the second set-up holds distribution and java-version alone
+                ("Java 21 with a cache", GOOD.replace(java21, java21 + "          cache: gradle\n"), before),
+                ("Java 21 with a server id", GOOD.replace(java21, java21.replace("        with:\n", "        with:\n          server-id: github\n")), before),
+                ("Java 21 with credentials", GOOD.replace(java21, java21 + "          server-username: x\n          server-password: y\n"), before),
+                ("Java 21 overwriting settings", GOOD.replace(java21, java21 + "          overwrite-settings: true\n"), before),
+                ("Java 21 from another action", GOOD.replace(java21, java21.replace("actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880", "actions/setup-java@0000000000000000000000000000000000000000")), before),
+                ("Java 21 from another distribution", GOOD.replace(java21, java21.replace("temurin", "zulu")), before),
+                ("the two versions swapped", GOOD.replace('java-version: "17"', 'java-version: "X"').replace('java-version: "21"', 'java-version: "17"').replace('java-version: "X"', 'java-version: "21"'), versions),
+                ("a third Java version", GOOD.replace('          java-version: "17"\n', '          java-version: "17"\n          java-version: "11"\n'), versions)):
+            with self.subTest(why=why):
+                self.assertNotEqual(GOOD, text, why)
+                found = ci_gate.macos_rules(text)
+                self.assertTrue(any(rule in p for p in found), (why, found))
+                fails(self, {IOS: text}, "ios.yml", "differs from the approved text")
 
     def test_unicode_and_tabs(self):
         # Re-verifier 3: a line starting with U+00A0 and `#` read as a comment by the gate, as shell by bash.
@@ -216,18 +266,135 @@ class PinTest(unittest.TestCase):
         self.assertEqual(1, len(ci_gate.pin_rules("      run: echo it uses nothing\n")))
 
 
-SCRIPT = ('set -euo pipefail\nxcodebuild -version\n'
-          'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "$D" \\\n  CODE_SIGNING_ALLOWED=NO | tee "$OUT/xcodebuild.log"\n'
-          'xcrun simctl io booted screenshot "$OUT/home.png"\n')
+# The real iosApp/ci.sh: it is pinned whole (the #269 review's G-L1), so the planted forms below change it.
+SCRIPT = (ROOT / "iosApp/ci.sh").read_text(encoding="utf-8")
+PAIR = "CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-"
+# Another file of iosApp/ that runs xcodebuild keeps D-303's rule: no signing at all.
+OTHER_SCRIPT = 'xcodebuild test \\\n  -scheme StarApp \\\n  -destination "$D" \\\n  CODE_SIGNING_ALLOWED=NO\n'
+
+
+def rule_kind(problem: str) -> str:
+    """Which of ci_gate's rules a problem of ci.sh is: the whole-script pin, the pinned commands, the device, each
+    command's pair, a name built at run time, or a signing word (with the word)."""
+    for kind, text in (("pin", "must be, as pinned, the whole script"), ("cmds", "exactly the two pinned ones"),
+                       ("udid", "the device must be the one"), ("each", "each xcodebuild command names"),
+                       ("runtime", "builds a name or command at run time")):
+        if text in problem:
+            return kind
+    word = re.search(r"may not sign, read a secret, upload a build or download code: '(.*)' \(D-303\)", problem)
+    return "word:" + word.group(1) if word else "other:" + problem
+
+
+# The rules each planted form of ci.sh must fail besides the pin (D-324, the #269 review).
+EXPECTED_RULES = {
+            'no flag': {'cmds', 'each'},
+            'the old NO': {'cmds', 'each'},
+            'YES without -': {'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the pair twice': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'a real identity': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'a quoted -': {'word:CODE_SIGN_IDENTITY', 'cmds', 'word:CODE_SIGNING_ALLOWED='},
+            'single-quoted -': {'word:CODE_SIGN_IDENTITY', 'cmds', 'word:CODE_SIGNING_ALLOWED='},
+            'escaped -': {'word:CODE_SIGN_IDENTITY', 'cmds', 'word:CODE_SIGNING_ALLOWED='},
+            'an empty identity': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'an empty quoted identity': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the pair reversed': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the pair split across the calls': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'a tab in the pair': {'cmds'},
+            'the pair continued': {'cmds'},
+            'the pair on its own line': {'cmds'},
+            'the identity by $ID': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the identity by ${ID}': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the identity by a command': {'word:CODE_SIGN_IDENTITY', 'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'the identity by a variable': {'word:CODE_SIGNING_ALLOWED=', 'word:CODE_SIGN_IDENTITY', 'each', 'runtime', 'cmds'},
+            'an exported identity': {'word:CODE_SIGN_IDENTITY', 'runtime'},
+            'an exported signing style': {'runtime', 'word:CODE_SIGN_STYLE'},
+            'an xcconfig': {'cmds', 'word:.xcconfig', 'word:-xcconfig'},
+            'XCODE_XCCONFIG_FILE': {'runtime', 'word:XCODE_XCCONFIG_FILE', 'word:.xcconfig'},
+            'OTHER_CODE_SIGN_FLAGS': {'cmds', 'word:CODE_SIGN_FLAGS'},
+            'a third xcodebuild': {'cmds'},
+            'a device SDK': {'cmds'},
+            'CODE_SIGNING_REQUIRED=YES': {'cmds', 'word:CODE_SIGNING_REQUIRED='},
+            'the pair missing on one call': {'cmds', 'each'},
+            'a team id': {'cmds', 'word:DEVELOPMENT_TEAM'},
+            'a profile': {'cmds', 'word:PROVISIONING'},
+            'an entitlements file': {'word:CODE_SIGN_ENTITLEMENTS', 'cmds', 'word:.entitlements'},
+            'provisioning updates': {'cmds', 'word:Provisioning'},
+            'a device destination': {'cmds', 'each'},
+            'another device id': {'cmds', 'each'},
+            'two destinations': {'cmds', 'each'},
+            'the device chosen again': {'udid'},
+            'no simctl pick': {'udid'},
+            'the pair off an xcodebuild line': {'word:CODE_SIGN_IDENTITY', 'runtime', 'word:CODE_SIGNING_ALLOWED='},
+            'codesign': {'word:codesign'},
+            'security': {'word:security import', 'word:.p12'},
+            'an archive': {'cmds', 'word:archive'},
+            'YES': {'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'NOPE': {'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'required': {'word:CODE_SIGNING_REQUIRED='},
+            'a team': {'word:DEVELOPMENT_TEAM'},
+            'an identity': {'word:CODE_SIGN_IDENTITY'},
+            'an export': {'word:exportArchive', 'cmds', 'each'},
+            'a store upload': {'word:upload-app', 'word:altool'},
+            'a transporter': {'word:iTMSTransporter'},
+            'a secret': {'word:secrets'},
+            'a download': {'word:wget'},
+            'a split download': {'word:curl'},
+            'an escaped download': {'word:curl'},
+            'a quoted flag only': {'cmds', 'each', 'word:CODE_SIGNING_ALLOWED='},
+            'a quoted xcodebuild': {'cmds', 'each'},
+}
 
 
 class IosFilesTest(unittest.TestCase):
     def test_files(self):
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/tools/build.sh", OTHER_SCRIPT))
         for why, text in {
-            "no flag": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet"),
+            # owner 2026-12-31 (D-324): the approved pair only, only so, only here
+            "no flag": SCRIPT.replace(PAIR, "-quiet"),
+            "the old NO": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=NO", 1),
+            "YES without -": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES", 1),
+            "the pair twice": SCRIPT.replace(PAIR, PAIR + " " + PAIR, 1),
+            "a real identity": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY="Apple Development"', 1),
+            "a quoted -": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY="-"', 1),
+            # the #269 review's escapes (R3): only the bare `-`, the pair as pinned, in the two pinned commands alone
+            "single-quoted -": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY='-'", 1),
+            "escaped -": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=\\-", 1),
+            "an empty identity": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=", 1),
+            "an empty quoted identity": SCRIPT.replace("CODE_SIGN_IDENTITY=-", 'CODE_SIGN_IDENTITY=""', 1),
+            "the pair reversed": SCRIPT.replace(PAIR, "CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES", 1),
+            "the pair split across the calls": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES", 1).replace(PAIR, "CODE_SIGN_IDENTITY=- " + PAIR, 1),
+            "a tab in the pair": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES\tCODE_SIGN_IDENTITY=-", 1),
+            "the pair continued": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=YES \\\n  CODE_SIGN_IDENTITY=-", 1),
+            "the pair on its own line": SCRIPT.replace(PAIR, "\\\n  " + PAIR, 1),
+            "the identity by $ID": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=$ID", 1),
+            "the identity by ${ID}": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=${ID}", 1),
+            "the identity by a command": SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=$(echo -)", 1),
+            "the identity by a variable": "IDENTITY=-\n" + SCRIPT.replace("CODE_SIGN_IDENTITY=-", "CODE_SIGN_IDENTITY=$IDENTITY", 1),
+            "an exported identity": "export CODE_SIGN_IDENTITY=-\n" + SCRIPT,
+            "an exported signing style": "export CODE_SIGN_STYLE=Manual\n" + SCRIPT,
+            "an xcconfig": SCRIPT.replace(PAIR, PAIR + " -xcconfig iosApp/sign.xcconfig", 1),
+            "XCODE_XCCONFIG_FILE": "export XCODE_XCCONFIG_FILE=iosApp/sign.xcconfig\n" + SCRIPT,
+            "OTHER_CODE_SIGN_FLAGS": SCRIPT.replace(PAIR, PAIR + " OTHER_CODE_SIGN_FLAGS=--deep", 1),
+            "a third xcodebuild": SCRIPT + 'xcodebuild build -scheme StarApp -destination "id=$udid" ' + PAIR + "\n",
+            "a device SDK": SCRIPT.replace(PAIR, PAIR + " -sdk iphoneos", 1),
+            "CODE_SIGNING_REQUIRED=YES": SCRIPT.replace(PAIR, PAIR + " CODE_SIGNING_REQUIRED=YES", 1),
+            "the pair missing on one call": SCRIPT.replace(PAIR, "-quiet", 1),
+            "a team id": SCRIPT.replace(PAIR, PAIR + " DEVELOPMENT_TEAM=ABCDE12345", 1),
+            "a profile": SCRIPT.replace(PAIR, PAIR + " PROVISIONING_PROFILE_SPECIFIER=Star", 1),
+            "an entitlements file": SCRIPT.replace(PAIR, PAIR + " CODE_SIGN_ENTITLEMENTS=iosApp/StarApp/StarApp.entitlements", 1),
+            "provisioning updates": SCRIPT.replace(PAIR, PAIR + " -allowProvisioningUpdates", 1),
+            "a device destination": SCRIPT.replace('-destination "id=$udid"', '-destination "generic/platform=iOS"', 1),
+            "another device id": SCRIPT.replace('-destination "id=$udid"', '-destination "id=$phone"', 1),
+            "two destinations": SCRIPT.replace('-destination "id=$udid"', '-destination "id=$udid" -destination "platform=iOS,id=X"', 1),
+            "the device chosen again": SCRIPT + "udid=00008110-000A\n",
+            "no simctl pick": SCRIPT.replace("udid=$(xcrun simctl list devices available -j |", "udid=$(cat id |"),
+            "the pair off an xcodebuild line": SCRIPT + "export FLAGS='" + PAIR + "'\n",
+            "codesign": SCRIPT + "codesign --force --sign - x.app\n",
+            "security": SCRIPT + "security import cert.p12\n",
+            "an archive": SCRIPT + "xcodebuild archive -scheme StarApp " + PAIR + ' -destination "id=$udid"\n',
             "YES": SCRIPT + "xcodebuild build CODE_SIGNING_ALLOWED=YES\n",
-            "NOPE": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_ALLOWED=NOPE"),
+            "NOPE": SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED=NOPE"),
             "required": SCRIPT + "CODE_SIGNING_REQUIRED=YES\n",
             "a team": SCRIPT + "DEVELOPMENT_TEAM=ABC\n",
             "an identity": SCRIPT + 'CODE_SIGN_IDENTITY="Apple Distribution"\n',
@@ -238,16 +405,87 @@ class IosFilesTest(unittest.TestCase):
             "a download": SCRIPT + "wget https://example.org/x\n",
             "a split download": SCRIPT + "c''url -o iosApp/x.sh URL\n",
             "an escaped download": SCRIPT + "c\\url URL\n",
-            "a quoted flag only": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet") + "# 'CODE_SIGNING_ALLOWED=YES'\n",
-            "a quoted xcodebuild": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet") .replace("xcodebuild test", "xcode''build test"),
+            "a quoted flag only": SCRIPT.replace(PAIR, "-quiet") + "# 'CODE_SIGNING_ALLOWED=YES'\n",
+            "a quoted xcodebuild": SCRIPT.replace(PAIR, "-quiet") .replace("xcodebuild test", "xcode''build test"),
         }.items():
             with self.subTest(why=why):
-                self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", text), why)
+                # ci.sh is pinned whole, so each case fails the pin; the rules it was planted for must fail it too, by
+                # their own messages (the liaison, after the pin): a rule turned off changes some case's set here.
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", text)}
+                self.assertIn("pin", found, why)
+                self.assertLessEqual(EXPECTED_RULES[why], found, why)
+        # the pair in another file of iosApp/, a signing file, or the old NO missing there, fail
+        for r, text in (("iosApp/tools/build.sh", OTHER_SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", PAIR)),
+                        ("iosApp/tools/build.sh", OTHER_SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet")),
+                        ("iosApp/StarApp/StarApp.entitlements", "<plist></plist>\n"),
+                        ("iosApp/StarApp.xcodeproj/project.pbxproj", "CODE_SIGN_ENTITLEMENTS = StarApp.entitlements;\n"),
+                        ("iosApp/StarApp.xcodeproj/project.pbxproj", "CODE_SIGN_IDENTITY = \"-\";\n"),
+                        ("iosApp/StarApp.xcodeproj/project.pbxproj", "DEVELOPMENT_TEAM = ABCDE12345;\n")):
+            with self.subTest(r=r, text=text):
+                self.assertTrue(ci_gate.ios_file_rules(r, text))
         self.assertTrue(ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "\\143url x";\n'))
         self.assertTrue(ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "\\U0063url x";\n'))
         # A quoted value is refused on the raw text (write it plainly): fail closed.
-        self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_ALLOWED='NO'")))
+        self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace(PAIR, "CODE_SIGNING_ALLOWED='YES' CODE_SIGN_IDENTITY=-")))
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "echo\\n";\n'))
+
+    def test_the_real_script_and_the_pair_elsewhere(self):
+        # the real ci.sh passes; the pair in a workflow or another iosApp file fails (the #269 review's escapes)
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", (ci_gate.ROOT / "iosApp/ci.sh").read_text(encoding="utf-8")))
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/StarApp.xcodeproj/project.pbxproj", "isa = XCConfigurationList;\n"))
+        # ios.yml, the one workflow that reaches macOS, is held to its exact text, so the pair there fails
+        fails(self, {IOS: GOOD + "      - run: xcodebuild test " + PAIR + "\n"})
+        for r in ("iosApp/tools/build.sh", "iosApp/StarApp/Note.swift", "iosApp/StarApp.xcodeproj/project.pbxproj"):
+            with self.subTest(r=r):
+                self.assertTrue(ci_gate.ios_file_rules(r, 'xcodebuild test -destination "id=$udid" ' + PAIR + "\n"))
+
+    def test_no_name_or_command_built_at_run_time(self):
+        # the #269 review's G-L1 (R3): each line, before the first xcodebuild of the real ci.sh, fails
+        real = (ci_gate.ROOT / "iosApp/ci.sh").read_text(encoding="utf-8")
+        at = real.index("xcodebuild build-for-testing")
+        for line in ('S=SIGN; export CODE_${S}_STYLE=Manual', 'D=DEVELOPMENT; export ${D}_TEAM=ABCDE12345',
+                     'declare -x "$(printf %s CODE_SIGN)_ENTITLEMENTS=/tmp/e.plist"', 'XB=xcode; ${XB}build -sdk iphoneos build',
+                     'read -r udid <<< "00008030-000000000000"',
+                     'XB=xcode; "${XB}build" build', 'eval "xcodebuild build"', '. ./sign.sh', 'source sign.sh',
+                     'for udid in 00008030; do :; done', 'env CODE_X=1 true', 'typeset -x A=1', 'readonly A=1',
+                     'if true; then $XB build; fi', 'x=$( $XB build )', '( $XB build )'):
+            with self.subTest(line=line):
+                found = {rule_kind(p) for p in ci_gate.ios_file_rules("iosApp/ci.sh", real[:at] + line + "\n" + real[at:])}
+                self.assertIn("runtime", found, line)  # the run-time rule's own message, not only the whole-script pin
+        # the shebang's env, a quoted argument that opens with a parenthesis, and reading a plain line pass
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", real))
+        self.assertTrue(real.startswith("#!/usr/bin/env bash\n") and '"($lang)"' in real and "read -r line" in real)
+
+    def test_the_script_is_pinned_whole(self):
+        # the #269 review's G-L1 (R3): twelve more command positions and names, and any one character anywhere
+        at = SCRIPT.index("xcodebuild build-for-testing")
+        for line in ('XB=xcode; if ${XB}build -sdk iphoneos build; then :; fi', '{ ${XB}build -sdk iphoneos build; }',
+                     '! ${XB}build -sdk iphoneos build', 'command "${XB}build" -sdk iphoneos build', 'exec "${XB}build"',
+                     'time ${XB}build -sdk iphoneos build', 'A=1 ${XB}build -sdk iphoneos build',
+                     'echo build | xargs ${XB}build', 'while ${XB}build -sdk iphoneos build; do break; done',
+                     'nohup ${XB}build -sdk iphoneos build', 'set -a; S=SIGN; read "CODE_${S}_STYLE" <<< Manual',
+                     'printf -v "CODE_${S}_STYLE" %s Manual'):
+            with self.subTest(line=line):
+                found = ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT[:at] + line + "\n" + SCRIPT[at:])
+                self.assertTrue(any("must be, as pinned, the whole script" in p for p in found), found)
+        for k in (0, SCRIPT.index("# Derived data"), len(SCRIPT) // 2, len(SCRIPT) - 2):
+            for changed in (SCRIPT[:k] + SCRIPT[k + 1:], SCRIPT[:k] + "x" + SCRIPT[k:]):
+                with self.subTest(k=k):
+                    self.assertTrue(any("must be, as pinned, the whole script" in p for p in ci_gate.ios_file_rules("iosApp/ci.sh", changed)))
+        # whitespace alone and a comment alone count too: the pin is the text as written
+        for why, changed in (("a trailing space", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail \n", 1)),
+                             ("a blank line", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail\n\n", 1)),
+                             ("a tab for spaces", SCRIPT.replace("\n  -derivedDataPath", "\n\t-derivedDataPath", 1)),
+                             ("a comment's word", SCRIPT.replace("# Derived data", "# Derived  data", 1)),
+                             ("a new comment", SCRIPT.replace("set -euo pipefail\n", "set -euo pipefail\n# a note\n", 1)),
+                             # #269 R3 nit: a letter's case alone, which a case-blind compare would miss
+                             ("a recased letter", SCRIPT.replace("set -euo pipefail\n", "set -euo Pipefail\n", 1)),
+                             ("a recased comment", SCRIPT.replace("# Derived data", "# derived data", 1))):
+            with self.subTest(why=why):
+                self.assertNotEqual(SCRIPT, changed, why)
+                self.assertTrue(any("must be, as pinned, the whole script" in p for p in ci_gate.ios_file_rules("iosApp/ci.sh", changed)), why)
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
+        self.assertEqual(SCRIPT, "".join(ci_gate.IOS_CI_SCRIPT_SOURCE))
 
     def test_through_main(self):
         for path, text in {"iosApp/tools/release": "xcrun altool --upload-app -f a.ipa\n",

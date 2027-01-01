@@ -79,4 +79,14 @@ final class StarAppTests: XCTestCase {
     func testASignatureWithSAboveTheOrderFails() {
         XCTAssertFalse(verifies(Self.key1, "", Self.sig1PlusOrder))
     }
+
+    /// I6 (D-325): the shared updater verifies through the `SignatureVerifier` type, and StarSignatureCheck is that
+    /// type's one iOS form: a good signature passes and a changed one is refused through it.
+    func testTheUpdatersVerifierIsTheCryptoKitCheck() {
+        let verifier: SignatureVerifier = StarSignatureCheck()
+        XCTAssertTrue(verifier.verifyEd25519(publicKey: bytes(Self.key1), message: bytes(""), signature: bytes(Self.sig1)))
+        XCTAssertFalse(verifier.verifyEd25519(publicKey: bytes(Self.key1), message: bytes(""), signature: bytes(Self.sig1PlusOrder)))
+        XCTAssertFalse(verifier.verifyEd25519(publicKey: bytes(Self.key2), message: bytes(""), signature: bytes(Self.sig1)))
+    }
 }
+

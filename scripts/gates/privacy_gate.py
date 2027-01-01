@@ -159,11 +159,21 @@ SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
 # D-316: the Swift modules the app and its tests may import, a closed list: any other import fails (a library such as
 # Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
-SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit"})
+SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit", "Security"})
 # I5b (D-322, the liaison's decision, reversible): CryptoKit in one file only, the signature check, and there only the
 # public key and its check (SWIFT_FILE_API); the tests may import the app itself, @testable (D-340's import rule).
 SWIFT_SIGNATURE_FILE = "iosApp/StarApp/SignatureCheck.swift"
-SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE})}
+# I5d (D-324, the owner's approval of 2026-12-30): Security in the store alone, the one reviewed file for the Keychain.
+SWIFT_STORE_FILE = "iosApp/StarApp/Platform/SecureStore.swift"
+SWIFT_COVER_WINDOW_FILE = "iosApp/StarApp/Platform/CoverWindow.swift"  # Z3 (D-327): the cover window's one file
+SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE}), "Security": frozenset({SWIFT_STORE_FILE})}
+# The denylist's names (D-318) the store may use, there alone: the Keychain's item calls and keys, and the one file
+# it writes, the set-up marker in Application Support. Every other refusal holds there too.
+SWIFT_IO_ALLOWED = {SWIFT_STORE_FILE: frozenset({
+    "FileManager", "createFile", "applicationSupportDirectory", "setResourceValues", "SecItemAdd",
+    "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "kSecClass", "kSecClassGenericPassword",
+    "kSecAttrService", "kSecAttrAccount", "kSecAttrAccessible", "kSecAttrAccessibleWhenUnlockedThisDeviceOnly",
+    "kSecAttrSynchronizable", "kSecValueData", "kSecReturnData", "kSecMatchLimit", "kSecMatchLimitOne"})}
 SWIFT_IMPORT = re.compile(r"\bimport\b")
 SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
@@ -1101,8 +1111,87 @@ IOS_PLATFORM_NAMES = frozenset({
 # DemoBundle.kt, by its one fixed name: these Foundation names pass there and nowhere else, and that file's look-up
 # must be exactly IOS_DEMO_LOOKUP, once, with exactly one read (IOS_DEMO_READ) of the path it gives.
 IOS_DEMO_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/DemoBundle.kt"
+# I6 (D-325, the liaison's G8): the config store's home and its backup exclusion, in IosConfigStore.kt alone. The store
+# keeps public config only (no school or personal data), as Android's does. Its one home is IOS_CONFIG_HOME, once, and
+# every path it builds starts from that root (IOS_CONFIG_PATH_BASES), so it writes nowhere else.
+IOS_CONFIG_STORE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigStore.kt"
 IOS_PLATFORM_FILE_NAMES = {IOS_DEMO_FILE: frozenset({
-    "Foundation.NSBundle", "Foundation.NSString", "Foundation.NSUTF8StringEncoding", "Foundation.stringWithContentsOfFile"})}
+    "Foundation.NSBundle", "Foundation.NSString", "Foundation.NSUTF8StringEncoding", "Foundation.stringWithContentsOfFile"}),
+    IOS_CONFIG_STORE_FILE: frozenset({"Foundation.NSHomeDirectory", "Foundation.NSURL", "Foundation.NSURLIsExcludedFromBackupKey",
+                                      "Foundation.NSNumber", "posix.open", "posix.O_WRONLY", "posix.fsync", "posix.close"})}
+# The #270 review (C-L1, C-L3): the whole store, as written (comments blanked, whitespace collapsed), as SecureStore.swift
+# is pinned, so no path, write or name can be added anywhere in it; a change to the store is a change here, reviewed.
+IOS_CONFIG_STORE_SOURCE = (
+    'package com.starucation.core.ios import com.starucation.core.platform.platformLock import '
+    'com.starucation.core.update.ConfigStore import com.starucation.core.update.ConfigVersion import '
+    'com.starucation.core.update.StoredConfig import com.starucation.core.update.UpdaterState import '
+    'kotlinx.cinterop.ExperimentalForeignApi import kotlinx.io.buffered import kotlinx.io.files.Path '
+    'import kotlinx.io.files.SystemFileSystem import kotlinx.io.readString import kotlinx.io.writeString '
+    'import platform.Foundation.NSHomeDirectory import platform.Foundation.NSNumber import '
+    'platform.Foundation.NSURL import platform.Foundation.NSURLIsExcludedFromBackupKey import '
+    'platform.posix.O_WRONLY import platform.posix.close import platform.posix.fsync import '
+    'platform.posix.open class IosConfigStore internal constructor(private val root: Path) : ConfigStore '
+    '{ private val pointer = Path(root, "current") private val previousPointer = Path(root, "previous") '
+    'private val stateFile = Path(root, "state") private val lock = platformLock() private var '
+    'currentRead = false private var currentKept: StoredConfig? = null private var stateKept: '
+    'UpdaterState? = null init { SystemFileSystem.createDirectories(root) excludeFromBackup() } override '
+    'fun current(): StoredConfig? = lock.withLock { if (!currentRead) { currentKept = '
+    'read(generation(pointer)) currentRead = true } currentKept } override fun commit(config: '
+    'StoredConfig) = lock.withLock { val old = generation(pointer) val next = freshGeneration() '
+    'SystemFileSystem.createDirectories(next) write(Path(next, "config.json"), config.payloadText) '
+    'config.demoText?.let { write(Path(next, "demo.json"), it) } write(Path(next, "meta"), '
+    '"${config.version.epoch}\\n${config.version.seq}\\n") if (old != null) replace(previousPointer, '
+    'old.name) replace(pointer, next.name) val keep = setOf(next.name, old?.name) '
+    'SystemFileSystem.list(root).filter { isFolder(it) && it.name !in keep }.forEach(::deleteFolder) '
+    'currentRead = false } override fun rollback(): ConfigVersion? = lock.withLock { val cur = '
+    'generation(pointer) ?: return@withLock null val removed = read(cur)?.version val prev = '
+    'generation(previousPointer) if (prev == null) { SystemFileSystem.delete(pointer, mustExist = false) '
+    '} else { replace(pointer, prev.name) SystemFileSystem.delete(previousPointer, mustExist = false) } '
+    'deleteFolder(cur) currentRead = false removed } override val state: UpdaterState get() = '
+    'lock.withLock { stateKept ?: readState().also { stateKept = it } } override fun updateState(change: '
+    '(UpdaterState) -> UpdaterState) = lock.withLock { val value = change(state) stateKept = null '
+    'replace( stateFile, "${value.lastSuccessMillis ?: ""}\\n${value.etag.orEmpty().replace("\\n", '
+    '"")}\\n${value.awaitingCleanStart}\\n" + '
+    '"${value.failedStarts}\\n${value.blocked.joinToString(",")}\\n${value.highest ?: ""}\\n", synced = '
+    'true, ) } @OptIn(ExperimentalForeignApi::class) internal fun excludedFromBackup(): Boolean = '
+    '(NSURL.fileURLWithPath(root.toString()).resourceValuesForKeys(listOf(NSURLIsExcludedFromBackupKey), '
+    'error = null) ?.get(NSURLIsExcludedFromBackupKey) as? NSNumber)?.boolValue == true '
+    '@OptIn(ExperimentalForeignApi::class) private fun excludeFromBackup() { '
+    'NSURL.fileURLWithPath(root.toString()).setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, '
+    'error = null) } private fun generation(p: Path): Path? = try { if (!SystemFileSystem.exists(p)) null '
+    'else slot(readText(p).trim()) } catch (ignored: Exception) { null } private fun slot(name: String): '
+    'Path? = when (name) { "a" -> Path(root, "a") "b" -> Path(root, "b") "c" -> Path(root, "c") else -> '
+    'null } private fun read(gen: Path?): StoredConfig? = try { if (gen == null) { null } else { val meta '
+    '= readText(Path(gen, "meta")).lines() val demoFile = Path(gen, "demo.json") val demo = if '
+    '(SystemFileSystem.exists(demoFile)) readText(demoFile) else null '
+    'StoredConfig(ConfigVersion(meta[0].toLong(), meta[1].toLong()), readText(Path(gen, "config.json")), '
+    'demo) } } catch (ignored: Exception) { null } private fun readState(): UpdaterState { val kept = try '
+    '{ val l = readText(stateFile).lines() UpdaterState( lastSuccessMillis = l[0].toLongOrNull(), etag = '
+    'l[1].ifEmpty { null }, awaitingCleanStart = l[2].toBoolean(), failedStarts = l[3].toInt(), blocked = '
+    "l.getOrNull(4).orEmpty().split(',').filter { '.' in it }.map(::version).toSet(), highest = "
+    "l.getOrNull(5)?.takeIf { '.' in it }?.let(::version), ) } catch (ignored: Exception) { "
+    'UpdaterState() } val slots = listOf("a", "b", "c").mapNotNull { name -> read(slot(name))?.version } '
+    'return kept.copy(highest = (slots + listOfNotNull(kept.highest)).maxOrNull()) } private fun '
+    "version(text: String) = ConfigVersion(text.substringBefore('.').toLong(), "
+    "text.substringAfter('.').toLong()) private fun freshGeneration(): Path { val held = "
+    'setOf(generation(pointer)?.name, generation(previousPointer)?.name) val next = listOf("a", "b", '
+    '"c").first { it !in held }.let { checkNotNull(slot(it)) } if (SystemFileSystem.exists(next)) '
+    'deleteFolder(next) return next } private fun isFolder(p: Path) = '
+    'SystemFileSystem.metadataOrNull(p)?.isDirectory == true private fun deleteFolder(folder: Path) { '
+    'SystemFileSystem.list(folder).forEach { SystemFileSystem.delete(it, mustExist = false) } '
+    'SystemFileSystem.delete(folder, mustExist = false) } private fun readText(p: Path): String { val '
+    'source = SystemFileSystem.source(p).buffered() try { return source.readString() } finally { '
+    'source.close() } } private fun write(target: Path, text: String) { val sink = '
+    'SystemFileSystem.sink(target).buffered() try { sink.writeString(text) sink.flush() } finally { '
+    'sink.close() } } @OptIn(ExperimentalForeignApi::class) private fun sync(file: Path) { val fd = '
+    'open(file.toString(), O_WRONLY) if (fd < 0) return fsync(fd) close(fd) } private fun replace(target: '
+    'Path, text: String, synced: Boolean = false) { val tmp = Path(root, target.name + ".tmp") write(tmp, '
+    'text) if (synced) sync(tmp) SystemFileSystem.atomicMove(tmp, target) } companion object { fun '
+    'inApplicationSupport(): IosConfigStore = IosConfigStore(Path(NSHomeDirectory(), "Library", '
+    '"Application Support", "config")) } }'
+)
+IOS_CONFIG_HOME = 'IosConfigStore(Path(NSHomeDirectory(), "Library", "Application Support", "config"))'
+IOS_CONFIG_PATH_BASES = frozenset({"root", "next", "gen"})
 IOS_DEMO_LOOKUP = 'NSBundle.mainBundle.pathForResource("demo-v1", ofType = "json")'
 IOS_DEMO_READ = "NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)"
 
@@ -1148,6 +1237,37 @@ def kotlin_demo_read_problems(r: str, code: str) -> list:
     return []
 
 
+# I6 (D-325): kotlinx-io's file API, by any name, in the shared and Apple main code only in the config store (the
+# tests, which never ship, may use it); in the store, one home (IOS_CONFIG_HOME, the one NSHomeDirectory) and every
+# Path from its root. Android's own Kotlin (Compose's drawing Path among it) is read by its own rules.
+KOTLIN_FILE_API = re.compile(r"(?<![\w$])(SystemFileSystem|SystemTemporaryDirectory|FileSystem|Path)(?![\w$])|"
+                             r"kotlinx\s*\.\s*io\s*\.\s*files")
+
+
+def kotlin_config_store_problems(r: str, code: str) -> list:
+    """D-325: [r]'s Kotlin ([code]: comments blanked, strings kept, backticks unwrapped)."""
+    if r == IOS_CONFIG_STORE_FILE:
+        out = []
+        flat = _kotlin_flat(code)
+        if flat != IOS_CONFIG_STORE_SOURCE:
+            at = next((k for k, (x, y) in enumerate(zip(flat, IOS_CONFIG_STORE_SOURCE)) if x != y), min(len(flat), len(IOS_CONFIG_STORE_SOURCE)))
+            out.append(f"{r}: the config store must be, as pinned, the whole file; it differs at: {flat[max(0, at - 30):at + 40]!r} (D-325)")
+        body = re.sub(r"(?m)^\s*import\s.*$", "", code)
+        if flat.count(IOS_CONFIG_HOME) != 1 or len(re.findall(r"(?<![\w$])NSHomeDirectory(?![\w$])", body)) != 1:
+            out.append(f"{r}: the config store's one home is {IOS_CONFIG_HOME}, once (D-325)")
+        if "SystemTemporaryDirectory" in code:
+            out.append(f"{r}: the config store writes in its home alone, never the temporary folder (D-325)")
+        for m in re.finditer(r"(?<![\w$.])Path\s*\(\s*([^,()]*(?:\(\))?)\s*[,)]", code):
+            base = m.group(1).strip()
+            if base not in IOS_CONFIG_PATH_BASES and base != "NSHomeDirectory()":
+                out.append(f"{r}:{code.count(chr(10), 0, m.start()) + 1}: a path not from the store's root: Path({base}, ...) (D-325)")
+        return out
+    if re.search(r"/src/(?:common|ios|apple|native|darwin|macos|watchos|tvos)\w*Main/", r):  # shared and Apple code
+        return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: a file API outside the config store: {m.group(0)} (D-325)"
+                for m in KOTLIN_FILE_API.finditer(code)]
+    return []
+
+
 # `package` is a hard keyword, so every one in code (comments and strings blanked) is the header, wherever it stands:
 # after a file annotation on its line too (`@file:Suppress("x") package platform.posix`, re-verify 2, F1).
 KOTLIN_PACKAGE = re.compile(r"(?<![\w.$])package\s+(\w+(?:\s*\.\s*\w+)*)")
@@ -1165,7 +1285,9 @@ PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|
 # registry, with the default session) and no second `KtorTransport(` whose `configure` could turn redirects back on, in
 # common code. An alias, a typealias, a reference, a second engine or a client of its own fails. (The bridge and
 # KtorTransport.kt are read from the tree by D323DarwinSessionTest, so their loss fails there; the gate also runs on
-# trees with no iOS code.) Android's sets are not read here: AppGraph's `KtorTransport(OkHttp)` has no gate rule.
+# trees with no iOS code.) D-324 (the liaison's G8 on N-L1's Android side): Android's main sets too (a module's src/main
+# and androidMain): there `KtorTransport` stands only at AppGraph's import and its `val transport = KtorTransport(OkHttp)`,
+# as its whole line, so no `configure` turns redirects back on there either.
 DARWIN_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
 KTOR_FILE = "shared/src/commonMain/kotlin/com/starucation/core/net/ktor/KtorTransport.kt"
 KEEP_NOTHING_DARWIN = (
@@ -1180,10 +1302,13 @@ DARWIN_TRANSPORT = "fun transport(): HttpTransport = KtorTransport(KeepNothingDa
 DARWIN_IMPORTS = frozenset({"import io.ktor.client.engine.darwin.Darwin", "import com.starucation.core.net.ktor.KtorTransport"})
 KTOR_CLASS = "class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientConfig<*>.() -> Unit = {}) : HttpTransport {"
 KTOR_CLIENT = "private val client = HttpClient(engine) {"
+ANDROID_GRAPH = "androidApp/src/main/java/com/starucation/app/AppGraph.kt"
+ANDROID_TRANSPORT = "val transport = KtorTransport(OkHttp)"
 # file: (the import lines it may hold, (pin, name) pairs: the one place each name may stand in that pin)
 CONFINED_PLACES = {
     DARWIN_FILE: (DARWIN_IMPORTS, ((DARWIN_CREATE, "Darwin"), (DARWIN_TRANSPORT, "KtorTransport"))),
     KTOR_FILE: (frozenset({"import io.ktor.client.HttpClient"}), ((KTOR_CLASS, "KtorTransport"), (KTOR_CLIENT, "HttpClient"))),
+    ANDROID_GRAPH: (frozenset({"import com.starucation.core.net.ktor.KtorTransport"}), ((ANDROID_TRANSPORT, "KtorTransport"),)),
 }
 # #263 re-check (P-L1): what may follow a pin that stands alone, an allowlist: the end of its object, or the start of the
 # next declaration as the bridge has them (an annotation only `@Throws(...)` before `fun`), so no block, labelled
@@ -1192,7 +1317,7 @@ CONFINED_PLACES = {
 PIN_NEXT = re.compile(r"\}|(?:fun|val|var|internal|private|public|override)(?=\s)"
                       r"|@Throws\(\s*\w+::class\s*\)\s*(?:fun|internal|private|public|override)(?=\s)")
 DARWIN_NAME = re.compile(r"(?<![\w$])(?:Darwin|KtorTransport|HttpClient)(?![\w$])")
-CONFINED_MAIN_SET = re.compile(r"^[^/]+/src/(?!(?:android|jvm)Main/)\w+Main/")
+CONFINED_MAIN_SET = re.compile(r"^[^/]+/src/(?:main/|androidMain/|(?!(?:android|jvm)Main/)\w+Main/)")
 
 
 def darwin_confinement_problems(files: list) -> list:
@@ -1224,7 +1349,7 @@ def darwin_confinement_problems(files: list) -> list:
             if m.start() in allowed or line_text in imports:
                 continue
             line = plain.count("\n", 0, m.start()) + 1
-            out.append(f"{r}:{line}: {m.group(0)} outside KeepNothingDarwin, transport() and KtorTransport's own client: an "
+            out.append(f"{r}:{line}: {m.group(0)} outside KeepNothingDarwin, transport(), AppGraph's transport and KtorTransport's own client: an "
                        f"engine or client that may keep answers, cookies or credentials, or follow redirects (D-323)")
     return out
 
@@ -1375,8 +1500,27 @@ SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
     "index"}),  # `Bool` and `size`: every file's since D-340; `final` and `NSObject` since D-341 (the field keeper)
     # D-344 (I9a): the counts' one file formats a plural with a count, in the screen's language with Western digits
     SWIFT_COUNT_FILE: frozenset({"format", "language", "languageCode", "CaseIterable"}),
+    # I5d (D-324): the Keychain's generic-password items, one accessibility class (this device, while unlocked), never
+    # synchronised, no access group; and the set-up marker's file, excluded from backup
+    SWIFT_STORE_FILE: frozenset({
+        "SecItemAdd", "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "kSecClass", "kSecClassGenericPassword",
+        "kSecAttrService", "kSecAttrAccount", "kSecAttrAccessible", "kSecAttrAccessibleWhenUnlockedThisDeviceOnly",
+        "kSecAttrSynchronizable", "kCFBooleanFalse", "kSecValueData", "kSecReturnData", "kSecMatchLimit",
+        "kSecMatchLimitOne", "errSecSuccess", "errSecItemNotFound", "errSecDuplicateItem", "OSStatus", "CFString",
+        "CFDictionary", "CFTypeRef", "Any", "Data", "utf8", "encoding", "CaseIterable",
+        "allCases", "discardableResult", "FileManager", "url", "applicationSupportDirectory",
+        "userDomainMask", "appropriateFor", "create", "URL", "appendingPathComponent", "fileExists", "atPath", "path",
+        "createFile", "contents", "URLResourceValues", "isExcludedFromBackup", "setResourceValues", "Equatable"}),  # `Bool`, `String`, `final`: every file's
     # D-346: the catalogue reader's closed enums and its optional look-up
-    SWIFT_WORDS_FILE: frozenset({"CaseIterable", "flatMap"})}
+    SWIFT_WORDS_FILE: frozenset({"CaseIterable", "flatMap"}),
+    # Z3 (D-327): the cover as a window of its own above the alert level, one per scene, shown on the scene's
+    # will-deactivate and hidden on its did-activate, dropped when it closes; its root hosts ShellCover alone. Never
+    # made key, and no look-up of the app's windows: manifest_gate pins the file whole (IOS_COVER_WINDOW).
+    SWIFT_COVER_WINDOW_FILE: frozenset({
+        "UIScene", "willDeactivateNotification", "didActivateNotification", "didDisconnectNotification",
+        "UIWindowScene", "UIWindow", "windowScene", "windowLevel", "Level", "rootViewController", "isHidden",
+        "UIHostingController", "rootView", "NotificationCenter", "addObserver", "forName", "object", "queue",
+        "OperationQueue", "main", "MainActor", "assumeIsolated", "ObjectIdentifier", "accessibilityElementsHidden"})}
 
 
 # D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project
@@ -1560,6 +1704,8 @@ SWIFT_APP_TYPES = frozenset({
     "StarSketch", "StarSpace", "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole",
     "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone",
     "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
+    "StarSecureStore", "StarStoreEntry", "StarStoreName", "StarStoreRead",  # D-324
+    "StarCoverWindow",  # D-327
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1636,8 +1782,17 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
     "StarWordKey": frozenset({"cdBack", "demoBadge", "demoChooseRole", "demoChooseSchool", "demoIntro", "demoReset",
                               "demoResetDone", "roleBoard", "roleGuardian", "rolePrincipal", "roleStaff",
-                              "roleStudent", "roleTeacher", "roleVicePrincipal",}),
+                              "roleStudent", "roleTeacher", "roleVicePrincipal",
+                              "brandWordmark",}),  # Z3b: the cover's spoken wordmark
     "StarWords": frozenset({"answer", "inLanguage", "own", "phrase", "settle",}),
+    # D-324: Android's store files and entry names, no others; the store's own functions
+    "StarSecureStore": frozenset({"clear", "clearAll", "delete", "gone", "prepare", "put", "query", "read", "reading",
+                                  "servicePrefix", "store",}),
+    "StarStoreRead": frozenset({"absent", "found", "unavailable",}),  # #269 review: found, absent or unavailable
+    "StarStoreEntry": frozenset({"appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
+                                 "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey", "sessions",}),
+    "StarStoreName": frozenset({"checkout", "demo", "lock", "offline", "pending", "pending2", "session",}),
+    "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),  # D-327: the cover window's own
 }
 SWIFT_APP_LOCALS = frozenset({
     "above", "accent", "after", "amount", "app", "appWords", "arabic", "asked", "at", "axis", "before", "bytes",
@@ -1652,6 +1807,9 @@ SWIFT_APP_LOCALS = frozenset({
     "signature", "sky", "soft", "solid", "span", "spoken", "star", "string", "strong", "style", "suggestedActions",
     "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "wght", "which", "wordmark",
     "words",
+    "base", "search", "data", "item", "added", "change", "status", "marker", "values", "store",  # D-324
+    "wipe", "cleared",  # D-324, #269 review
+    "scene", "window",  # D-327
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -2048,6 +2206,8 @@ def swift_problems(r: str, source: str) -> list:
         for m in SWIFT_IO.finditer(code):
             line = code.count("\n", 0, m.start()) + 1
             name = next(g for g in m.groups() if g)
+            if name in SWIFT_IO_ALLOWED.get(r, ()):  # D-324: the store's own, there alone
+                continue
             # Round 2 (N3): a collection's `append(contentsOf:)` and `insert(contentsOf:)` and the `#filePath` literal
             # are no file reads.
             if name == "contentsOf" and re.search(r"\b(?:append|insert)\s*\(\s*$", code[:m.start()]) \
@@ -2301,6 +2461,7 @@ def main() -> None:
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
                 problems += kotlin_demo_read_problems(r, code_only(source))
+                problems += kotlin_config_store_problems(r, unwrap_names(code_only(source))[0])
                 if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":

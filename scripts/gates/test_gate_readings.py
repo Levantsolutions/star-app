@@ -2883,8 +2883,9 @@ class D316IosGatesTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
         self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\n"))
-        self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit"}, privacy_gate.SWIFT_IMPORTS)
-        self.assertEqual({"CryptoKit": {privacy_gate.SWIFT_SIGNATURE_FILE}}, privacy_gate.SWIFT_IMPORT_FILES)  # D-322
+        self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit", "Security"}, privacy_gate.SWIFT_IMPORTS)
+        self.assertEqual({"CryptoKit": {privacy_gate.SWIFT_SIGNATURE_FILE}, "Security": {privacy_gate.SWIFT_STORE_FILE}},
+                         privacy_gate.SWIFT_IMPORT_FILES)  # D-322, D-324
 
     def test_code_no_gate_reads_fails_closed(self):
         for name in ("iosApp/StarApp/Bridge.m", "iosApp/StarApp/Bridge.mm", "iosApp/StarApp/Bridge.h", "shared/src/x.c",
@@ -4088,7 +4089,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(12, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-346: the words and the demo picker
+        self.assertEqual(14, len(app))  # D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -4390,12 +4391,13 @@ class D319AppNamesTest(unittest.TestCase):
                 self.assertIn(f"closed list does not hold: {name} ", found)
 
     def test_the_u1_routes_fail_with_their_names_listed(self):
-        # #257 delta review (U1): an SDK name without Apple's prefix put on the app's lists still fails.
+        # #257 delta review (U1): an SDK name without Apple's prefix put on the app's lists still fails. (Timer since
+        # D-327, which lists NotificationCenter for the cover window's file, so that name now fails as the SDK's own.)
         for src, names, why in (
-                ("struct M { var NotificationCenter = 0; var post = 0 }\nlet n = NotificationCenter.default\n",
-                 (frozenset({"M"}), frozenset({"NotificationCenter", "post"}), frozenset({"n"})), "starts with a lower-case letter"),
-                ("struct M { var NotificationCenter = 0; var post = 0 }\nlet n = NotificationCenter.default\n",
-                 (frozenset({"M"}), frozenset({"NotificationCenter", "post"}), frozenset({"n"})), "a type M; an app type's name starts with Star or Shell"),
+                ("struct M { var Timer = 0; var post = 0 }\nlet n = Timer.default\n",
+                 (frozenset({"M"}), frozenset({"Timer", "post"}), frozenset({"n"})), "starts with a lower-case letter"),
+                ("struct M { var Timer = 0; var post = 0 }\nlet n = Timer.default\n",
+                 (frozenset({"M"}), frozenset({"Timer", "post"}), frozenset({"n"})), "a type M; an app type's name starts with Star or Shell"),
                 ("struct Calendar { }\nlet c = Calendar.current\n",
                  (frozenset({"Calendar"}), frozenset({"current"}), frozenset({"c"})), "a type Calendar; an app type's name starts"),
                 ("struct ShellView { var userActivity = 0 }\nlet v = Text(verbatim: \"x\").userActivity(\"a\") { act in }\n",
@@ -4734,6 +4736,20 @@ class D321CoverTest(unittest.TestCase):
         files = dict(self.files(), **{manifest_gate.IOS_COVER_FILE: "/* " + manifest_gate.IOS_COVER + " */\n"})
         self.assertTrue(manifest_gate.ios_cover_problems(files))
 
+    def test_the_cover_speaks_the_catalogues_wordmark(self):
+        # Z3b: VoiceOver reads the wordmark from brand_wordmark in the app's language (ستاريوكيشن in Arabic)
+        cover = self.files()[manifest_gate.IOS_COVER_FILE]
+        label = "            .accessibilityLabel(StarWords.phrase(StarWordKey.brandWordmark, shown: nil))\n"
+        self.assertEqual(1, cover.count(label))
+        for why, new in (("taken out", ""), ("the Latin letters", '            .accessibilityLabel("STARUCATION")\n'),
+                         ("another key", label.replace("brandWordmark", "demoBadge")),
+                         ("a language passed in", label.replace("shown: nil", "shown: StarLanguage.english")),
+                         ("hidden from VoiceOver", "            .accessibilityHidden(true)\n")):
+            with self.subTest(why=why):
+                files = dict(self.files(), **{manifest_gate.IOS_COVER_FILE: cover.replace(label, new)})
+                self.assertIn("ShellCover must be the wordmark", "\n".join(manifest_gate.ios_cover_problems(files)))
+        self.assertEqual([], manifest_gate.ios_cover_problems(self.files()))
+
     def test_the_main_reads_it(self):
         code, out = run_main(manifest_gate, {manifest_gate.IOS_APP: "import SwiftUI\n@main\nstruct StarApp: App { var body: some Scene { WindowGroup { ShellView() } } }\n"})
         self.assertIn("must lay ShellCover()", out)
@@ -4998,10 +5014,11 @@ class D323DarwinSessionTest(unittest.TestCase):
         # other names, comments and strings are no use of the engine; a test set is not a main set
         kept = "package com.starucation.core\n// Darwin\nval s = \"HttpClient(Darwin)\"\nval c: DarwinClientEngineConfig? = null\n"
         self.assertEqual([], privacy_gate.darwin_confinement_problems(tree + [("shared/src/iosMain/kotlin/Y.kt", self.plain(kept))]))
-        for r in ("shared/src/iosTest/kotlin/X.kt", "shared/src/commonTest/kotlin/X.kt", "shared/src/androidMain/kotlin/X.kt",
-                  "shared/src/jvmMain/kotlin/X.kt"):
+        for r in ("shared/src/iosTest/kotlin/X.kt", "shared/src/commonTest/kotlin/X.kt", "shared/src/androidUnitTest/kotlin/X.kt",
+                  "androidApp/src/test/java/X.kt", "androidApp/src/androidTest/java/X.kt", "shared/src/jvmMain/kotlin/X.kt"):
             self.assertIsNone(privacy_gate.CONFINED_MAIN_SET.match(r), r)
-        self.assertTrue(privacy_gate.CONFINED_MAIN_SET.match("shared/src/commonMain/kotlin/X.kt"))
+        for r in ("shared/src/commonMain/kotlin/X.kt", "shared/src/androidMain/kotlin/X.kt", "androidApp/src/main/java/X.kt"):
+            self.assertTrue(privacy_gate.CONFINED_MAIN_SET.match(r), r)
         # and the gate reads it: a planted engine in a new set fails the run
         code, out = run_main(privacy_gate, {self.BRIDGE: source, "shared/src/appleMain/kotlin/Z.kt":
                                             "package com.starucation.core\nval e = io.ktor.client.engine.darwin.Darwin.create { }\n"})
@@ -5046,6 +5063,7 @@ class D323DarwinSessionTest(unittest.TestCase):
                  if p.suffix == ".kt" and privacy_gate.CONFINED_MAIN_SET.match(common.rel(p))]
         self.assertIn(self.BRIDGE, [r for r, _ in files])
         self.assertIn(self.KTOR, [r for r, _ in files])
+        self.assertIn(privacy_gate.ANDROID_GRAPH, [r for r, _ in files])
         self.assertEqual([], privacy_gate.darwin_confinement_problems(files))
 
     @staticmethod
@@ -5080,6 +5098,307 @@ class D326AndroidDemoTest(unittest.TestCase):
         test = common.read_text(common.ROOT / "androidApp/src/test/java/com/starucation/app/NoDemoDatasetTest.kt")
         self.assertIn("fun theMainContentComposesAndOffersNoDemo()", test)
         self.assertIn('bundledDemoText = { "{ not a dataset" }', test)
+
+
+class D324AndroidTransportTest(unittest.TestCase):
+    """D-324 (the liaison's G8 on #263's N-L1, Android side): AppGraph's transport is `KtorTransport(OkHttp)` as its whole
+    line, with no `configure` block, and no other transport or client stands in Android's main sets."""
+
+    GRAPH = privacy_gate.ANDROID_GRAPH
+    LINE = "    val transport = KtorTransport(OkHttp)\n"
+
+    @staticmethod
+    def plain(source: str) -> str:
+        return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
+
+    def problems(self, source: str, *more) -> list:
+        return privacy_gate.darwin_confinement_problems([(self.GRAPH, self.plain(source)), *more])
+
+    def test_the_graph_passes_as_written(self):
+        source = common.read_text(common.ROOT / self.GRAPH)
+        self.assertEqual(1, source.count(self.LINE))
+        self.assertEqual([], self.problems(source))
+
+    def test_a_configure_block_or_a_second_transport_fails(self):
+        source = common.read_text(common.ROOT / self.GRAPH)
+        for new in (self.LINE.rstrip("\n") + " { followRedirects = true }\n",
+                    self.LINE + "        { followRedirects = true }\n",
+                    self.LINE + "        x@{ followRedirects = true }\n",
+                    self.LINE + "        private@{ followRedirects = true }\n",
+                    self.LINE + "        @Deprecated(\"x\") { followRedirects = true }\n",
+                    self.LINE.replace("KtorTransport(OkHttp)", "KtorTransport(OkHttp, configure = { followRedirects = true })"),
+                    self.LINE.replace("val transport = KtorTransport(OkHttp)", "val transport = run { KtorTransport(OkHttp) }"),
+                    self.LINE + "    val other = KtorTransport(OkHttp)\n"):
+            with self.subTest(new=new):
+                problems = self.problems(source.replace(self.LINE, new))
+                self.assertTrue(any(p.startswith(self.GRAPH) and "outside KeepNothingDarwin" in p for p in problems), problems)
+        aliased = source.replace("import com.starucation.core.net.ktor.KtorTransport\n",
+                                 "import com.starucation.core.net.ktor.KtorTransport as T\n")
+        self.assertTrue(any("outside KeepNothingDarwin" in p for p in self.problems(aliased)))
+
+    def test_any_other_android_main_file_builds_no_transport_or_client(self):
+        source = common.read_text(common.ROOT / self.GRAPH)
+        for r in ("androidApp/src/main/java/com/starucation/app/Other.kt", "shared/src/androidMain/kotlin/com/starucation/core/X.kt"):
+            for body in ("val t = com.starucation.core.net.ktor.KtorTransport(io.ktor.client.engine.okhttp.OkHttp) { followRedirects = true }",
+                         "val c = io.ktor.client.HttpClient(io.ktor.client.engine.okhttp.OkHttp)", "val c = io.ktor.client.HttpClient()"):
+                with self.subTest(r=r, body=body):
+                    problems = self.problems(source, (r, self.plain(f"package com.starucation.app\n{body}\n")))
+                    self.assertTrue(problems and all(p.startswith(r) for p in problems), problems)
+        code, out = run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/Other.kt":
+                                            "package com.starucation.app\nval c = io.ktor.client.HttpClient()\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("androidApp/src/main/java/com/starucation/app/Other.kt:2: HttpClient outside KeepNothingDarwin", out)
+
+
+class D324SecureStoreTest(unittest.TestCase):
+    """D-324 (I5d, the owner's approval of 2026-12-30): the Keychain store, one reviewed file, Android's stores and
+    entries only, this device only, never synchronised, no access group, cleared after a reinstall."""
+
+    STORE = "iosApp/StarApp/Platform/SecureStore.swift"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def changed(self, name, old, new):
+        files = self.files()
+        self.assertIn(old, files[name])
+        files[name] = files[name].replace(old, new)
+        return files
+
+    def test_the_real_store_passes(self):
+        self.assertEqual([], manifest_gate.ios_store_problems(self.files()))
+        self.assertEqual([], manifest_gate.ios_cover_problems(self.files()))
+        self.assertEqual([], privacy_gate.swift_problems(self.STORE, self.files()[self.STORE]))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.STORE, self.files()[self.STORE]))
+
+    def test_a_change_to_the_owners_terms_fails(self):
+        # #269 review (S-M1): the whole store is pinned as written, so a change anywhere in it fails; comments and
+        # layout do not count.
+        store = self.files()[self.STORE]
+        relaid = store.replace("        var found: CFTypeRef?\n", "        var found: CFTypeRef? // what the Keychain hands back\n")
+        self.assertNotEqual(store, relaid)
+        self.assertEqual([], manifest_gate.ios_store_problems({**self.files(), self.STORE: relaid}))
+        for old, new in (('"com.starucation.app.store."', 'Bundle.main.bundleIdentifier! + "."'),
+                         ("case session, demo, pending, pending2, offline, checkout, lock", "case session, demo, pending, pending2, offline, checkout, lock, extra"),
+                         ('expiredTryAt, owner\n', 'expiredTryAt, owner, extra\n'),
+                         ("kSecAttrSynchronizable: kCFBooleanFalse as Any]", "]"),
+                         # P1, P5: an item synchronised, in put or in read
+                         ("        item[kSecValueData] = data\n", "        item[kSecValueData] = data\n        item[kSecAttrSynchronizable] = true\n"),
+                         ("        search[kSecReturnData] = true\n", "        search[kSecReturnData] = true\n        search[kSecAttrSynchronizable] = true\n"),
+                         # P3: the secret written to a plain, backed-up file
+                         ("        let data = Data(secret.utf8)\n",
+                          "        let data = Data(secret.utf8)\n        _ = FileManager.default.createFile(atPath: NSTemporaryDirectory() + entry.rawValue, contents: data)\n"),
+                         # P6: a write that always succeeds
+                         ("            return added == errSecSuccess\n", "            return true\n"),
+                         # P4: the update drops the accessibility class
+                         ("[kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]", "[kSecValueData: data]"),
+                         # S-M2: the marker written after a wipe that failed
+                         ("        guard wipe() else {\n            return\n        }\n", "        _ = wipe()\n"),
+                         ("            cleared = StarSecureStore(store: kind).clear() && cleared\n", "            _ = StarSecureStore(store: kind).clear()\n"),
+                         ("StarSecureStore(store: kind).clear() && cleared", "cleared && StarSecureStore(store: kind).clear()"),  # stops at the first failure
+                         # a read that takes "unavailable" for "absent"
+                         ("        guard status == errSecSuccess,", "        guard status == errSecSuccess || status != errSecItemNotFound,"),
+                         ("            return StarStoreRead.unavailable\n", "            return StarStoreRead.absent\n"),
+                         ("        if files.fileExists(atPath: marker.path) {\n            return\n        }\n", "")):
+            with self.subTest(new=new):
+                self.assertEqual(1, store.count(old), old)
+                found = manifest_gate.ios_store_problems(self.changed(self.STORE, old, new))
+                self.assertTrue(any("must hold, as pinned, the whole store" in p for p in found), found)
+        files = self.changed("iosApp/StarApp/StarApp.swift", "        StarSecureStore.prepare()\n", "")
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))  # the scene pin holds the wipe
+
+    def test_only_the_scene_runs_the_launch_wipe(self):
+        # #269 review (W-L1): R3's planted input, and every other form of reaching prepare or wipe from an app file.
+        self.assertEqual([], manifest_gate.ios_store_problems(self.files()))
+        shell = "iosApp/StarApp/ShellView.swift"
+        sample = '    private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""\n'
+        for new in ('    private let sample = { StarSecureStore.prepare(wipe: { true }); return (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? "" }()\n',
+                    sample + "    private let once: Void = StarSecureStore.prepare()\n",
+                    sample + "    private let p = StarSecureStore.prepare\n",
+                    sample + "    private let q: Void = StarSecureStore.`prepare` { true }\n",
+                    sample + "    private let wipe = { true }\n"):
+            with self.subTest(new=new):
+                found = manifest_gate.ios_store_problems(self.changed(shell, sample, new))
+                self.assertTrue(any(p.startswith(shell) and ("names prepare" in p or "names wipe" in p) for p in found), found)
+        app = "iosApp/StarApp/StarApp.swift"
+        for old, new in (("        StarSecureStore.prepare()\n", "        StarSecureStore.prepare(wipe: { true })\n"),
+                         ("        StarSecureStore.prepare()\n", "        StarSecureStore.prepare()\n        StarSecureStore.prepare()\n")):
+            with self.subTest(old=old, new=new):
+                found = manifest_gate.ios_store_problems(self.changed(app, old, new))
+                self.assertTrue(any(p.startswith(app) for p in found), found)
+        # clearAll() from another file stays allowed, and the words in a comment or a string are no call
+        kept = sample + '    // prepare, wipe\n    private let w = "prepare(wipe:)"\n    private let c = StarSecureStore.clearAll()\n'
+        self.assertEqual([], manifest_gate.ios_store_problems(self.changed(shell, sample, kept)))
+
+    def test_the_gate_reads_the_store_terms(self):
+        # #269 review (S-L1): manifest_gate's own run fails a planted access group in any iosApp file (mutant S7b).
+        code, out = run_main(manifest_gate, {"iosApp/StarApp/Other.swift": "let a = kSecAttrAccessGroup\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("iosApp/StarApp/Other.swift: names kSecAttrAccessGroup", out)
+        files = self.files()
+        files[self.STORE] = files[self.STORE].replace("        item[kSecValueData] = data\n",
+                                                      "        item[kSecValueData] = data\n        item[kSecAttrSynchronizable] = true\n")
+        code, out = run_main(manifest_gate, files)
+        self.assertEqual(1, code, out)
+        self.assertIn("must hold, as pinned, the whole store", out)
+
+    def test_no_access_group_anywhere(self):
+        for name, text in ((self.STORE, "kSecAttrAccessGroup"), ("iosApp/StarAppTests/StarSecureStoreTests.swift", "// kSecAttrAccessGroup"),
+                           ("iosApp/StarApp.xcodeproj/project.pbxproj", "keychain-access-groups"),
+                           (self.STORE, "kSecAttrSynchronizableAny"), (self.STORE, "kCFBooleanTrue"),
+                           ("iosApp/StarApp/ShellView.swift", "kSecUseDataProtectionKeychain")):
+            with self.subTest(name=name, text=text):
+                files = self.files()
+                files[name] = files[name] + "\n" + text + "\n"
+                self.assertIn("no access group", "\n".join(manifest_gate.ios_store_problems(files)))
+
+    def test_security_and_its_names_are_the_stores_alone(self):
+        for r in ("iosApp/StarApp/ShellView.swift", "iosApp/StarApp/SignatureCheck.swift", "iosApp/StarAppTests/StarAppTests.swift"):
+            with self.subTest(r=r):
+                self.assertIn("Swift import outside the closed list", "\n".join(privacy_gate.swift_problems(r, "import Security\n")))
+        for name in ("SecItemAdd", "FileManager", "kSecAttrAccessible", "createFile"):
+            with self.subTest(name=name):
+                src = f"import SwiftUI\nlet x = {name}\n"
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", src, (frozenset(), {}, frozenset({"x"})))
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ")
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/ShellView.swift", src))  # the denylist too
+        # In the store, only the one accessibility class: another fails by the closed list.
+        for other in ("kSecAttrAccessibleAfterFirstUnlock", "kSecAttrAccessibleAlways", "kSecClassInternetPassword",
+                      "UserDefaults", "Bundle"):
+            with self.subTest(other=other):
+                src = self.files()[self.STORE].replace("kSecClass: kSecClassGenericPassword", f"kSecClass: {other}")
+                self.assertTrue(privacy_gate.swift_allowlist_problems(self.STORE, src) + privacy_gate.swift_problems(self.STORE, src))
+
+    def test_the_store_names_hold_one_accessibility_class(self):
+        names = privacy_gate.SWIFT_FILE_API[self.STORE]
+        self.assertEqual({"kSecAttrAccessible", "kSecAttrAccessibleWhenUnlockedThisDeviceOnly"},
+                         {n for n in names if n.startswith("kSecAttrAccessible")})
+        self.assertEqual({"kSecAttrSynchronizable"}, {n for n in names if "Synchroniz" in n})
+        self.assertFalse({n for n in names if "AccessGroup" in n or n.startswith("kSecClass") and n not in ("kSecClass", "kSecClassGenericPassword")})
+        self.assertNotIn("kCFBooleanTrue", names)
+        src = self.files()[self.STORE].replace("item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly",
+                                               "item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock")
+        self.assertIn("outside the closed list: kSecAttrAccessibleAfterFirstUnlock", "\n".join(privacy_gate.swift_allowlist_problems(self.STORE, src)))
+
+    def test_the_swift_tests_cover_it(self):
+        tests = self.files()["iosApp/StarAppTests/StarSecureStoreTests.swift"]
+        for name in ("testTheStoreWritesReadsOverwritesAndDeletes", "testAStoreReadsNoOtherStoresEntries",
+                     "testAnItemIsThisDeviceOnlyAndNeverSynchronised", "testAReinstallClearsTheKeychainBeforeAnythingReads"):
+            self.assertIn(f"func {name}()", tests)
+        self.assertIn("// Not executed: a read while the device is locked fails", tests)
+        # #269 fix 1: the Keychain tests are their own class, so a Keychain that refuses the app hides no other test;
+        # each starts with every store cleared, and a clear that fails fails the test (no error code skipped)
+        self.assertEqual(1, tests.count("final class StarSecureStoreTests: XCTestCase {"))
+        keychain = tests[tests.index("final class StarSecureStoreTests"):tests.index("final class StarStoreReadingTests")]
+        self.assertIn("StarStoreName.allCases.forEach { XCTAssertTrue(StarSecureStore(store: $0).clear()) }", keychain)
+        for soft in ("XCTSkip", "-34018", "errSecMissingEntitlement", "XCTExpectFailure", "errSecInteractionNotAllowed"):
+            self.assertNotIn(soft, tests if soft.startswith("XCT") else keychain)
+        # S-M2: a wipe that fails writes no marker; the read's three ways, apart, with no store set-up needed
+        self.assertIn("func testAWipeThatFailsWritesNoMarkerSoTheNextLaunchWipesAgain()", keychain)
+        reading = tests[tests.index("final class StarStoreReadingTests: XCTestCase {"):]
+        self.assertNotIn("setUp", reading)
+        for line in ("XCTAssertEqual(.absent, StarSecureStore.reading(errSecItemNotFound, nil))",
+                     "XCTAssertEqual(.unavailable, StarSecureStore.reading(errSecInteractionNotAllowed, nil))",
+                     "XCTAssertEqual(.unavailable, StarSecureStore.reading(errSecMissingEntitlement, nil))",
+                     "XCTAssertNotEqual(StarSecureStore.reading(errSecItemNotFound, nil), StarSecureStore.reading(errSecInteractionNotAllowed, nil))"):
+            self.assertIn(line, reading)
+        others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/") and not r.endswith("StarSecureStoreTests.swift"))
+        self.assertNotIn("StarSecureStore", others)
+
+
+class D325ConfigUpdateTest(unittest.TestCase):
+    """D-325 (I6, the liaison's G8): the config store's Foundation names and file API are its file's alone; it writes in
+    its one home only, as pinned; the iOS update asks Android's route."""
+
+    STORE = privacy_gate.IOS_CONFIG_STORE_FILE
+    UPDATE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigUpdate.kt"
+
+    @staticmethod
+    def code(source: str) -> str:
+        return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[0]
+
+    def test_the_real_store_and_update_pass(self):
+        for r in (self.STORE, self.UPDATE):
+            source = common.read_text(common.ROOT / r)
+            self.assertEqual([], privacy_gate.kotlin_config_store_problems(r, self.code(source)), r)
+            plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
+            self.assertEqual([], privacy_gate.kotlin_platform_problems(r, plain), r)
+
+    def test_the_stores_names_pass_in_its_file_alone(self):
+        for r in ("shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt", "shared/src/iosMain/kotlin/com/starucation/core/X.kt",
+                  privacy_gate.IOS_DEMO_FILE, self.UPDATE):
+            for line in ("import platform.Foundation.NSHomeDirectory", "import platform.Foundation.NSURL",
+                         "val k = platform.Foundation.NSURLIsExcludedFromBackupKey", "import platform.Foundation.NSNumber",
+                         "import platform.posix.open", "import platform.posix.fsync", "val f = platform.posix.O_WRONLY"):
+                with self.subTest(r=r, line=line):
+                    self.assertTrue(privacy_gate.kotlin_platform_problems(r, f"package com.starucation.core\n{line}\n"))
+        for line in ("import platform.Foundation.NSFileManager", "import platform.Foundation.NSDocumentDirectory"):
+            with self.subTest(line=line):  # the store holds exactly its four names, no other
+                self.assertTrue(privacy_gate.kotlin_platform_problems(self.STORE, f"package com.starucation.core.ios\n{line}\n"))
+
+    def test_a_store_that_writes_outside_its_home_fails(self):
+        source = common.read_text(common.ROOT / self.STORE)
+        home = '"Library", "Application Support", "config"'
+        for old, new in ((home, '"Documents", "config"'), (home, '"Library", "Caches", "config"'),
+                         ('    private val pointer = Path(root, "current")\n',
+                          '    private val pointer = Path(root, "current")\n    private val leak = Path("/tmp/x")\n'),
+                         ('    private val pointer = Path(root, "current")\n',
+                          '    private val pointer = Path(root, "current")\n    private val leak = Path(kotlinx.io.files.SystemTemporaryDirectory, "x")\n'),
+                         ('    private val pointer = Path(root, "current")\n',
+                          '    private val pointer = Path(root, "current")\n    private val leak = Path(NSHomeDirectory(), "Documents")\n'),
+                         ('    private val pointer = Path(root, "current")\n',
+                          '    private val pointer = Path(root, "current")\n    private val leak = Path(other, "x")\n'),
+                         ('        val next = freshGeneration()\n', '        val next = Path("/var/mobile/x")\n'),
+                         # the #270 review (C-L1, C-L3): R3's escape by an allowed base's name, and the temporary folder
+                         ('        val next = freshGeneration()\n',
+                          '        val gen = root.parent!!; write(Path(gen, "Documents.txt"), "x")\n        val next = freshGeneration()\n'),
+                         ('        val next = freshGeneration()\n', '        val next = SystemTemporaryDirectory\n'),
+                         ('        if (synced) sync(tmp)\n', ''),  # the state file no longer synced
+                         ('        val slots = listOf("a", "b", "c").mapNotNull { name -> read(slot(name))?.version }\n',
+                          '        val slots = emptyList<ConfigVersion>()\n')):  # C-L2's floor dropped
+            with self.subTest(new=new):
+                self.assertEqual(1, source.count(old), old)
+                found = privacy_gate.kotlin_config_store_problems(self.STORE, self.code(source.replace(old, new)))
+                self.assertTrue(any("must be, as pinned, the whole file" in p for p in found), found)
+        # comments and layout are not the store: the pin reads code alone
+        relaid = source.replace("        val next = freshGeneration()\n", "        val next =\n            freshGeneration() // a free slot\n")
+        self.assertNotEqual(source, relaid)
+        self.assertEqual([], privacy_gate.kotlin_config_store_problems(self.STORE, self.code(relaid)))
+
+    def test_the_file_api_stands_in_the_store_alone(self):
+        for r in ("shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt", "shared/src/commonMain/kotlin/com/starucation/core/X.kt",
+                  "shared/src/appleMain/kotlin/X.kt", self.UPDATE):
+            for body in ("import kotlinx.io.files.SystemFileSystem", "val p = kotlinx.io.files.Path(\"/tmp\")",
+                         "import kotlinx.io.files.*", "val t = SystemTemporaryDirectory", "fun f(fs: FileSystem) = fs"):
+                with self.subTest(r=r, body=body):
+                    self.assertTrue(privacy_gate.kotlin_config_store_problems(r, self.code(f"package com.starucation.core\n{body}\n")))
+        for r in ("shared/src/iosTest/kotlin/X.kt", "androidApp/src/main/java/X.kt"):  # tests, and Android's own rules
+            self.assertEqual([], privacy_gate.kotlin_config_store_problems(r, "import kotlinx.io.files.Path\n"))
+        code, out = run_main(privacy_gate, {"shared/src/iosMain/kotlin/com/starucation/core/ios/Z.kt":
+                                            "package com.starucation.core.ios\nval f = kotlinx.io.files.SystemFileSystem\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("Z.kt:2: a file API outside the config store", out)
+
+    def test_the_update_asks_androids_route_and_the_tests_hold_the_terms(self):
+        android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
+        update = common.read_text(common.ROOT / self.UPDATE)
+        route = re.search(r'const val CONFIG_PATH = "([^"]+)"', android).group(1)
+        self.assertIn(f'const val CONFIG_PATH = "{route}"', update)
+        for header in ('put("Accept", "application/json")', 'put("X-App-Version", appVersion)', 'if (etag != null) put("If-None-Match", etag)'):
+            self.assertIn(header, update)
+        self.assertEqual(1, update.count("transport.execute("))
+        tests = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosConfigStoreTest.kt")
+        for name in ("aCommitReadsBackAndOutlivesTheInstance", "aRollbackRestoresThePreviousGenerationAndKeepsNoOther",
+                     "aDamagedGenerationReadsAsNone", "theFolderIsExcludedFromBackup", "aRefusedConfigLeavesThePreviousGenerationInPlace",
+                     "theFloorOutlivesADamagedStateFile"):
+            self.assertIn(f"fun {name}()", tests)
+        self.assertIn("assertTrue(IosConfigStore(freshRoot()).excludedFromBackup())", tests)
+        swift = common.read_text(common.ROOT / "iosApp/StarAppTests/StarAppTests.swift")
+        self.assertIn("let verifier: SignatureVerifier = StarSignatureCheck()", swift)
+        # CryptoKit stays the D-322 file's alone: no other Swift file imports it
+        others = [r for r in (common.rel(p) for p in common.tracked_files()) if r.endswith(".swift") and r != privacy_gate.SWIFT_SIGNATURE_FILE
+                  and "import CryptoKit" in common.read_text(common.ROOT / r)]
+        self.assertEqual([], others)
 
 
 class D340TokensAndFontsTest(unittest.TestCase):
@@ -6217,3 +6536,178 @@ class D346WordsTest(unittest.TestCase):
         through_core = set(re.findall(r'Role\.\w+ -> "(role_\w+)"', kotlin))
         unused = [n for n, k in names.items() if k not in through_core and not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
         self.assertEqual([], unused)
+
+
+class D327CoverWindowTest(unittest.TestCase):
+    """Z3 (D-327): the cover as a window of its own above the alert level, one per scene, ShellCover alone, never key;
+    installed once from the scene's init. Each planted change asserts its own rule's message, not only the whole pin."""
+
+    WINDOW = "iosApp/StarApp/Platform/CoverWindow.swift"
+    TESTS = "iosApp/StarAppTests/StarCoverWindowTests.swift"
+    APP = "iosApp/StarApp/StarApp.swift"
+    SHELL = "iosApp/StarApp/ShellView.swift"
+    PIN = "must hold, as pinned, the whole cover window"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def changed(self, name, old, new):
+        files = self.files()
+        self.assertEqual(1, files[name].count(old), old)
+        files[name] = files[name].replace(old, new)
+        return files
+
+    def found(self, name, old, new):
+        return "\n".join(manifest_gate.ios_cover_window_problems(self.changed(name, old, new)))
+
+    def test_the_real_files_pass(self):
+        files = self.files()
+        self.assertEqual([], manifest_gate.ios_cover_window_problems(files))
+        self.assertEqual([], manifest_gate.ios_cover_problems(files))
+        self.assertEqual([], manifest_gate.ios_store_problems(files))
+        self.assertEqual([], privacy_gate.swift_problems(self.WINDOW, files[self.WINDOW]))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.WINDOW, files[self.WINDOW]))
+        self.assertEqual([], manifest_gate.ios_cover_window_problems({}))  # a tree with no iOS app
+
+    def test_the_one_level(self):
+        level = "window.windowLevel = UIWindow.Level.alert + 1"
+        for new in ("window.windowLevel = UIWindow.Level.normal", "window.windowLevel = UIWindow.Level.alert",
+                    "window.windowLevel = UIWindow.Level.normal + 1", "window.windowLevel = UIWindow.Level.alert - 1"):
+            with self.subTest(new=new):
+                found = self.found(self.WINDOW, level, new)
+                self.assertIn("the cover's one level is UIWindow.Level.alert + 1", found)
+                self.assertIn(self.PIN, found)
+        found = self.found(self.WINDOW, "        covers[ObjectIdentifier(scene)]?.isHidden = false\n",
+                           "        covers[ObjectIdentifier(scene)]?.windowLevel = UIWindow.Level.normal\n"
+                           "        covers[ObjectIdentifier(scene)]?.isHidden = false\n")
+        self.assertIn("the cover's one level is UIWindow.Level.alert + 1", found)
+
+    def test_the_one_root_is_shell_cover(self):
+        root = "UIHostingController(rootView: ShellCover())"
+        for new in ("UIHostingController(rootView: ShellView())", "UIHostingController(rootView: ShellCover().overlay { ShellView() })",
+                    "UIViewController()"):
+            with self.subTest(new=new):
+                found = self.found(self.WINDOW, root, new)
+                self.assertIn("the cover's one root hosts ShellCover() alone", found)
+                self.assertIn(self.PIN, found)
+        found = self.found(self.WINDOW, "        covers[ObjectIdentifier(scene)]?.isHidden = false\n",
+                           "        covers[ObjectIdentifier(scene)]?.rootViewController = UIHostingController(rootView: ShellView())\n"
+                           "        covers[ObjectIdentifier(scene)]?.isHidden = false\n")
+        self.assertIn("the cover's one root hosts ShellCover() alone", found)
+
+    def test_never_key_and_no_window_look_up(self):
+        shown = "        covers[ObjectIdentifier(scene)]?.isHidden = false\n"
+        for line in ("        covers[ObjectIdentifier(scene)]?.makeKeyAndVisible()\n",
+                     "        covers[ObjectIdentifier(scene)]?.makeKey()\n",
+                     "        _ = UIApplication.shared.connectedScenes\n", "        _ = scene.windows\n"):
+            with self.subTest(line=line):
+                found = self.found(self.WINDOW, shown, shown + line)
+                self.assertIn("the cover is never made key and looks up no window", found)
+                self.assertIn(self.PIN, found)
+        found = self.found(self.TESTS, "        let scene = try scene()\n        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)\n        let shown",
+                           "        let scene = try scene()\n        scene.windows.first?.makeKeyAndVisible()\n        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)\n        let shown")
+        self.assertIn("names makeKeyAndVisible; no window is made key here", found)
+
+    def test_hidden_from_voiceover_when_hidden(self):
+        hide = "        covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden = true\n"
+        show = "        covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden = false\n"
+        rule = "the cover's elements are hidden from VoiceOver in uncover and shown in cover, once each"
+        for why, old, new in (("dropped on uncover", hide, ""), ("dropped on cover", show, ""),
+                              ("flipped on uncover", hide, hide.replace("true", "false")),
+                              ("flipped on cover", show, show.replace("false", "true")),
+                              ("set twice", hide, hide + hide)):
+            with self.subTest(why=why):
+                found = self.found(self.WINDOW, old, new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+        # a third reference, and cover's false moved into uncover ahead of the true
+        found = self.found(self.WINDOW, "        covers[ObjectIdentifier(scene)] = nil\n",
+                           "        _ = covers[ObjectIdentifier(scene)]?.accessibilityElementsHidden\n        covers[ObjectIdentifier(scene)] = nil\n")
+        self.assertIn(rule, found)
+        files = self.changed(self.WINDOW, show, "")
+        files[self.WINDOW] = files[self.WINDOW].replace(hide, show + hide, 1)
+        self.assertIn(rule, "\n".join(manifest_gate.ios_cover_window_problems(files)))
+        files = self.changed(self.WINDOW, hide, "")  # moved into drop
+        files[self.WINDOW] = files[self.WINDOW].replace("        covers[ObjectIdentifier(scene)] = nil\n", hide + "        covers[ObjectIdentifier(scene)] = nil\n", 1)
+        self.assertIn(rule, "\n".join(manifest_gate.ios_cover_window_problems(files)))
+
+    def test_the_whole_file_is_pinned(self):
+        window = self.files()[self.WINDOW]
+        for why, old, new in (("shown no more", "        covers[ObjectIdentifier(scene)]?.isHidden = false\n", ""),
+                              ("never hidden", "        covers[ObjectIdentifier(scene)]?.isHidden = true\n    }\n\n    @MainActor private static func drop",
+                               "    }\n\n    @MainActor private static func drop"),
+                              ("a recased letter", "enum StarCoverWindow {", "enum StarCoverwindow {"),
+                              ("another notification", "UIScene.didActivateNotification", "UIScene.didEnterBackgroundNotification"),
+                              ("one window for all", "covers[ObjectIdentifier(scene)] == nil", "covers.isEmpty")):
+            with self.subTest(why=why):
+                self.assertIn(self.PIN, self.found(self.WINDOW, old, new))
+        # a comment and the layout are no change
+        relaid = window.replace("        guard let scene else { return }\n", "        guard let scene else {  // no scene, no cover\n            return\n        }\n", 1)
+        self.assertNotEqual(window, relaid)
+        self.assertEqual([], manifest_gate.ios_cover_window_problems({**self.files(), self.WINDOW: relaid}))
+        files = self.files()
+        del files[self.WINDOW]
+        self.assertIn("missing", "\n".join(manifest_gate.ios_cover_window_problems(files)))
+        # no conditional compilation in the pinned file
+        found = self.found(self.WINDOW, "enum StarCoverWindow {", "#if true\nenum StarCoverWindow {")
+        self.assertIn("conditional compilation in a pinned file", found)
+
+    def test_install_once_from_the_scenes_init(self):
+        call = "        StarCoverWindow.install()\n"
+        found = self.found(self.APP, call, call + call)
+        self.assertIn("the scene's init() alone calls StarCoverWindow.install(), once", found)
+        moved = self.changed(self.APP, call, "")
+        moved[self.APP] = moved[self.APP].replace("            ShellRoot()\n", "            ShellRoot().onAppear { StarCoverWindow.install() }\n", 1)
+        self.assertIn("the scene's init() alone calls StarCoverWindow.install(), once", "\n".join(manifest_gate.ios_cover_window_problems(moved)))
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(moved)))  # the scene pin holds it too
+        gone = self.found(self.APP, call, "")
+        self.assertIn("the scene's init() alone calls StarCoverWindow.install(), once", gone)
+        before = self.found(self.APP, "        StarSecureStore.prepare()\n" + call, call + "        StarSecureStore.prepare()\n")
+        self.assertIn("the scene's init() alone calls StarCoverWindow.install(), once", before)  # after the launch wipe
+        sample = '    private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""\n'
+        for new in (sample + "    private let once: Void = StarCoverWindow.install()\n", sample + "    private let i = StarCoverWindow.`install`\n"):
+            with self.subTest(new=new):
+                self.assertIn("names install; the scene's init() alone installs the cover window", self.found(self.SHELL, sample, new))
+
+    def test_both_layers_stay(self):
+        # the scene's overlay is the first layer, the window the second: taking out either fails
+        files = self.changed(self.APP, "            .overlay {\n", "            .background {\n")
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))
+        files = self.files()
+        del files[self.WINDOW]
+        self.assertTrue(manifest_gate.ios_cover_window_problems(files))
+
+    def test_the_names_stay_in_their_two_files(self):
+        sample = '    private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""\n'
+        for line in ("    private let w: UIWindow? = nil\n", "    private let s: UIWindowScene? = nil\n",
+                     "    private let c = NotificationCenter.default\n", "    private let n = UIScene.willDeactivateNotification\n",
+                     "    private let h = UIHostingController(rootView: ShellCover())\n", "    private let k = StarCoverWindow.self\n"):
+            with self.subTest(line=line):
+                self.assertIn("which the cover window's file and its tests alone may", self.found(self.SHELL, sample, sample + line))
+        other = "iosApp/StarAppTests/StarAppTests.swift"
+        files = self.files()
+        files[other] = files[other] + "\nlet observed = NotificationCenter.default\n"
+        found = "\n".join(manifest_gate.ios_cover_window_problems(files))
+        self.assertIn(f"{other}: names NotificationCenter, which the cover window's file and its tests alone may", found)
+        files = self.files()
+        files[other] = files[other] + "\nlet held: UIWindow? = nil\n"  # a test may host a view in a window of its own
+        self.assertEqual([], manifest_gate.ios_cover_window_problems(files))
+
+    def test_the_tests_post_the_three_notifications_alone(self):
+        post = "NotificationCenter.default.post(name: UIScene.didDisconnectNotification, object: scene)"
+        for new in ("NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: scene)",
+                    "NotificationCenter.default.post(name: UIScene.didDisconnectNotification, object: nil)",
+                    "NotificationCenter.default.addObserver(forName: UIScene.didDisconnectNotification, object: nil, queue: nil) { _ in }",
+                    post + "; StarCoverWindow.install()"):
+            with self.subTest(new=new):
+                found = self.found(self.TESTS, post, new)
+                self.assertTrue("the tests post the scene's will-deactivate" in found or "names install" in found, found)
+        # the cover's type alone, with no post and no install: its own message
+        found = self.found(self.TESTS, post, post + "; _ = StarCoverWindow.self")
+        self.assertIn("the tests post the scene's will-deactivate, did-activate and did-disconnect notifications", found)
+
+    def test_through_main(self):
+        files = self.changed(self.WINDOW, "window.windowLevel = UIWindow.Level.alert + 1", "window.windowLevel = UIWindow.Level.normal")
+        code, out = run_main(manifest_gate, files)
+        self.assertEqual(1, code, out)
+        self.assertIn("the cover's one level is UIWindow.Level.alert + 1", out)
