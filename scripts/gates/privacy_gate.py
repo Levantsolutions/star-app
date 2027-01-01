@@ -1449,6 +1449,10 @@ SWIFT_KEYWORDS = frozenset("""
     throws true try _
 """.split())  # #257 (the denylist move): Swift's reserved words only; a contextual one (`open`, `get`, `some`, ...) can
 # name a value (`let o = open`), so it is a name of the closed list below, added when the app uses it
+# The app's enums declared CaseIterable, whose `allCases` Swift makes (R2's M1 on #276, D-348): a test holds the list
+# to the tree's declarations.
+SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
+
 SWIFT_ALLOWED_API = frozenset({
     # Swift's contextual keywords the app uses
     "some", "set", "weak",
@@ -1456,38 +1460,39 @@ SWIFT_ALLOWED_API = frozenset({
     "Bool", "CGFloat", "Double", "Int", "String", "Task", "Void", "hasPrefix", "identifier", "isEmpty", "max", "min",
     "nanoseconds", "sleep", "toggle", "wrappedValue",
     # SwiftUI and UIKit (D-340: the tokens, the type scale and the shell; D-341: the components)
-    "App", "AttributeName", "Binding", "Button", "ButtonStyle", "CGPoint", "CGRect", "Canvas", "Color",
+    "App", "Array", "AttributeName", "Binding", "Button", "ButtonStyle", "CGPoint", "CGRect", "Canvas", "Color",
     "ColorScheme", "Configuration", "Content", "Context", "Environment", "FocusState", "Font", "ForEach",
-    "GeneralCategory", "GraphicsContext", "HStack", "Identifier", "Image", "LayoutDirection", "Locale", "NSObject",
-    "NSRange", "NSString", "Notification", "ObservableObject", "Path", "Published", "Rectangle", "RoundedRectangle",
-    "ScaledMetric", "Scene", "ScrollView", "State", "StateObject", "StrokeStyle", "Text", "TextField", "TextStyle",
-    "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor", "UIFontMetrics", "UIMenu", "UIMenuElement",
-    "UITextContentType", "UITextField", "UITextFieldDelegate", "UIViewRepresentable", "Unicode", "VStack", "View",
-    "ViewModifier", "Weight", "WindowGroup", "_scale", "accessibilityAddTraits", "accessibilityElement",
-    "accessibilityHidden", "accessibilityLabel", "active", "addLine", "addQuadCurve", "addingAttributes",
-    "adjustsFontForContentSizeCategory", "alert", "alignment", "announcement", "argument", "async",
-    "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await", "background",
-    "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center",
-    "children", "closeSubpath", "color", "colorScheme", "combine", "contains", "contentShape", "control",
-    "coordinator", "cornerRadius", "custom", "dark", "defaultLow", "delegate", "descriptor", "destructive",
-    "disabled", "ellipseIn", "end", "enumerated", "environment", "fill", "filter", "final", "fixedSize", "focused",
-    "font", "footnote", "forTextStyle", "foregroundColor", "frame", "from", "generalCategory", "green", "headline",
-    "heavy", "height", "horizontal", "iOS", "ignoresSafeArea", "infinity", "insertText", "isEnabled", "isHeader",
-    "isPresented", "isPressed", "isSecureTextEntry", "isStaticText", "label", "largeTitle", "layoutDirection",
-    "leading", "leftToRight", "length", "lineCap", "lineHeight", "lineSpacing", "lineWidth", "locale", "location",
-    "lowercaseLetter", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth", "modifier", "modifierLetter",
-    "move", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification", "offset", "oneTimeCode",
-    "opacity", "otherLetter", "overlay", "padding", "password", "position", "post", "properties", "radius",
-    "rawValue", "red", "regular", "relativeTo", "removeAllActions", "replacingCharacters", "resignFirstResponder",
-    "rightToLeft", "round", "scaledFont", "scenePhase", "selectedTextRange", "semibold", "sentences",
-    "setContentCompressionResistancePriority", "shadow", "size", "smartDashesType", "smartInsertDeleteType",
-    "smartQuotesType", "spacing", "spellCheckingType", "standardEdit", "start", "stroke", "subheadline",
-    "systemName", "task", "text", "textColor", "textContentType", "textDragInteraction",
-    "textInputAutocapitalization", "textRange", "title2", "title3", "titlecaseLetter", "to", "top", "tracking",
-    "undoManager", "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim", "vertical", "weight",
-    "width", "with", "writingToolsBehavior", "x", "y",
+    "GeneralCategory", "GraphicsContext", "Group", "HStack", "Identifier", "Image", "LayoutDirection", "Locale",
+    "NSObject", "NSRange", "NSString", "Notification", "ObservableObject", "Path", "Published", "Rectangle",
+    "RoundedRectangle", "ScaledMetric", "Scene", "ScrollView", "Spacer", "State", "StateObject", "StrokeStyle",
+    "Text", "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor", "UIFontMetrics",
+    "UIMenu", "UIMenuElement", "UITextContentType", "UITextField", "UITextFieldDelegate", "UIViewRepresentable",
+    "Unicode", "VStack", "View", "ViewBuilder", "ViewModifier", "Weight", "WindowGroup", "_held", "_scale",
+    "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "accessibilityLabel", "active",
+    "addLine", "addQuadCurve", "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment",
+    "announcement", "append", "argument", "async", "autocapitalizationType", "autocorrectionDisabled",
+    "autocorrectionType", "await", "background", "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle",
+    "callout", "cancel", "caption", "center", "closeSubpath", "color", "colorScheme", "combine", "contains",
+    "contentShape", "control", "coordinator", "cornerRadius", "custom", "dark", "defaultLow", "delegate",
+    "descriptor", "destructive", "disabled", "ellipseIn", "end", "enumerated", "environment", "escaping", "fill",
+    "filter", "final", "first", "fixedSize", "focused", "font", "footnote", "forTextStyle", "foregroundColor",
+    "frame", "from", "generalCategory", "green", "headline", "heavy", "height", "horizontal", "iOS",
+    "ignoresSafeArea", "infinity", "insertText", "intValue", "isEnabled", "isHeader", "isPresented", "isPressed",
+    "isSecureTextEntry", "isSelected", "isStaticText", "label", "largeTitle", "layoutDirection", "leading",
+    "leftToRight", "length", "lineCap", "lineHeight", "lineSpacing", "lineWidth", "locale", "location",
+    "lowercaseLetter", "maxHeight", "maxWidth", "medium", "minHeight", "minLength", "minWidth", "modifier",
+    "modifierLetter", "move", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification",
+    "offset", "oneTimeCode", "opacity", "otherLetter", "overlay", "padding", "password", "position", "post",
+    "prefix", "properties", "radius", "rawValue", "red", "regular", "relativeTo", "removeAllActions",
+    "replacingCharacters", "resignFirstResponder", "rightToLeft", "round", "roundedRect", "scaledFont", "scenePhase",
+    "selectedTextRange", "semibold", "sentences", "setContentCompressionResistancePriority", "shadow",
+    "showsIndicators", "size", "smartDashesType", "smartInsertDeleteType", "smartQuotesType", "spacing",
+    "spellCheckingType", "standardEdit", "start", "stroke", "subheadline", "systemName", "task", "text", "textColor",
+    "textContentType", "textDragInteraction", "textInputAutocapitalization", "textRange", "title2", "title3",
+    "titlecaseLetter", "to", "top", "tracking", "trailing", "undoManager", "unicodeScalars", "uppercaseLetter",
+    "username", "value", "verbatim", "vertical", "weight", "width", "with", "writingToolsBehavior", "x", "y",
     # StarCore (the shared core, gated as Kotlin)
-    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag",
+    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag", "Words", "stringName", "args", "count", "TodayFrameKt", "fillSlots", "catalogued", "TodayFrame", "TodayLine", "TodayPhase", "ChildChip", "greeting", "children", "todayPhase", "needs", "needsMore", "allClear", "comingUp", "lessons", "problem", "problemIsRefusal", "problemRetries", "lineWords", "lineDetail", "lineLabel", "itemId", "isChosen", "loading", "failed", "COMING_UP_SHOWN", "IosShell", "openDemoShell", "demoRoleRow", "demoSchoolNow", "isDemoShell", "today", "offlineParts", "selectChild", "refreshToday", "schoolName", "watchChanges", "familyFace", "months", "datePattern", "switchDemoRole",
 })
 # I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
 # no private key and no signing (the liaison's terms).
@@ -1610,6 +1615,9 @@ SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
 # (`(String)(1)`) are the same call.
 SWIFT_TEXT_OF_VALUE = re.compile(r"(?<![\w$])(?:(?:Swift|SwiftUI|Foundation|UIKit)\s*\.\s*)?`?String`?(?:\s*\))*\s*"
                                  r"(?:\.\s*init\s*)?\((?!\s*[\"#)])|"
+                                 # R2's L5 on #275: `String.self.init(1)`, `(String.init)(1)`: String's own `.self` or
+                                 # `.init` in any use but a literal call
+                                 r"(?<![\w$])`?String`?\s*\.\s*(?:self|init)(?![\w$])(?!\s*\(\s*[\"#)])|"
                                  r"\.\s*(debugDescription|description)(?![\w$])")
 # Each exemption is one exact text in one file, with its reason (and a test): never a path or a pattern.
 SWIFT_TEXT_OF_VALUE_EXCUSED = {
@@ -1724,14 +1732,15 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 SWIFT_APP_TYPES = frozenset({
     "ShellCover", "ShellRoot", "ShellView", "ShellWordmark", "StarAccentColors", "StarAccents", "StarApp",
     "StarAppState", "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarCoverWindow",
-    "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDirection", "StarEmptyState", "StarErrorState",
-    "StarFieldKind", "StarFonts", "StarLanguage", "StarListRow", "StarLook", "StarNothingWaitingPicture",
-    "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarPrivateField", "StarQuietButton", "StarRadius",
-    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSecureStore", "StarShownLanguage",
-    "StarSignatureCheck", "StarSketch", "StarSpace", "StarStoreEntry", "StarStoreName", "StarStoreRead",
-    "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle",
-    "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
-    "StarWindowEnd", "StarWordKey", "StarWords",
+    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection",
+    "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts", "StarLanguage", "StarListRow", "StarLook",
+    "StarMark", "StarNothingWaitingPicture", "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarPrivateField",
+    "StarQuietButton", "StarRadius", "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSecureStore",
+    "StarShellEnd", "StarShellPage", "StarShellState", "StarShownLanguage", "StarSignatureCheck", "StarSketch",
+    "StarSpace", "StarStoreEntry", "StarStoreName", "StarStoreRead", "StarTagColors", "StarTags", "StarText",
+    "StarTextField", "StarTextRole", "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes",
+    "StarToastHost", "StarToday", "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd",
+    "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1753,15 +1762,17 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "textMuted", "warning", "warningBorder", "warningSurface",}),
     "StarConfirm": frozenset({"actionWords", "body", "cancelWords", "detail", "onAction", "removes", "shown",
                               "title",}),
-    "StarCountKey": frozenset({"classesStudents", "inboxNewGroupCount", "inboxReplies", "inboxToCount", "leaveDays",
-                               "staffWaitSeconds", "todayApprovals", "todayUnreadMessages",
-                               "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
+    "StarCountKey": frozenset({"classesStudents", "homeNeedMore", "homeSeeAll", "inboxNewGroupCount", "inboxReplies",
+                               "inboxToCount", "leaveDays", "staffWaitSeconds", "todayApprovals",
+                               "todayUnreadMessages", "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"latin", "words",}),
     "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),
+    "StarDemoLine": frozenset({"app", "body", "region", "roleName", "scheme", "shown",}),
     "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
     "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
                                      "shown", "wasReset",}),
     "StarDemoRoleStep": frozenset({"app", "body", "chosenSchool", "region", "roleKey", "scheme", "shown", "wasReset",}),
+    "StarDemoShell": frozenset({"app", "body", "held", "shownLanguage",}),
     "StarDirection": frozenset({"plain", "resolved",}),
     "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "refusal", "retryWords", "trying", "words",}),
@@ -1772,6 +1783,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarLanguage": frozenset({"arabic", "english", "french", "german", "school",}),
     "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
     "StarLook": frozenset({"accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
+    "StarMark": frozenset({"across", "body",}),
     "StarNothingWaitingPicture": frozenset({"across", "body",}),
     "StarNotice": frozenset({"body", "friendly", "ownDirection", "region", "scheme", "shade", "symbol", "tone",
                              "words",}),
@@ -1787,9 +1799,13 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                    "typing",}),
     "StarSecureStore": frozenset({"clear", "clearAll", "delete", "gone", "prepare", "put", "query", "read",
                                   "reading", "servicePrefix", "store",}),
+    "StarShellEnd": frozenset({"shell", "watch",}),
+    "StarShellPage": frozenset({"app", "body", "region", "scheme", "shell", "shown", "tick",}),
+    "StarShellState": frozenset({"ending", "shell", "tick",}),
     "StarShownLanguage": frozenset({"body", "shown",}),
     "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
-    "StarSketch": frozenset({"disc", "nothingWaiting", "outline", "sparkle",}),
+    "StarSketch": frozenset({"disc", "mark", "markFolioLeft", "markFolioRight", "markOutline", "markStar",
+                             "nothingWaiting", "outline", "sparkle",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
     "StarStoreEntry": frozenset({"appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
                                  "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey",
@@ -1810,29 +1826,47 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarThemeName": frozenset({"classic", "graphite", "ocean", "plum",}),
     "StarThemes": frozenset({"accents", "defaultTheme",}),
     "StarToastHost": frozenset({"body", "region", "scheme", "words",}),
+    "StarToday": frozenset({"chips", "comingUpPart", "joinedDetail", "monthsShort", "needsPart", "row", "section",}),
+    "StarTodayView": frozenset({"body", "region", "scheme", "shell", "showAll", "shown", "tick",}),
     "StarTone": frozenset({"error", "info", "success", "warning",}),
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"brandWordmark", "cdBack", "demoBadge", "demoChooseRole", "demoChooseSchool",
-                              "demoIntro", "demoReset", "demoResetDone", "roleBoard", "roleGuardian",
-                              "rolePrincipal", "roleStaff", "roleStudent", "roleTeacher", "roleVicePrincipal",}),
-    "StarWords": frozenset({"answer", "countPattern", "inLanguage", "own", "phrase", "settle",}),
+    "StarWordKey": frozenset({"attendanceTryAgain", "brandWordmark", "cdBack", "dateDayMonthYear", "demoBadge",
+                              "demoChooseRole", "demoChooseSchool", "demoEnd", "demoIntro", "demoReset",
+                              "demoResetDone", "demoSwitchRole", "homeActionOpen", "homeActionPay",
+                              "homeActionReview", "homeActionSign", "homeComingUp", "homeGreetingAfternoon",
+                              "homeGreetingEvening", "homeGreetingMorning", "homeNeedFill", "homeNeedPay",
+                              "homeNeedSign", "homeNeedsYou", "homeShowFewer", "moduleToday", "monthsShort0",
+                              "monthsShort1", "monthsShort10", "monthsShort11", "monthsShort2", "monthsShort3",
+                              "monthsShort4", "monthsShort5", "monthsShort6", "monthsShort7", "monthsShort8",
+                              "monthsShort9", "offlineDateTime", "offlineLastUpdated", "problemBusy",
+                              "problemGeneric", "problemNotAvailable", "problemNotOpen", "problemOffline",
+                              "problemScreenBusy", "problemScreenUnavailable", "problemServer",
+                              "problemServiceUnreachable", "roleBoard", "roleGuardian", "rolePrincipal", "roleStaff",
+                              "roleStudent", "roleTeacher", "roleVicePrincipal", "todayAllClear", "todayDue",
+                              "todayLessonTime", "todayLessons", "todayTitle", "todayToFill", "todayToPay",
+                              "todayToSign",}),
+    "StarWords": frozenset({"answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
-    "above", "accent", "added", "after", "amount", "app", "appPattern", "appWords", "arabic", "asked", "at", "axis",
-    "base", "before", "bytes", "caret", "change", "chosen", "chosenSchool", "cleared", "closed", "closer", "code",
-    "colors", "configuration", "content", "context", "core", "corner", "corners", "curve", "cx", "cy", "darkSoft",
-    "darkStrong", "data", "described", "digits", "editMenuForCharactersIn", "entry", "extra", "face", "family",
-    "field", "figure", "file", "files", "folder", "found", "friendly", "heading", "heft", "held", "here", "hex",
-    "ink", "isDark", "item", "keeper", "kept", "key", "kind", "known", "letters", "lilac", "line", "look", "made",
-    "make", "mark", "marked", "marker", "message", "middle", "mint", "n", "next", "note", "now", "offered",
-    "onDrawn", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "pick", "picked", "place",
-    "points", "publicKey", "r", "range", "reading", "replacementString", "row", "rows", "scalar", "scene", "scheme",
-    "school", "search", "secret", "shade", "shouldChangeCharactersIn", "shown", "shownPattern", "side", "signature",
-    "sizes", "sky", "soft", "solid", "span", "spoken", "star", "status", "store", "string", "strong", "style",
-    "suggestedActions", "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "used",
-    "values", "wght", "which", "window", "wipe", "wordmark", "words",
+    "above", "accent", "added", "after", "amount", "app", "appPattern", "appWords", "arabic", "asInfo", "asked",
+    "at", "axis", "base", "before", "bytes", "caret", "change", "child", "chosen", "chosenSchool", "cleared",
+    "closed", "closer", "code", "colors", "configuration", "content", "context", "core", "corner", "corners",
+    "counted", "curve", "cx", "cy", "darkSoft", "darkStrong", "data", "day", "described", "digits",
+    "editMenuForCharactersIn", "entry", "extra", "face", "family", "field", "figure", "file", "files", "folder",
+    "folio", "found", "friendly", "given", "heading", "heft", "held", "here", "hex", "ink", "inner", "isDark",
+    "item", "joined", "keeper", "kept", "key", "keys", "kids", "kind", "known", "letters", "lilac", "line", "look",
+    "made", "make", "many", "mark", "marked", "marker", "message", "middle", "mint", "moment", "monthWords", "more",
+    "n", "names", "next", "note", "now", "offered", "onDrawn", "onRetry", "onTap", "opened", "order", "ownDirection",
+    "pad", "paint", "paper", "part", "pattern", "pick", "picked", "place", "points", "publicKey", "r", "range",
+    "reading", "replacementString", "rest", "retry", "retryLabel", "row", "rows", "saved", "say", "saying", "scalar",
+    "scale", "scene", "scheme", "school", "search", "secret", "seen", "shade", "shell", "shift",
+    "shouldChangeCharactersIn", "showAll", "shown", "shownDay", "shownLabel", "shownLine", "shownPart",
+    "shownPattern", "side", "signature", "sizes", "sky", "soft", "solid", "span", "spoken", "star", "state",
+    "status", "store", "string", "strong", "style", "suggestedActions", "tally", "theme", "tick", "tile", "tone",
+    "tongue", "track", "tray", "trouble", "typing", "unit", "used", "values", "wght", "which", "who", "window",
+    "wipe", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -2135,6 +2169,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                                f"it is never an SDK type's (#257 delta review U1, D-319)")
     for m in SWIFT_NAME.finditer(code):
         sigil, tick, name = m.groups()
+        why = None  # a rule's own reason, when it has one
         before = code[:m.start()].rstrip()
         after_dot = before.endswith(".") and not before.endswith("..")
         module = re.search(r"(?<![\w.])(\w+)\s*\.$", before) if after_dot else None
@@ -2146,6 +2181,16 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
             ok = True
         elif module and module.group(1) in SWIFT_IMPORTS:
             ok = name in SWIFT_ALLOWED_API or name in SWIFT_FILE_API.get(r, ())  # a module-qualified name: the SDK's
+        elif after_dot and (typed := re.search(r"`?([A-Za-z_]\w*)`?\s*\.$", before)) \
+                and typed.group(1) in types:
+            # R2's M1 on #276 (D-348): after an app type, only that type's own members pass, a name on the API list
+            # (the SDK's or the core's) too, so `StarToday.needs` is no member of StarToday's for being the frame's
+            ok = name in members.get(typed.group(1), frozenset()) or (
+                name == "allCases" and typed.group(1) in SWIFT_CASE_ITERABLE)  # Swift's own, from CaseIterable
+            if not ok:
+                why = (f"a Swift name outside the closed list: {name} ({typed.group(1)} has no member {name}: after an "
+                       f"app type only its own members pass, a name of the SDK's or the core's too; R2's M1 on #276, "
+                       f"D-348)")
         elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in extra_api or name in SWIFT_FILE_API.get(r, ()):  # imports: their rule
             ok = True
         elif after_dot:
@@ -2187,7 +2232,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                 r"`?\s*\(\s*systemName\s*:").match(code, m.end()):
             ok = False  # R2 on #262 (L1): an image only from the system's symbols, never by name from the bundle
         if not ok:
-            report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
+            report(m.start(), why or f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")
     # R2 L5 and N1: outside the token file, an implicit `.init(` (no type written before the dot) fails whatever it
     # holds: from a literal it is a look-up by name (`.foregroundColor(.init("Brand"))`, `.init(("Brand"))`), and from a

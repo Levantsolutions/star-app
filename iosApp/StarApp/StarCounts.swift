@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The catalogue's plurals, all of them and nothing else: each takes one count (Android's `<plurals>`, one `%d`).
+/// The catalogue's plurals, all of them, and the strings that hold one count and no plural (D-348): each takes one count.
 enum StarCountKey: String, CaseIterable {
     case twoStepWrong = "two_step_wrong"
     case todayUnreadMessages = "today_unread_messages"
@@ -13,6 +13,9 @@ enum StarCountKey: String, CaseIterable {
     case inboxNewGroupCount = "inbox_new_group_count"
     case leaveDays = "leave_days"
     case staffWaitSeconds = "staff_wait_seconds"
+    // D-348: the catalogue's strings that hold one count and no plural, each shown with Western digits
+    case homeNeedMore = "home_need_more"
+    case homeSeeAll = "home_see_all"
 }
 
 /// A count in the catalogue's words, as Android's `pluralStringResource` with `u-nu-latn` (D-050): the plural form
