@@ -1979,13 +1979,36 @@ IOS_RECORD_DEVICE = "docs/DEVICE-ROUND.md"
 IOS_RECORD_DECISIONS = "docs/DECISIONS.md"
 IOS_RECORD_FILES = (IOS_RECORD_MASVS, IOS_RECORD_SECURITY, IOS_RECORD_DEVICE, IOS_RECORD_DECISIONS)
 IOS_RECORD_CLAIMS = re.compile(r"\b(certified|certifies|certify|certification|compl(?:y|ies|ied|iant|iance)|conform\w*|passes\s+MASVS|"
-                               r"meets\s+MASVS)\b", re.I)
+                               r"meets\s+(?:the\s+)?MASVS)\b", re.I)
 
 
 def _ios_record_section(text: str, heading: str) -> str:
     """The text of the ## section whose heading starts with [heading], up to the next ## heading."""
     m = re.search(rf"^## {re.escape(heading)}.*?(?=^## |\Z)", text, re.M | re.S)
     return m.group(0) if m else ""
+
+
+IOS_RECORD_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
+
+
+def _ios_record_rows(part: str) -> list:
+    """Every line GitHub renders as a table row (R3's M1 and N1 on #289): a line that starts with `|`, indented or not,
+    and inside a table (after its `|---|` rule, until a blank or pipeless line) one with no leading `|`; never a table's
+    header (the line above its rule) or the rule itself."""
+    lines, rows, inside = part.splitlines(), [], False
+    for k, line in enumerate(lines):
+        if IOS_RECORD_TABLE_RULE.match(line) and "-" in line:
+            inside = True
+            continue
+        if k + 1 < len(lines) and "|" in lines[k + 1] and IOS_RECORD_TABLE_RULE.match(lines[k + 1]):
+            continue  # a header
+        if not line.strip():
+            inside = False
+        elif line.lstrip().startswith("|") or (inside and "|" in line):
+            rows.append(line)
+        else:
+            inside = False
+    return rows
 
 
 def ios_record_problems(files: dict) -> list:
@@ -2008,11 +2031,7 @@ def ios_record_problems(files: dict) -> list:
         if name == IOS_RECORD_DEVICE:
             rows = re.findall(r"^### 7\.\d+.*?(?=^### |\Z)", part, re.M | re.S)
         else:
-            # R3's M1 on #289: every table line is a row, whatever its first cell holds, but a table's header (the line
-            # above its `|---|` line) and that line itself
-            lines = part.splitlines()
-            rows = [r for k, r in enumerate(lines) if r.startswith("|") and not re.match(r"^\|\s*:?-", r)
-                    and not (k + 1 < len(lines) and re.match(r"^\|\s*:?-", lines[k + 1]))]
+            rows = _ios_record_rows(part)
         if not rows:
             out.append(f"{name}: the iOS section has no rows (D-336)")
         for row in rows:

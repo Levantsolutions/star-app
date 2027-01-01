@@ -7443,7 +7443,10 @@ class D336IosRecordTest(unittest.TestCase):
                 (self.MASVS, "| **MASVS-CODE-9** | Met | A bold first cell, no decision. |"),
                 (self.SECURITY, "| Platform rules | Something held by nothing. | none |"),
                 (self.MASVS, "| MASVS-CODE-9 | Met | Its text names GAP-4 but cites no decision. |"),
-                (self.MASVS, "| MASVS-CODE-9 | Met | A stray status cell, no decision. | Not yet |")):
+                (self.MASVS, "| MASVS-CODE-9 | Met | A stray status cell, no decision. | Not yet |"),
+                # R3's N1 on #289: GitHub renders these as rows too
+                (self.MASVS, "MASVS-CODE-9 | Met | No leading pipe, no decision. |"),
+                (self.MASVS, "  | MASVS-CODE-9 | Met | Indented, no decision. |")):
             with self.subTest(name=name, line=line):
                 docs = self.docs()
                 anchor = code3 if name == self.MASVS else "| Code | The project, its Info.plist keys"
@@ -7458,6 +7461,7 @@ class D336IosRecordTest(unittest.TestCase):
     def test_a_claim_of_certification_is_found_and_plain_evidence_is_not(self):
         for name, line in ((self.MASVS, "The iOS app is MASVS certified."), (self.MASVS, "This build passes MASVS L2."),
                            (self.MASVS, "The app meets MASVS L2."), (self.SECURITY, "The app complies with MASVS."),
+                           (self.MASVS, "The app meets the MASVS L2 profile."),
                            (self.DEVICE, "The app conforms to MASVS."),
                            (self.SECURITY, "The app is compliant with MASVS."), (self.DEVICE, "Compliance is confirmed here.")):
             with self.subTest(name=name, line=line):
