@@ -279,6 +279,16 @@ baselineprofile module's generation and commit the two files it writes. Or, if t
 run (D-124), which only the owner starts, makes them on its emulator and commits them. Expected: the profiles name
 `com/starucation/core/state/AppModel` and its start path; a cold start is no slower than before I3i. The profiles also name lifecycle's default `AndroidViewModelFactory` path, which MainActivity no longer takes (D-326); the same run replaces it.
 
+### 6.7 A school zone the oldest Android's zone data lacks (D-371, Unverified)
+Phone: the oldest supported Android (8.0, minSdk 26), with its zone data as shipped or as updated, and a newer phone to
+compare with. A school whose zone is a name renamed or added since that data, such as `Europe/Kyiv`, `America/Ciudad_Juarez`
+or `Pacific/Kanton`, now shows no date and no time on its cards on a phone that does not know the name (D-371: a name the
+platform cannot resolve gives none), where it showed the phone's zone before. Sign in to a Dev school set to one of these
+zones (Dev only, when Dev access returns), and open the announcements and the calendar. Report, for each zone tried: the
+phone's Android version and zone-data version (Settings > About phone, where it is shown), and whether the cards show
+dates and times. Expected: on a phone that knows the name, dates and times as on a newer phone; on one that does not,
+none, and never a date or time in the phone's own zone. Which names the oldest phones lack is **Unverified**.
+
 ## 7. iPhone and iPad: the app switcher's cover (D-327)
 
 These need an iPhone and an iPad on iOS 16 or later, with a build the owner asks for, and demo data only. The cover is
