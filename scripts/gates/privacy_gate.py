@@ -1471,7 +1471,7 @@ SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry
 
 SWIFT_ALLOWED_API = frozenset({
     # D-355: Sign in, drawn and inert (I8b2b)
-    "SignInParts", "againNotice", "element", "errors", "signIn",
+    "SignInParts", "againNotice", "element", "errors", "signInParts",
     # D-354: the onboarding pages that send nothing (I8b2a)
     "OnboardingFrame", "OnboardingPage", "backToSignIn", "backToWelcome", "challengeEnded", "offersDemo", "onboarding", "page", "pageBody", "pageTitle", "startAgain", "translateBy", "version", "welcome",
     # D-353: the Appearance sheet (I9c2b)

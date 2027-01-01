@@ -34,7 +34,7 @@ struct StarOnboardingView: View {
         let isWelcome: Bool = onboard.page == OnboardingPage.welcome
         let ended: Bool = onboard.page == OnboardingPage.challengeEnded
         VStack(alignment: .leading, spacing: StarSpace.lg) {
-            if let signing = onboard.signIn {
+            if let signing = onboard.signInParts {
                 // D-355: Sign in, its own page inside the same form (Back to Welcome, the title)
                 StarSignInPage(showing: signing, shown: words)
             }
@@ -48,7 +48,7 @@ struct StarOnboardingView: View {
                 StarPrimaryButton(saying: StarWords.phrase(StarWordKey.startAgainWords, shown: words), amber: false) {
                     onBackToSignIn()
                 }
-            } else if onboard.signIn == nil {
+            } else if onboard.signInParts == nil {
                 StarText(words: StarOnboardingView.say(onboard.pageBody, words, region), which: StarTextRole.bodyLarge,
                          paint: colors.ink, look: look)
                 if onboard.backToSignIn {

@@ -8425,6 +8425,27 @@ class D355SignInTest(unittest.TestCase):
         gone = {k: v for k, v in files.items() if k != self.FILE}
         self.assertIn(f"{self.FILE}: missing", "\n".join(manifest_gate.ios_onboarding_problems(gone)))
 
+    def test_every_form_of_a_send_fails_both_gates(self):
+        # R2's M1 on #295: a method reference, a key path and the call each fail manifest_gate and privacy_gate; the
+        # frame's parts are `signInParts`, so no app name is a send's
+        files = self.files()
+        shell = "iosApp/StarApp/ShellView.swift"
+        anchor = "        let core: IosApp = held.app\n"
+        self.assertEqual(1, files[shell].count(anchor))
+        for name in D354OnboardingTest.SENDS:
+            for form in (f"        let pick = core.model.{name}\n", f"        let path = \\AppModel.{name}\n",
+                         f"        let path = \\.{name}\n", f"        core.model.{name}(id: \"a\", password: \"b\")\n"):
+                with self.subTest(form=form.strip()):
+                    planted = dict(files)
+                    planted[shell] = planted[shell].replace(anchor, anchor + form, 1)
+                    self.assertIn(f"calls the model's {name}, which sends",
+                                  "\n".join(manifest_gate.ios_onboarding_problems(planted)))
+                    self.assertTrue(any(f"closed list: {name} " in p + " "
+                                        for p in privacy_gate.swift_allowlist_problems(shell, planted[shell])), form)
+        for name in D354OnboardingTest.SENDS:
+            self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
+        self.assertIn("signInParts", privacy_gate.SWIFT_ALLOWED_API)
+
 
 class D353AppearanceTest(unittest.TestCase):
     """I9c2b (D-353): the Appearance sheet, its kept choices and their reach."""

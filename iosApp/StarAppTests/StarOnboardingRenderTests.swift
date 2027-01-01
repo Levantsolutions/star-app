@@ -92,9 +92,9 @@ final class StarOnboardingRenderTests: XCTestCase {
         let plain: OnboardingFrame = try frame(ScreenSignIn(wrong: false, busy: false, problem: nil, again: false, checkDetails: false))
         XCTAssertEqual(OnboardingPage.signIn, plain.page)
         XCTAssertTrue(plain.backToWelcome)
-        XCTAssertNil(try XCTUnwrap(plain.signIn).againNotice)
+        XCTAssertNil(try XCTUnwrap(plain.signInParts).againNotice)
         let wrong: SignInParts = try XCTUnwrap(try frame(ScreenSignIn(wrong: true, busy: true, problem: nil, again: true,
-                                                                      checkDetails: false)).signIn)
+                                                                      checkDetails: false)).signInParts)
         XCTAssertEqual(["sign_in_wrong"], wrong.errors.map { $0.stringName })
         XCTAssertTrue(wrong.busy)
         XCTAssertNotNil(wrong.againNotice)

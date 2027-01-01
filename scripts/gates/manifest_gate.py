@@ -1812,8 +1812,9 @@ def ios_appearance_problems(files: dict) -> list:
 # before the sign-in switch (I8b1a) exists and I8b2b wires them; the onboarding files hold no field and name no store,
 # so no typed text is kept anywhere; and the root's onboarding page takes exactly its three screen changes.
 IOS_ONBOARDING_FILES = ("iosApp/StarApp/StarOnboarding.swift", "iosApp/StarApp/StarFormScreen.swift")
-# a call: the name then its parentheses (D-355: the frame's `signIn` parts are a value, not the model's call)
-IOS_ONBOARDING_SENDS = re.compile(r"\.\s*(chooseSignIn|signIn|submitCode|setUpTwoStep|submitNewPassword)\s*\(")
+# the name in any form, a call, a method reference or a key path (R2's M1 on #295, D-355: the frame's parts are
+# `signInParts`, so no app name is a send's)
+IOS_ONBOARDING_SENDS = re.compile(r"\.\s*(chooseSignIn|signIn|submitCode|setUpTwoStep|submitNewPassword)\b")
 IOS_ONBOARDING_KEEPS = re.compile(r"(?<![\w.])(StarTextField|StarSecretEntry|TextField|SecureField|TextEditor|StarSecureStore|"
                                   r"StarStoreName|StarStoreEntry|UserDefaults|AppStorage|SceneStorage|SecItem\w*)\b")
 # D-355: Sign in's file holds its two fields' text in the view's memory alone, as pinned, names no store, and its

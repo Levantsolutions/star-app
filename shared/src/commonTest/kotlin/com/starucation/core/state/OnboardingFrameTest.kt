@@ -75,15 +75,15 @@ class OnboardingFrameTest {
         assertTrue(plain.backToWelcome)
         assertFalse(plain.backToSignIn)
         assertFalse(plain.offersDemo)
-        val parts = assertNotNull(plain.signIn)
+        val parts = assertNotNull(plain.signInParts)
         assertNull(parts.againNotice)
         assertTrue(parts.errors.isEmpty())
         assertFalse(parts.busy)
-        val again = assertNotNull(assertNotNull(onboardingFrame(Screen.SignIn(again = true), true, "1")).signIn)
+        val again = assertNotNull(assertNotNull(onboardingFrame(Screen.SignIn(again = true), true, "1")).signInParts)
         assertEquals("sign_in_again_body", assertNotNull(again.againNotice).stringName)
         assertEquals("sign_in_again_title", assertNotNull(onboardingFrame(Screen.SignIn(again = true), true, "1")).pageTitle.stringName)
         val all = assertNotNull(assertNotNull(onboardingFrame(
-            Screen.SignIn(wrong = true, busy = true, problem = ApiError.Offline, checkDetails = true), true, "1")).signIn)
+            Screen.SignIn(wrong = true, busy = true, problem = ApiError.Offline, checkDetails = true), true, "1")).signInParts)
         assertEquals(listOf("sign_in_wrong", "sign_in_check_details", "problem_offline"), all.errors.map { it.stringName })
         assertTrue(all.busy)
     }
@@ -91,7 +91,7 @@ class OnboardingFrameTest {
     @Test
     fun noOtherPageHasSignInParts() {
         for (screen in listOf(Screen.Welcome, Screen.ChallengeEnded, Screen.UpdateRequired, Screen.Refused(Refusal.UNKNOWN))) {
-            assertNull(assertNotNull(onboardingFrame(screen, true, "1")).signIn, screen.toString())
+            assertNull(assertNotNull(onboardingFrame(screen, true, "1")).signInParts, screen.toString())
         }
     }
 }

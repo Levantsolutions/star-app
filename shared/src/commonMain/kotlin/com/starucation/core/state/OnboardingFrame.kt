@@ -31,7 +31,7 @@ class OnboardingFrame(
     val backToSignIn: Boolean,
     val backToWelcome: Boolean,
     /** Sign in's own parts (D-355), on that page alone. */
-    val signIn: SignInParts? = null,
+    val signInParts: SignInParts? = null,
 )
 
 /**
@@ -58,7 +58,7 @@ fun onboardingFrame(screen: Screen, demoEnabled: Boolean, appVersion: String): O
     is Screen.SignIn -> OnboardingFrame(
         OnboardingPage.SIGN_IN, Words(if (screen.again) "sign_in_again_title" else "sign_in_title"), Words(""),
         offersDemo = false, version = null, backToSignIn = false, backToWelcome = true,
-        signIn = SignInParts(
+        signInParts = SignInParts(
             againNotice = if (screen.again) Words("sign_in_again_body") else null,
             errors = listOfNotNull(
                 if (screen.wrong) Words("sign_in_wrong") else null,
