@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// I5d (D-324): the app's small entries in the Keychain, the stores and entries Android's SecureStore keeps and no
-/// others (the owner's approval, 2026-12-30). Each item can be read only on this device while it is unlocked, is never
+/// others (the owner's approval, 2026-12-30), and the offline files' key, the counterpart of Android's keyset (D-330). Each item can be read only on this device while it is unlocked, is never
 /// synchronised and has no access group. A read comes back found, absent or unavailable (the review of I5d): a Keychain that
 /// does not answer is never taken for nothing stored, so I6 neither writes nor deletes on it and asks again at the next
 /// foreground. Nothing is logged and no status reaches the user. The offline copy (`copy:`) is I5e's files.
@@ -18,6 +18,9 @@ enum StarStoreEntry: String, CaseIterable {
     case sessions, sessionKey = "session-key", held, checkoutHeld = "checkout:held", lockInfo = "lock-info"
     case appLock, appLockOwner = "appLock.owner", appLockEarlierOwner = "appLock.earlierOwner", expiredTryAt, owner
     case demoProgress = "demo-progress", pendingSignOut = "pending-sign-out"
+    // I5e (D-330, the liaison's Q1): the offline files' AES key, in the offline store; Android's counterpart is the
+    // Keystore-wrapped keyset in its preferences, not a SecureStore entry.
+    case offlineKey = "offline-key"
 }
 
 final class StarSecureStore {
@@ -70,6 +73,19 @@ final class StarSecureStore {
         }
         let change: [CFString: Any] = [kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
         return SecItemUpdate(query(entry) as CFDictionary, change as CFDictionary) == errSecSuccess
+    }
+
+    /// Add-only (D-330, the liaison's Q1): an entry already kept is read back and returned, never replaced, so two
+    /// first writes that race both end with the one value the Keychain holds. Unavailable when neither lands.
+    func add(_ entry: StarStoreEntry, _ secret: String) -> StarStoreRead {
+        var item = query(entry)
+        item[kSecValueData] = Data(secret.utf8)
+        item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let added = SecItemAdd(item as CFDictionary, nil)
+        if added == errSecSuccess {
+            return StarStoreRead.found(secret)
+        }
+        return added == errSecDuplicateItem ? read(entry) : StarStoreRead.unavailable
     }
 
     @discardableResult
