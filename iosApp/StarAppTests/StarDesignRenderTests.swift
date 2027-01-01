@@ -96,8 +96,10 @@ final class StarDesignRenderTests: XCTestCase {
                 .environment(\.layoutDirection, language == "ar" ? .rightToLeft : .leftToRight)
                 .environment(\.colorScheme, isDark ? .dark : .light)
             // D-331: the evidence image drawn as the app draws it (StarScreenPicture)
-            let image = try StarScreenPicture.draw(sheet, width: 390)
+            let image = try StarScreenPicture.draw(sheet, width: 390, isDark: isDark)
             XCTAssertGreaterThan(image.size.height, 400)
+            // R2's L2 on #279: the fitted height drew all the way down (the bottom fifth holds more than one colour)
+            XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1), "the sheet's bottom drew nothing")
             let attachment = XCTAttachment(image: image)
             attachment.name = "tokens_\(isDark ? "dark" : "light")_\(language)"
             attachment.lifetime = .keepAlways

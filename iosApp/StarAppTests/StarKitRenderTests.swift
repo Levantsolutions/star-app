@@ -239,8 +239,10 @@ final class StarKitRenderTests: XCTestCase {
                 .environment(\.locale, Locale(identifier: language))
                 .environment(\.colorScheme, isDark ? .dark : .light)
             // D-331: the evidence image drawn as the app draws it (StarScreenPicture)
-            let image = try StarScreenPicture.draw(gallery, width: 390)
+            let image = try StarScreenPicture.draw(gallery, width: 390, isDark: isDark)
             XCTAssertGreaterThan(image.size.height, 600)
+            // R2's L2 on #279: the fitted height drew all the way down (the bottom fifth holds more than one colour)
+            XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1), "the gallery's bottom drew nothing")
             let attachment = XCTAttachment(image: image)
             attachment.name = "kit_\(isDark ? "dark" : "light")_\(language)"
             attachment.lifetime = .keepAlways

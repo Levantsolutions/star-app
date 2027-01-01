@@ -29,8 +29,11 @@ final class StarDemoPickerRenderTests: XCTestCase {
                     .environment(\.locale, Locale(identifier: language))
                     .environment(\.colorScheme, isDark ? .dark : .light)
                 // D-331: drawn as the app draws it; ImageRenderer leaves a ScrollView's content out
-                let image = try StarScreenPicture.draw(picker, width: 390, height: 1000)
+                let image = try StarScreenPicture.draw(picker, width: 390, height: 1000, isDark: isDark)
                 XCTAssertGreaterThan(image.size.height, 600)
+                // R2's L3 on #279: the list under the header drew, not the title alone (points 200 to 500 of 1000)
+                XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.2, bottom: 0.5),
+                              "the picker's list under its header drew nothing, \(school ?? "schools"), dark \(isDark)")
                 drawnSteps[isDark, default: []].append(try XCTUnwrap(image.pngData(), "the picker has no PNG"))
                 let attachment = XCTAttachment(image: image)
                 attachment.name = "demo_picker_\(school ?? "schools")_\(isDark ? "dark" : "light")_\(language)"

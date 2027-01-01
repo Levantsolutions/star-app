@@ -677,9 +677,9 @@ class ScreenshotPairsTest(unittest.TestCase):
                      "drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)", "format.scale = 2"):
             self.assertEqual(1, helper.count(part), part)
         self.assertIsNone(re.search(r"(?<![\w])ImageRenderer\(", helper))  # UIGraphicsImageRenderer is the one used
-        for name, call in (("StarDemoPickerRenderTests.swift", "StarScreenPicture.draw(picker, width: 390, height: 1000)"),
-                           ("StarKitRenderTests.swift", "StarScreenPicture.draw(gallery, width: 390)"),
-                           ("StarDesignRenderTests.swift", "StarScreenPicture.draw(sheet, width: 390)")):
+        for name, call in (("StarDemoPickerRenderTests.swift", "StarScreenPicture.draw(picker, width: 390, height: 1000, isDark: isDark)"),
+                           ("StarKitRenderTests.swift", "StarScreenPicture.draw(gallery, width: 390, isDark: isDark)"),
+                           ("StarDesignRenderTests.swift", "StarScreenPicture.draw(sheet, width: 390, isDark: isDark)")):
             with self.subTest(name=name):
                 text = (tests / name).read_text(encoding="utf-8")
                 self.assertEqual(1, text.count(call))
@@ -688,6 +688,16 @@ class ScreenshotPairsTest(unittest.TestCase):
                 drawing = text[text.rindex("func test", 0, text.index(call)):]
                 drawing = drawing[:drawing.find("\n    func ", 1) % (len(drawing) + 1)]
                 self.assertNotIn("ImageRenderer(", drawing)
+        # R2's L1 on #279: the window takes the look the view draws in
+        self.assertEqual(1, helper.count("host.overrideUserInterfaceStyle = isDark ? .dark : .light"))
+        # R2's L2 and L3: each evidence image drew in its band, and the band check fails a blank view (its plant)
+        for name, band in (("StarDemoPickerRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.2, bottom: 0.5)"),
+                           ("StarKitRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1)"),
+                           ("StarDesignRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1)")):
+            with self.subTest(band=name):
+                self.assertEqual(1, (tests / name).read_text(encoding="utf-8").count("XCTAssertTrue(try " + band))
+        self.assertIn("XCTAssertFalse(try StarScreenPicture.drewSomething(blank, top: 0, bottom: 1)", helper)
+        self.assertIn("XCTAssertTrue(try StarScreenPicture.drewSomething(drawn, top: 0, bottom: 1)", helper)
         picker = (tests / "StarDemoPickerRenderTests.swift").read_text(encoding="utf-8")
         self.assertIn('XCTAssertEqual(4, Set(steps).count, "the picker\'s four steps drew the same image', picker)
         for soft in ("XCTSkip", "XCTExpectFailure"):
