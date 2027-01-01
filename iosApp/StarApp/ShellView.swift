@@ -6,8 +6,9 @@ import SwiftUI
 /// the canvas and ink of the light or dark set, the wordmark in Plus Jakarta Sans.
 struct ShellView: View {
     @Environment(\.colorScheme) private var scheme
-    /// The shared core's app model (I8a, D-345), from the window's first frame: the demo picker (I9b1, D-346), and the
-    /// wordmark for every other screen until its own view comes (the welcome and sign-in screens in I8b, the shell in I9b2).
+    /// The shared core's app model (I8a, D-345), from the window's first frame: the demo picker (I9b1, D-346), the demo
+    /// shell (I9b2), the onboarding pages that send nothing (I8b2a, D-354), and the wordmark for every other screen
+    /// until its own view comes (starting, signed in and locked; sign-in and its steps in I8b2b).
     @StateObject private var state = StarAppState()
     /// The language chosen under More > Language, kept on this phone (I9c1, D-351): the whole app shows it.
     @StateObject private var tongue = StarLanguageHold.onPhone()
@@ -33,6 +34,17 @@ struct ShellView: View {
             // persona, and its work ends when the screen goes.
             StarDemoShell(app: held.app, hold: talk, looks: style)
                 .id(held.app.demoRoleRow()?.personaId ?? "")
+        } else if let showing = held.app.onboarding() {
+            // I8b2a (D-354): Welcome, a two-step challenge that ended, a refusal and Update required; each action only
+            // changes the screen, and no page here signs in (that comes with I8b2b, after the sign-in switch)
+            let core: IosApp = held.app
+            StarOnboardingView(showing: showing, shown: talk.picked, onDemo: {
+                core.model.openDemo(schoolId: nil)
+            }, onBackToSignIn: {
+                core.model.startAgain()
+            }, onBackToWelcome: {
+                core.model.backToWelcome()
+            })
         } else {
             ShellWordmark(colors: colors, wordmark: wordmark, amount: amount, sample: sample)
         }
