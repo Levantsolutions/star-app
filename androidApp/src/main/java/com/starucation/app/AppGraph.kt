@@ -75,6 +75,8 @@ class AppGraph internal constructor(
     lockKeys: com.starucation.app.platform.LockKeys = com.starucation.app.platform.AndroidLockKeys(context),
     /** The app lock layer's random; tests give one that fails, to reach a seal's failure (D-249 MED-1). */
     lockRandom: java.security.SecureRandom = java.security.SecureRandom(),
+    /** The bundled demo dataset's text; null reads the app's asset. Tests give one that does not parse (D-326). */
+    private val bundledDemoText: (() -> String)? = null,
     /** Opens each secure store; tests give one with a software key, as Robolectric has no Keystore. */
     storeFor: (name: String, exposed: ExposedEntry?) -> SecureStore,
 ) : AppServices {
@@ -175,7 +177,10 @@ class AppGraph internal constructor(
         return Verified(stored, blocked, usable, config).also { verifiedKept = it }
     }
 
-    private val bundledDemo by lazy { DemoDataset.parse(context.assets.open("demo-v1.json").bufferedReader().use { it.readText() }) }
+    /** The copy bundled with this release, or null when it cannot be read or does not parse (D-326: never a crash). */
+    private val bundledDemo: DemoDataset? by lazy {
+        demoFrom(null) { bundledDemoText?.invoke() ?: context.assets.open("demo-v1.json").bufferedReader().use { it.readText() } }
+    }
 
     fun killSwitches(): KillSwitches = appConfig()?.killSwitches ?: KillSwitches.NONE
 
@@ -236,15 +241,22 @@ class AppGraph internal constructor(
 
     // ---- demo dataset ----------------------------------------------------------
 
-    /** Newest valid demo data: the verified update's copy if any, otherwise the copy bundled with this release. */
-    override fun demoDataset(): DemoDataset {
-        val v = verified()
-        v.demo?.let { return it }
-        val parsed = try {
-            v.usable?.demoText?.let { DemoDataset.parse(it) }
-        } catch (ignored: JsonShapeException) { null } // fall back to the bundled copy
-        return (parsed ?: bundledDemo).also { v.demo = it }
-    }
+    /**
+     * Newest valid demo data: the verified update's copy if any, otherwise the copy bundled with this release; null
+     * when neither parses, and then the demo is not offered (D-326), as on iOS (D-345).
+     */
+    private val demoOrNull: DemoDataset?
+        get() {
+            val v = verified()
+            v.demo?.let { return it }
+            return (demoFrom(v.usable?.demoText) { null } ?: bundledDemo)?.also { v.demo = it }
+        }
+
+    /** Whether the demo can be offered: some dataset parses. */
+    val offersDemo: Boolean get() = demoOrNull != null
+
+    /** Reached only when [offersDemo] (the model opens the demo only when the platform offers it). */
+    override fun demoDataset(): DemoDataset = checkNotNull(demoOrNull) { "no demo dataset parses" }
 
     // ---- sessions ---------------------------------------------------------------
 
@@ -689,3 +701,13 @@ private fun holdsToken(sessionStore: SecureStore, sessionLock: AppLockStores, ho
     if (sessionLock.lock.isSealed(raw)) return true
     return runCatching { parseSavedSession(raw, host)?.token }.getOrNull() == token
 }
+
+/**
+ * D-326: a demo dataset from [signed] (a verified update's text) or else from [fallback], or null. Any failure to read
+ * or parse either is a missing dataset, never a crash: a signed config may replace the dataset, and one that does
+ * not parse fails closed.
+ */
+internal fun demoFrom(signed: String?, fallback: () -> String?): DemoDataset? =
+    signed?.let { text -> runCatching { DemoDataset.parse(text) }.getOrNull() }
+        ?: runCatching { fallback()?.let { DemoDataset.parse(it) } }.getOrNull()
+

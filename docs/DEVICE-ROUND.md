@@ -303,3 +303,9 @@ Phone: an iPad with Split View or Stage Manager. Open two windows of the app, se
 from the app switcher. Expected: the closed window's card goes; the other window works as before and is covered only
 when it is itself inactive. The tests run on an iPhone simulator, so one cover per scene and a real disconnect are
 checked only here.
+
+### 7.4 The wordmark spoken in English, French and German (#274 review Z3b-L1, Unverified)
+Phone: an iPhone with VoiceOver on, the app's language set in turn to English, French and German. Go to the app switcher
+and let VoiceOver read the app's card, or focus the cover while the app is inactive. Expected: VoiceOver says the name
+as a word. As recorded, it may spell the all-caps STARUCATION letter by letter; report which it does. If it spells it,
+a spoken form on both platforms is a decision for then (D-328). In Arabic it reads ستاريوكيشن.

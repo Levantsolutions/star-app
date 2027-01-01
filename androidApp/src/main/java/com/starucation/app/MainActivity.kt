@@ -18,6 +18,8 @@ import android.view.contentcapture.ContentCaptureManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
@@ -91,7 +93,12 @@ import com.starucation.app.ui.screens.LanguageChoice
  * choice is not personal data and is kept in plain preferences.
  */
 class MainActivity : FragmentActivity() {
-    private val vm: AppViewModel by viewModels()
+    /**
+     * Made from this activity's own application. The default factory goes through lifecycle's process-wide
+     * AndroidViewModelFactory.getInstance(application), which keeps the first application it was given; a phone has one,
+     * but a test JVM makes one per test, so a later test's model read an earlier test's graph (run 53068840774, D-326).
+     */
+    private val vm: AppViewModel by viewModels { viewModelFactory { initializer { AppViewModel(application) } } }
     private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
     private val graph get() = (application as StarApplication).graph
     private val locked = mutableStateOf(false)
@@ -315,7 +322,7 @@ class MainActivity : FragmentActivity() {
      * the app already shows it, or a choice was made (the choice wins).
      */
     private fun demoLanguage(schoolId: String): AppLanguage? {
-        val school = vm.demoDataset().schools.firstOrNull { it.id == schoolId }
+        val school = vm.demoDatasetOrNull()?.schools?.firstOrNull { it.id == schoolId }
         return demoLanguage(chosen = chosenLanguage(), shown = currentLanguage(), schoolLanguage = school?.language)
     }
 
@@ -389,7 +396,7 @@ class MainActivity : FragmentActivity() {
         var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
         SystemBars(dark)
         // The role picker and the demo show the school's language (D-107); the school list keeps the app's.
-        val demoSchool = remember(screen) { screen.demoSchool(vm.demoDataset()) }
+        val demoSchool = remember(screen) { vm.demoDatasetOrNull()?.let { screen.demoSchool(it) } }  // D-326: none, no demo
         // "Same as phone" lasts while the same school is in use: another school, or leaving the demo, starts afresh.
         LaunchedEffect(demoSchool) { demoFollowsPhone = false }
         val demoLanguage = remember(demoSchool, demoFollowsPhone) { demoSchool?.takeIf { !demoFollowsPhone }?.let(::demoLanguage) }

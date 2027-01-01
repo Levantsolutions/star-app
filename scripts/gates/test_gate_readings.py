@@ -5071,6 +5071,35 @@ class D323DarwinSessionTest(unittest.TestCase):
         return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
 
 
+class D326AndroidDemoTest(unittest.TestCase):
+    """D-326 (the liaison's item, split from I6 by the liaison's G8): a demo dataset that does not parse is never a crash
+    on Android: no demo is offered, and the main content composes without one (the #270 review's D-M1)."""
+
+    def test_androids_demo_fails_closed(self):
+        graph = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
+        self.assertIn("internal fun demoFrom(signed: String?, fallback: () -> String?): DemoDataset? =", graph)
+        self.assertNotIn("private val bundledDemo by lazy { DemoDataset.parse(", graph)
+        self.assertIn("override fun demoDataset(): DemoDataset = checkNotNull(demoOrNull)", graph)
+        vm = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/AppViewModel.kt")
+        self.assertIn("val demoEnabled: Boolean get() = model.demoEnabled && offersDemo()", vm)
+        self.assertIn("fun openDemo(schoolId: String? = null) { if (offersDemo()) model.openDemo(schoolId) }", vm)
+        self.assertIn("fun demoDatasetOrNull(): DemoDataset? = if (offersDemo()) model.demoDataset() else null", vm)
+        tests = common.read_text(common.ROOT / "androidApp/src/test/java/com/starucation/app/DemoFromTest.kt")
+        self.assertIn("fun whenNothingParsesTheDemoIsNotOfferedAndNothingThrows()", tests)
+
+    def test_the_main_content_reads_no_dataset_it_may_not_have(self):
+        # D-M1: what the activity reads on every screen tolerates no dataset; vm.demoDataset() stays only inside the
+        # demo itself (Screen.Demo is reached only when one parses).
+        main = child_safety_gate.code_only(common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/MainActivity.kt"))
+        self.assertIn("val demoSchool = remember(screen) { vm.demoDatasetOrNull()?.let { screen.demoSchool(it) } }", main)
+        self.assertIn("val school = vm.demoDatasetOrNull()?.schools?.firstOrNull { it.id == schoolId }", main)
+        self.assertEqual(1, main.count("vm.demoDataset()"))
+        self.assertIn("val data = remember { vm.demoDataset() }", main)
+        test = common.read_text(common.ROOT / "androidApp/src/test/java/com/starucation/app/NoDemoDatasetTest.kt")
+        self.assertIn("fun theMainContentComposesAndOffersNoDemo()", test)
+        self.assertIn('bundledDemoText = { "{ not a dataset" }', test)
+
+
 class D324AndroidTransportTest(unittest.TestCase):
     """D-324 (the liaison's G8 on #263's N-L1, Android side): AppGraph's transport is `KtorTransport(OkHttp)` as its whole
     line, with no `configure` block, and no other transport or client stands in Android's main sets."""
