@@ -31,6 +31,12 @@ class JavaTimeSchoolClock(private val clock: Clock = Clock.systemUTC()) : School
         return LocalDate.of(day.year, day.month, day.day).atTime(time).atZone(zoneOf(zone)).toInstant().toString()
     }
 
+    override fun momentOf(iso: String, zone: String?): SchoolMoment? {
+        val millis = parseIsoInstantMillis(iso) ?: return null
+        val at = Instant.ofEpochMilli(millis).atZone(zoneOf(zone))
+        return SchoolMoment(CalendarDate(at.year, at.monthValue, at.dayOfMonth), at.format(CLOCK_TEXT))
+    }
+
     private fun zoneOf(zone: String?): ZoneId = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
 }
 
@@ -46,3 +52,6 @@ private class MillisClock(private val nowMillis: () -> Long, private val zone: Z
 }
 
 private const val MINUTES_PER_HOUR = 60
+
+/** "HH:mm", Western digits, whatever the device's locale. */
+private val CLOCK_TEXT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
