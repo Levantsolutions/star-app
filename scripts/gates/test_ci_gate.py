@@ -578,6 +578,22 @@ class ScreenshotPairsTest(unittest.TestCase):
                                   timeout=30)
             return done.returncode, done.stdout + done.stderr
 
+    def test_the_pair_check_is_one_shell_argument(self):
+        # D-350 (run 53127855493): the check is `python3 -c '...'`, so a single quote anywhere in its code, a comment's
+        # apostrophe too, ends the shell's argument and the job fails on a syntax error after every test has passed
+        code = pair_check_code()
+        self.assertNotIn("'", code, "a single quote in the pair check ends its python3 -c argument")
+        planted = SCRIPT.replace("    # images the wall clock draws,", "    # the render tests' images the wall clock draws,", 1)
+        self.assertNotEqual(SCRIPT, planted)
+        self.assertIn("'", planted[planted.index("clock_dependent = {"):planted.index("no_language = {")])
+        done = subprocess.run(["bash", "-n", str(ROOT / "iosApp/ci.sh")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(0, done.returncode, done.stderr)
+        with tempfile.TemporaryDirectory() as folder:
+            broken = Path(folder, "ci.sh")
+            broken.write_text(planted, encoding="utf-8")
+            done = subprocess.run(["bash", "-n", str(broken)], capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(0, done.returncode, "bash -n reads an apostrophe in the check as the end of its argument")
+
     def test_the_script_holds_the_export_and_the_check(self):
         self.assertEqual(1, SCRIPT.count(ci_gate.IOS_CI_ATTACHMENTS))
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))

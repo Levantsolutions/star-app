@@ -99,7 +99,7 @@ same_by_design = {
     # no clock, so the two images must be the same: a difference means the app language leaked into the demo
     "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",
     "demo_picker_arabic_light", "demo_picker_arabic_dark",
-    # the demo shell draws in its school language (D-348) on the render tests' fixed clock and hour (D-350), so its
+    # the demo shell draws in its school language (D-348) on the fixed clock and hour of the render tests (D-350), so its
     # two images must be the same too
     "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",
     "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
