@@ -6,7 +6,11 @@ import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.state.ScreenKind
 import com.starucation.core.state.ShellModel
+import com.starucation.core.state.clampQuery
+import com.starucation.core.state.NotificationsFrame
 import com.starucation.core.state.TodayFrame
+import com.starucation.core.state.moreModules
+import com.starucation.core.state.notificationsFrame
 import com.starucation.core.state.monthNamesOf
 import com.starucation.core.state.savedAtParts
 import com.starucation.core.state.builtBottomBar
@@ -16,7 +20,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
 /**
  * The demo's shell on iOS (I9b2b, D-348): one [ShellModel] on the Demo screen's source, on the main thread, as
@@ -48,14 +51,51 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
     /** A child chosen on Today's chips (guardians with more than one child): Today loads for that child. */
     fun selectChild(id: String) = model.selectChild(id)
 
-    /** Today again, after a problem the person may try again: LoadProblem's retry, as Android's Home.kt:232. */
-    fun refreshToday() {
-        scope.launch { model.refreshToday() }
+    /**
+     * Today again, after a problem the person may try again: LoadProblem's retry, as Android's Home.kt:232. It returns
+     * when the reload has ended, so the caller's one-try guard holds until then (R2's N1 on #276, D-349).
+     */
+    suspend fun refreshToday() = model.refreshToday()
+
+    /** The bar's modules the app has built, in RoleNavigation's order; More follows them (I9b3, D-349). */
+    fun barModules(): List<Module> =
+        builtBottomBar(role, model.state.value, BUILT, moreBuilt = true).filterIsInstance<BottomItem.Feature>().map { it.module }
+
+    /** Whether [module] has a screen in the app, so a line, a row or the amber button may open it (D-348, D-349). */
+    fun opens(module: Module): Boolean = module in BUILT
+
+    /** The notifications list from the shell's state now (Android's NotificationsScreen, Shell.kt:473-528). */
+    fun notifications(): NotificationsFrame = notificationsFrame(model.state.value, role, BUILT)
+
+    /** The saved list's date and time for the offline note, or none while the list is live. */
+    fun notificationsOfflineParts(months: List<String>, datePattern: String): List<String> =
+        model.state.value.notificationsSavedAt?.let { savedAtParts(it, monthNamesOf(months, datePattern)) }.orEmpty()
+
+    /** The unread count, for the bell's badge and its spoken label. */
+    fun unread(): Int = model.state.value.unread
+
+    /** Whether the bell shows: the role can see Notifications and the app has built it. */
+    fun showsBell(): Boolean = Module.NOTIFICATIONS in BUILT && model.state.value.engine.isVisibleFor(role, Module.NOTIFICATIONS)
+
+    /** The list again; it returns when the reload has ended, so the retry's one-try guard holds till then (D-349). */
+    suspend fun refreshNotifications() = model.refreshNotifications()
+
+    /** A row tapped while unread: it is marked read, in the demo's memory only (D-349). */
+    fun markRead(id: String) {
+        model.markRead(listOf(id))
     }
 
-    /** The bar's modules the app has built, in RoleNavigation's order (More once it is built, I9b3). */
-    fun barModules(): List<Module> =
-        builtBottomBar(role, model.state.value, BUILT, moreBuilt = false).filterIsInstance<BottomItem.Feature>().map { it.module }
+    /** Every notification marked read; Today's counts follow, as Android's. */
+    fun markAllRead() {
+        model.markAllRead()
+    }
+
+    /** The next page, when there is one. */
+    fun loadMoreNotifications() = model.loadMoreNotifications()
+
+    /** More's rows for the [typed] search (its first 60 characters), matched against [names] as Android's MoreScreen does. */
+    fun moreRows(typed: String, names: (Module) -> String): List<Module> =
+        moreModules(role, model.state.value, BUILT, clampQuery(typed), names)
 
     /** The school's name for the top bar, once the shell has read the person. */
     fun schoolName(): String = model.state.value.me?.schoolName.orEmpty()
@@ -67,7 +107,7 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
 
     companion object {
         /** The modules whose screens the iOS app has (D-346's rule): each step adds its own. */
-        val BUILT: Set<Module> = setOf(Module.TODAY)
+        val BUILT: Set<Module> = setOf(Module.TODAY, Module.NOTIFICATIONS)
     }
 }
 

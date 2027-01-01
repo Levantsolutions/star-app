@@ -41,6 +41,7 @@
 		5A0000000000000000000B0D /* StarPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0C /* StarPictures.swift */; };
 		5A0000000000000000000B61 /* StarDemoShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A61 /* StarDemoShell.swift */; };
 		5A0000000000000000000B62 /* StarToday.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A62 /* StarToday.swift */; };
+		5A0000000000000000000B64 /* StarNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A64 /* StarNotifications.swift */; };
 		5A0000000000000000000B1A /* StarAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3A /* StarAppState.swift */; };
 		5A0000000000000000000B1B /* StarWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3B /* StarWords.swift */; };
 		5A0000000000000000000B1C /* StarDemoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3C /* StarDemoPicker.swift */; };
@@ -98,6 +99,7 @@
 		5A0000000000000000000A0C /* StarPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarPictures.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A61 /* StarDemoShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarDemoShell.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A62 /* StarToday.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarToday.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A64 /* StarNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarNotifications.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3A /* StarAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppState.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3B /* StarWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarWords.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3C /* StarDemoPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarDemoPicker.swift; sourceTree = "<group>"; };
@@ -151,6 +153,7 @@
 				5A0000000000000000000A0C /* StarPictures.swift */,
 				5A0000000000000000000A61 /* StarDemoShell.swift */,
 				5A0000000000000000000A62 /* StarToday.swift */,
+				5A0000000000000000000A64 /* StarNotifications.swift */,
 				5A0000000000000000000A3A /* StarAppState.swift */,
 				5A0000000000000000000A3B /* StarWords.swift */,
 				5A0000000000000000000A3C /* StarDemoPicker.swift */,
@@ -323,6 +326,7 @@
 				5A0000000000000000000B0D /* StarPictures.swift in Sources */,
 				5A0000000000000000000B61 /* StarDemoShell.swift in Sources */,
 				5A0000000000000000000B62 /* StarToday.swift in Sources */,
+				5A0000000000000000000B64 /* StarNotifications.swift in Sources */,
 				5A0000000000000000000B1A /* StarAppState.swift in Sources */,
 				5A0000000000000000000B1B /* StarWords.swift in Sources */,
 				5A0000000000000000000B1C /* StarDemoPicker.swift in Sources */,

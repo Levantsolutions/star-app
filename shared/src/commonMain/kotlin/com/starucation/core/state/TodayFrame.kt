@@ -62,7 +62,16 @@ class TodayFrame(
     val problem: Words?,
     val problemIsRefusal: Boolean,
     val problemRetries: Boolean,
-)
+) {
+    /** The amber button shows: it has words and the line it opens is built (D-348). */
+    val showsAmber: Boolean get() = amberWords != null && actionLine != null
+
+    /** The amber button's words, empty when it does not show. */
+    val amberShown: Words get() = amberWords ?: Words("")
+
+    /** The module the amber button opens; Today when it does not show, which it then cannot open anyway. */
+    val amberTarget: Module get() = actionLine?.target ?: Module.TODAY
+}
 
 /**
  * The catalogue's month names and date pattern as [MonthNames]; a pattern without {d}, {m} and {y} once each (a
@@ -197,19 +206,22 @@ fun todayFrame(state: ShellState, role: Role, hour: Int, months: MonthNames, bui
 }
 
 /** Android's `loadProblemText` and `problemText` (LoadProblem.kt:50-55, Onboarding.kt:205-214). */
-fun loadProblemWords(error: ApiError): Words = Words(
-    when (error) {
-        ApiError.NotFound, ApiError.NotOpenToApp -> "problem_screen_unavailable"
-        is ApiError.Forbidden -> "problem_not_open"
-        is ApiError.TooManyRequests -> "problem_screen_busy"
-        else -> when (error.problemKind()) {
-            ProblemKind.OFFLINE -> "problem_offline"
-            ProblemKind.BUSY -> "problem_busy"
-            ProblemKind.SERVER -> "problem_server"
-            ProblemKind.SERVICE_UNREACHABLE -> "problem_service_unreachable"
-            ProblemKind.NOT_AVAILABLE -> "problem_not_available"
-            ProblemKind.GENERIC -> "problem_generic"
-        }
+fun loadProblemWords(error: ApiError): Words = when (error) {
+    ApiError.NotFound, ApiError.NotOpenToApp -> Words("problem_screen_unavailable")
+    is ApiError.Forbidden -> Words("problem_not_open")
+    is ApiError.TooManyRequests -> Words("problem_screen_busy")
+    else -> problemWords(error)
+}
+
+/** Android's `problemText` (Onboarding.kt:205-214): a problem's words by its kind alone, as everywhere but a load. */
+fun problemWords(error: ApiError): Words = Words(
+    when (error.problemKind()) {
+        ProblemKind.OFFLINE -> "problem_offline"
+        ProblemKind.BUSY -> "problem_busy"
+        ProblemKind.SERVER -> "problem_server"
+        ProblemKind.SERVICE_UNREACHABLE -> "problem_service_unreachable"
+        ProblemKind.NOT_AVAILABLE -> "problem_not_available"
+        ProblemKind.GENERIC -> "problem_generic"
     },
 )
 
