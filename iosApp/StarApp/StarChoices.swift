@@ -13,6 +13,7 @@ struct StarChip: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     /// Explicit, so the screens' files can build a chip; its labels are no member's name (D-341).
     init(saying: String, marked: Bool, onTap: @escaping () -> Void) {
@@ -22,7 +23,7 @@ struct StarChip: View {
     }
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let accent: StarThemeAccentColors = look.accent
         Button {
@@ -104,9 +105,10 @@ struct StarSegment: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let deep: Color = look.chosenFill
         let edge: Color = scheme == .dark ? colors.onDark.opacity(0.7) : deep
@@ -177,8 +179,11 @@ struct StarTile: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
     /// Two of the label's lines, growing with Dynamic Type along its own text style, so every tile is the same height.
     @ScaledMetric private var twoLines: CGFloat
+    /// The label's two lines at the default text size, against which twoLines gives the phone's text scale.
+    private let baseLines: CGFloat
 
     /// Explicit, so the screens' files can build a tile (D-341).
     init(titled: String, icon: String, colours: StarAccentColors, waiting: Int, waitingSaid: String? = nil,
@@ -191,10 +196,11 @@ struct StarTile: View {
         self.onTap = onTap
         let style: StarTextStyle = StarType.style(StarTextRole.titleLarge, friendly: true, arabic: false)
         _twoLines = ScaledMetric(wrappedValue: style.rowHeight * 2, relativeTo: style.scalesWith)
+        self.baseLines = style.rowHeight * 2
     }
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: true)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: true, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let paint: StarAccentColors = accent
         Button {
@@ -216,7 +222,7 @@ struct StarTile: View {
                 }
                 StarText(words: tileWords, which: StarTextRole.titleLarge, paint: colors.onSolid, look: look)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(StarTile.readableFloor(0.6, twoLines / baseLines))
                     .frame(maxWidth: .infinity, minHeight: twoLines, alignment: .topLeading)
             }
             .padding(StarSpace.lg)
@@ -231,6 +237,15 @@ struct StarTile: View {
 }
 
 extension StarTile {
+    /// Android's readableFloor (D-160, Kit.kt:292): [minScale] at the standard text size or smaller, and never below the
+    /// standard size once the phone's text is larger (1 / the text scale, so 77% at 130%). iOS has no hyphenation for
+    /// SwiftUI Text without AttributedString, which the gate refuses (D-349): a label that does not fit at the floor
+    /// keeps its two lines (D-353).
+    static func readableFloor(_ minScale: CGFloat, _ textScale: CGFloat) -> CGFloat {
+        guard textScale > 1 else { return minScale }
+        return max(minScale, min(1, 1 / textScale))
+    }
+
     /// What VoiceOver reads (Android's `spoken`, Kit.kt:154): the label, then the count's words after a comma while
     /// the count is above zero and has words.
     static func spoken(_ words: String, _ tally: Int, _ said: String?) -> String {
@@ -246,9 +261,10 @@ struct StarCountBadge: View {
     let onColour: Color
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: true)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: true, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let shown: String = tally > 99 ? StarWords.phrase(StarWordKey.badgeOverflow, shown: nil) : StarCounts.bare(tally)
         StarText(words: shown, which: StarTextRole.labelSmall, paint: onColour, look: look)

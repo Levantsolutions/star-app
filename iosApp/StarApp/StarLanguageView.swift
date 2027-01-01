@@ -106,10 +106,11 @@ struct StarLanguageView: View {
     let onBack: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
         let words: StarLanguage? = shown
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let keeper: StarLanguageHold = hold
         let marked: String? = keeper.rowInUse(school)?.rawValue
@@ -170,11 +171,15 @@ struct StarLanguageChoiceRow: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
-        let ring: Color = marked ? StarLanguageChoiceRow.markColor(scheme == .dark) : colors.textMuted
+        // the look's brand accent, swapped in dark as Android's forDark (LanguageScreen.kt's selectedColor), so it is
+        // the chosen theme's once the look reads it (R2's note on #285, D-353)
+        let accent: StarThemeAccentColors = look.accent
+        let ring: Color = marked ? accent.brand : colors.textMuted
         Button {
             onTap()
         } label: {
@@ -191,12 +196,5 @@ struct StarLanguageChoiceRow: View {
         }
         .buttonStyle(StarPressStyle())
         .accessibilityAddTraits(marked ? .isSelected : [])
-    }
-
-    /// The classic theme's brand accent, swapped in dark as Android's forDark (LanguageScreen.kt's selectedColor).
-    static func markColor(_ isDark: Bool) -> Color {
-        let dayAccents: StarThemeAccentColors = StarThemes.accents(StarThemes.defaultTheme)
-        let nightAccents: StarThemeAccentColors = dayAccents.forDark()
-        return isDark ? nightAccents.brand : dayAccents.brand
     }
 }

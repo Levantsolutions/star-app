@@ -29,6 +29,11 @@ enum StarStoreEntry: String, CaseIterable {
     case lockDataKey = "lock-data-key"
     // I9c1 (D-351): the language chosen under More > Language, one of en, ar, fr and de, in the choices store
     case chosenLanguage = "language"
+    // I9c2b (D-353): the colour theme, light or dark, and each person's display size (at most 16 hashed keys), in the
+    // choices store
+    case chosenTheme = "theme"
+    case chosenDarkMode = "darkMode"
+    case displaySizes
 }
 
 final class StarSecureStore {

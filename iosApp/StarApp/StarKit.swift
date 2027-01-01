@@ -18,16 +18,17 @@ struct StarLook {
     let arabic: Bool
     let friendly: Bool
 
-    static func of(isDark: Bool, arabic: Bool, friendly: Bool) -> StarLook {
-        let theme: StarThemeAccentColors = StarThemes.accents(StarThemes.defaultTheme)
+    static func of(isDark: Bool, arabic: Bool, friendly: Bool, theme chosen: StarThemeName) -> StarLook {
+        let theme: StarThemeAccentColors = StarThemes.accents(chosen)
         let shown = isDark ? theme.forDark() : theme
         return StarLook(colors: StarColorSet.of(isDark: isDark), accent: shown, chosenFill: theme.brand, arabic: arabic,
                         friendly: friendly)
     }
 
-    /// The look of the screen a component is on: dark from the colour scheme, Arabic from the locale.
-    static func reading(_ scheme: ColorScheme, _ place: Locale, friendly: Bool) -> StarLook {
-        of(isDark: scheme == .dark, arabic: place.identifier.hasPrefix("ar"), friendly: friendly)
+    /// The look of the screen a component is on: dark from the colour scheme, Arabic from the locale, and the colour
+    /// theme chosen in the Appearance sheet (D-353), which every view that builds a look reads from the environment.
+    static func reading(_ scheme: ColorScheme, _ place: Locale, friendly: Bool, theme chosen: StarThemeName) -> StarLook {
+        of(isDark: scheme == .dark, arabic: place.identifier.hasPrefix("ar"), friendly: friendly, theme: chosen)
     }
 
     func style(_ which: StarTextRole) -> StarTextStyle {
@@ -137,9 +138,10 @@ struct StarPrimaryButton: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         Button {
             onTap()
@@ -166,9 +168,10 @@ struct StarSecondaryButton: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         Button {
             onTap()
@@ -195,9 +198,10 @@ struct StarQuietButton: View {
     let onTap: () -> Void
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let accent: StarThemeAccentColors = look.accent
         Button {
@@ -241,9 +245,10 @@ struct StarTextField: View {
     @FocusState var inPlain: Bool
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let accent: StarThemeAccentColors = look.accent
         let field: StarTextStyle = look.style(StarTextRole.bodyLarge)
@@ -460,9 +465,10 @@ struct StarCardFrame: ViewModifier {
     var friendly = false
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     func body(content: Content) -> some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         content
             .padding(.horizontal, friendly ? StarSpace.lg : 14)
@@ -495,9 +501,10 @@ struct StarListRow: View {
     }
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let row = HStack(spacing: StarSpace.md) {
             VStack(alignment: .leading, spacing: 2) {
@@ -549,9 +556,10 @@ struct StarNotice: View {
     var ownDirection = false
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let shade = StarNotice.shade(tone, look)
         HStack(alignment: .top, spacing: StarSpace.md) {
@@ -610,9 +618,10 @@ struct StarEmptyState: View {
     var friendly = false
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     var body: some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: friendly, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         VStack(spacing: StarSpace.md) {
             StarNothingWaitingPicture()
@@ -702,9 +711,10 @@ struct StarToastHost: ViewModifier {
     let words: Binding<String>
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
+    @Environment(\.starTheme) var chosenTheme
 
     func body(content: Content) -> some View {
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         content.overlay(alignment: .bottom) {
             if !words.wrappedValue.isEmpty {

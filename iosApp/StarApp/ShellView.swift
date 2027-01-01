@@ -11,11 +11,14 @@ struct ShellView: View {
     @StateObject private var state = StarAppState()
     /// The language chosen under More > Language, kept on this phone (I9c1, D-351): the whole app shows it.
     @StateObject private var tongue = StarLanguageHold.onPhone()
+    /// The appearance chosen on this phone (I9c2b, D-353), read once at launch and shared with the cover.
+    @StateObject private var looks = StarAppearanceHold.onPhone()
     private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""
 
     var body: some View {
         let held: StarAppState = state
         let talk: StarLanguageHold = tongue
+        let style: StarAppearanceHold = looks
         let colors: StarColorSet = StarColorSet.of(isDark: scheme == .dark)
         let wordmark: StarTextStyle = StarType.style(StarTextRole.headlineMedium, friendly: false, arabic: false)
         let amount: StarTextStyle = StarType.style(StarTextRole.titleMedium, friendly: false, arabic: false)
@@ -28,7 +31,7 @@ struct ShellView: View {
         } else if held.screen.isDemoShell {
             // I9b2b (D-348): the demo's shell with Today; a new shell for each role started, as Android keys one per
             // persona, and its work ends when the screen goes.
-            StarDemoShell(app: held.app, hold: talk)
+            StarDemoShell(app: held.app, hold: talk, looks: style)
                 .id(held.app.demoRoleRow()?.personaId ?? "")
         } else {
             ShellWordmark(colors: colors, wordmark: wordmark, amount: amount, sample: sample)
@@ -41,6 +44,18 @@ struct ShellView: View {
         .task(id: ShellView.demoSchoolKey(held)) {
             talk.demoSchoolChanged()
         }
+        // D-353: the chosen theme, light or dark, and this person's display size as Dynamic Type steps
+        .modifier(StarAppearanceApplied(hold: style, sizeKey: ShellView.sizeKey(held)))
+    }
+
+    /// Whose display size shows (Android's displaySizeKey(screen), MainActivity.kt:268-275): the demo's persona in its
+    /// shell, the device elsewhere; a signed-in person's joins I8b.
+    @MainActor
+    static func sizeKey(_ held: StarAppState) -> String {
+        let state: StarAppState = held
+        let core: IosApp = state.app
+        guard state.screen.isDemoShell, let row = core.demoRoleRow() else { return StarAppearanceKeep.sizeKey("device") }
+        return StarAppearanceKeep.sizeKey("demo:" + row.personaId)
     }
 
     /// The demo's school in use (Android's `screen.demoSchool`, MainActivity.kt:401): the picker's role step's school
@@ -87,11 +102,18 @@ struct ShellWordmark: View {
 /// while the scene is not active. System colours and fonts only until the design system (I7). Z3b: VoiceOver reads the
 /// wordmark from the catalogue's brand_wordmark in the app's language (ستاريوكيشن in Arabic), not the Latin letters.
 struct ShellCover: View {
+    /// D-353 (the liaison's ruling 1): the chosen light or dark from the hold in memory, never the Keychain, and no
+    /// wait; until the app's hold has loaded, the phone's own style (the untouched hold).
+    @ObservedObject private var looks: StarAppearanceHold = StarAppearanceHold.current ?? StarAppearanceHold.untouched
+    @Environment(\.colorScheme) private var phone
+
     var body: some View {
+        let keeper: StarAppearanceHold = looks
         Text(verbatim: "STARUCATION")
             .font(.largeTitle.bold())
             .accessibilityLabel(StarWords.phrase(StarWordKey.brandWordmark, shown: nil))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.background)
+            .environment(\.colorScheme, keeper.scheme ?? phone)
     }
 }

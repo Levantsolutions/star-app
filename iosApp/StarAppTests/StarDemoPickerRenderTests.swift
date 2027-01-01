@@ -77,7 +77,7 @@ final class StarDemoPickerRenderTests: XCTestCase {
             XCTAssertEqual(direction, drawnDirection, named)
             XCTAssertEqual(place, drawnPlace?.identifier, named)
             let region = try XCTUnwrap(drawnPlace, named)
-            XCTAssertEqual(place.hasPrefix("ar"), StarLook.reading(.light, region, friendly: true).arabic, "the face, \(named)")
+            XCTAssertEqual(place.hasPrefix("ar"), StarLook.reading(.light, region, friendly: true, theme: StarThemes.defaultTheme).arabic, "the face, \(named)")
         }
     }
 }
