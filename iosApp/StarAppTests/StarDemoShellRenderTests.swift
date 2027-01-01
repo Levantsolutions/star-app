@@ -84,6 +84,35 @@ final class StarDemoShellRenderTests: XCTestCase {
         }
     }
 
+    /// D-353 (the liaison's ruling Q4): one shell screen at Extra large, two Dynamic Type steps above the standard size,
+    /// in light and dark (demo_shell_xl_<light|dark>_<en|ar>, drawn in the run's language), so the pictures show how
+    /// the screen takes the largest display size; the same fixed clock as the other shell pictures.
+    func testDrawTheShellAtExtraLarge() throws {
+        let language = arabic ? "ar" : "en"
+        let core = try makeApp()
+        defer { core.close() }
+        let shell = try openShell(core, "river-guardian")
+        defer { shell.close() }
+        var drawn: [Data] = []
+        for isDark in [false, true] {
+            let large = StarShellPage(app: core, shell: shell, shown: nil, tick: 0)
+                .frame(width: 390, height: 1400)
+                .dynamicTypeSize(StarAppearanceOrder.stepped(DynamicTypeSize.large, by: StarDisplaySize.sizeExtraLarge.steps))
+                .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+                .environment(\.locale, Locale(identifier: language))
+                .environment(\.colorScheme, isDark ? .dark : .light)
+            let image = try StarScreenPicture.draw(large, width: 390, height: 1400, isDark: isDark)
+            XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.25, bottom: 0.75),
+                          "the shell at Extra large drew nothing under the greeting, dark \(isDark)")
+            drawn.append(try XCTUnwrap(image.pngData()))
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "demo_shell_xl_\(isDark ? "dark" : "light")_\(language)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertNotEqual(drawn[0], drawn[1], "light and dark drew the same shell at Extra large")
+    }
+
     func testOnlyBuiltModulesShowOrOpen() throws {
         for persona in ["river-guardian", "river-tch-3", "river-principal", "river-office", "river-student"] {
             let core = try makeApp()
@@ -184,7 +213,7 @@ final class StarDemoShellRenderTests: XCTestCase {
             let renderer = ImageRenderer(content: view.fixedSize().environment(\.locale, Locale(identifier: "en")))
             return try XCTUnwrap(renderer.uiImage, "did not draw").size.width
         }
-        let look = StarLook.of(isDark: false, arabic: false, friendly: false)
+        let look = StarLook.of(isDark: false, arabic: false, friendly: false, theme: StarThemes.defaultTheme)
         let literal = try width(StarText(words: body, which: .titleSmall, paint: .black, look: look, ownDirection: true))
         let asMarkdown = try width(StarText(words: "Bold here call +1 555 0100", which: .titleSmall, paint: .black,
                                             look: look, ownDirection: true))

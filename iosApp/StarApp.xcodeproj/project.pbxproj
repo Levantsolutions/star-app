@@ -47,6 +47,10 @@
 		5A0000000000000000000B67 /* StarLanguageKeepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A67 /* StarLanguageKeepTests.swift */; };
 		5A0000000000000000000B68 /* StarChoices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A68 /* StarChoices.swift */; };
 		5A0000000000000000000B69 /* StarChoicesRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A69 /* StarChoicesRenderTests.swift */; };
+		5A0000000000000000000B70 /* StarAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A70 /* StarAppearance.swift */; };
+		5A0000000000000000000B71 /* StarAppearanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A71 /* StarAppearanceView.swift */; };
+		5A0000000000000000000B72 /* StarAppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A72 /* StarAppearanceTests.swift */; };
+		5A0000000000000000000B73 /* StarAppearanceKeepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A73 /* StarAppearanceKeepTests.swift */; };
 		5A0000000000000000000B1A /* StarAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3A /* StarAppState.swift */; };
 		5A0000000000000000000B1B /* StarWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3B /* StarWords.swift */; };
 		5A0000000000000000000B1C /* StarDemoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3C /* StarDemoPicker.swift */; };
@@ -110,6 +114,10 @@
 		5A0000000000000000000A67 /* StarLanguageKeepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarLanguageKeepTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A68 /* StarChoices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarChoices.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A69 /* StarChoicesRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarChoicesRenderTests.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A70 /* StarAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppearance.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A71 /* StarAppearanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppearanceView.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A72 /* StarAppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppearanceTests.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A73 /* StarAppearanceKeepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppearanceKeepTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3A /* StarAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppState.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3B /* StarWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarWords.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3C /* StarDemoPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarDemoPicker.swift; sourceTree = "<group>"; };
@@ -166,6 +174,8 @@
 				5A0000000000000000000A64 /* StarNotifications.swift */,
 				5A0000000000000000000A65 /* StarLanguageView.swift */,
 				5A0000000000000000000A68 /* StarChoices.swift */,
+				5A0000000000000000000A70 /* StarAppearance.swift */,
+				5A0000000000000000000A71 /* StarAppearanceView.swift */,
 				5A0000000000000000000A3A /* StarAppState.swift */,
 				5A0000000000000000000A3B /* StarWords.swift */,
 				5A0000000000000000000A3C /* StarDemoPicker.swift */,
@@ -203,6 +213,8 @@
 				5A0000000000000000000A66 /* StarLanguageTests.swift */,
 				5A0000000000000000000A67 /* StarLanguageKeepTests.swift */,
 				5A0000000000000000000A69 /* StarChoicesRenderTests.swift */,
+				5A0000000000000000000A72 /* StarAppearanceTests.swift */,
+				5A0000000000000000000A73 /* StarAppearanceKeepTests.swift */,
 			);
 			path = StarAppTests;
 			sourceTree = "<group>";
@@ -344,6 +356,8 @@
 				5A0000000000000000000B64 /* StarNotifications.swift in Sources */,
 				5A0000000000000000000B65 /* StarLanguageView.swift in Sources */,
 				5A0000000000000000000B68 /* StarChoices.swift in Sources */,
+				5A0000000000000000000B70 /* StarAppearance.swift in Sources */,
+				5A0000000000000000000B71 /* StarAppearanceView.swift in Sources */,
 				5A0000000000000000000B1A /* StarAppState.swift in Sources */,
 				5A0000000000000000000B1B /* StarWords.swift in Sources */,
 				5A0000000000000000000B1C /* StarDemoPicker.swift in Sources */,
@@ -371,6 +385,8 @@
 				5A0000000000000000000B66 /* StarLanguageTests.swift in Sources */,
 				5A0000000000000000000B67 /* StarLanguageKeepTests.swift in Sources */,
 				5A0000000000000000000B69 /* StarChoicesRenderTests.swift in Sources */,
+				5A0000000000000000000B72 /* StarAppearanceTests.swift in Sources */,
+				5A0000000000000000000B73 /* StarAppearanceKeepTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

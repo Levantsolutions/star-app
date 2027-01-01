@@ -57,11 +57,12 @@ struct StarDemoPickerPage: View {
     @Binding var wasReset: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
     @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         let core: IosApp = app
-        let look: StarLook = StarLook.reading(scheme, region, friendly: true)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: true, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
         let _ = onDrawn?(direction, region)
@@ -107,10 +108,11 @@ struct StarDemoRoleStep: View {
     @Binding var wasReset: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
         let core: IosApp = app
-        let look: StarLook = StarLook.reading(scheme, region, friendly: true)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: true, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
         if let school = core.demoSchool(schoolId: chosenSchool) {
