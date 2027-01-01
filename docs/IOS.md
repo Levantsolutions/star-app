@@ -280,7 +280,14 @@ Failed (HANDOFF "Report for each PR").
 - **I5** Platform layer, one PR per part (the liaison's order): I5a the cover view (D-321); I5b the CryptoKit verifier
   with Tink's vectors (D-322); I5c the Darwin transport, its session keeping nothing (D-323); after the owner's answers, I5d the Keychain store, I5e encrypted
   files (D-330: the offline copy only, AES-GCM under a Keychain key; sealing each copy under the app lock, D-142, is
-  I5f's) and I5f the app lock with LocalAuthentication (Q6).
+  I5f's) and I5f the app lock with LocalAuthentication (Q6), in three parts: I5f1 the Secure Enclave key (D-332), I5f2
+  the lock's logic lifted to commonMain with the key per platform, I5f3 the prompt, the one usage text and the switch.
+  Conditions on I5f2 (D-332): makeKey is called only under the graph's accountLock, off the main thread, at one call site a
+  gate rule pins, with a test; no caller waits on the main thread for makeKey or unwrap (no semaphore, DispatchGroup.wait
+  or the like), only a callback or async (R3's L2); the launch wipe after a reinstall deletes the lock key too, with a
+  test; if DEVICE-ROUND 7.6 finds wrap returns nil while the phone is locked, I5f2 keeps the public key itself, with a
+  record and a test (R3's M2). Before the first
+  TestFlight build (I18): read SecKey.h's comments on both ECIES variants, until then **Unverified** (section 9, item 16).
 - **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes). I6 is D-325: the store, the verifier through `SignatureVerifier` and the launch and foreground update, not wired yet (the step that first builds `IosAppGraph` from Swift wires them); no background run while Q5 is open.
 - **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML. I7a is D-340 (tokens, the type scale and the fonts); I7b is D-341 (the components); I7c is D-342 (the wording catalogue, generated from the Android XML).
 - **I8** Onboarding: welcome, sign-in, two-step, set-up, refusals, update required, demo picker. In parts (I2's chain since G8): I8a is D-345 (the app model and its iOS graph for the demo path); I8b the welcome and sign-in screens after I5d and I5e. I8b also adds the launch screenshots to the macOS job's en/ar pair check (D-331): until Welcome has its own view with words, the launch screen is the same image in both languages, and the demo picker's render images are the job's AR/EN evidence.
@@ -337,6 +344,9 @@ Failed (HANDOFF "Report for each PR").
     nor `scripts/fonts/` changes.
 15. **Further build files:** `PrivacyInfo.xcprivacy`, the entitlements file, and a Data Protection entitlement if
     file protection complete needs one (**Unverified**).
-16. **Zone data (I18, before go-live; D-350):** the demo school's zone, America/Vancouver, reads UTC-7 in winter
+16. **The lock key's algorithm (D-332), before the first TestFlight build (I18):** read SecKey.h's comments in the SDK for
+    `eciesEncryptionCofactorVariableIVX963SHA256AESGCM` and `eciesEncryptionCofactorX963SHA256AESGCM`; until then what the
+    pinned one does is **Unverified**. No ci.sh change for this.
+17. **Zone data (I18, before go-live; D-350):** the demo school's zone, America/Vancouver, reads UTC-7 in winter
     2026/27 on the iOS 18.5 simulator. The Android JDK's zone data and the platform server's must agree, or a school's
     times differ by an hour between the phone and the web.
