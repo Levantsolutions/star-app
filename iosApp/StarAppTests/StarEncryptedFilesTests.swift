@@ -1,5 +1,6 @@
 import Foundation
 @testable import StarApp
+import StarCore
 import XCTest
 
 /// I5e (D-330): the offline copy's files on the simulator: AES-GCM under the Keychain's key, the entry's name bound to
