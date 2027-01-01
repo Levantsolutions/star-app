@@ -7664,6 +7664,12 @@ class D338SessionStoreTest(unittest.TestCase):
         self.planted(self.STORE, "                forgetLock()\n", "                files()\n", rule)
         self.planted(self.STORE, "            session.clear()\n        } finally {", "            forgetLock()\n        } finally {", rule)
         self.planted(self.GRAPH, "offline = { offlineFiles?.clear() }", "offline = {}", "wiped in one order")
+        self.planted(self.GRAPH, "override suspend fun awaitSignOutsSettled() = sessions.signOuts.awaitSettled()",
+                     "override suspend fun awaitSignOutsSettled() = Unit", "wiped in one order")
+        self.planted(self.GRAPH, "        sessions.signOutCall { signOutSteps.onPlatform(s.token, s.me.role) }\n", "", "wiped in one order")
+        self.planted(self.APP, "        .also { it.retryPendingSignOut() }\n", "", "names retryPendingSignOut 0 time(s)")
+        self.planted(self.APP, None, "internal fun again(g: IosAppGraph) = g.retryPendingSignOut()", "names retryPendingSignOut 2 time(s)")
+        self.planted(self.RUN, None, "internal fun early(g: IosAppGraph) = g.retryPendingSignOut()", "names retryPendingSignOut 1 time(s)")
 
     def test_the_entries_the_run_and_the_lock_stay_where_they_are(self):
         self.planted(self.GRAPH, None, "internal fun early() = secureStore(\"session\").read(\"sessions\")",
@@ -7709,6 +7715,11 @@ class D338SessionStoreTest(unittest.TestCase):
                      "signOutKeepsThePendingTokenWipesAndSendsNothing", "pendingSignOutsAreKeptOnceAndDropped",
                      "twoWindowsOfOneRunShareOneStoreOneLockAndOneGeneration", "aRunIsMadeOnceAndATestsOwnSharesNothing"):
             self.assertIn(f"fun {name}()", tests)
+        signing_out = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosSignOutTest.kt")
+        for name in ("aSignOutOverTheHeldTransportSendsNothingAndKeepsItsToken",
+                     "aConfirmedSignOutUnregistersTheDeviceEndsTheSessionsAndDropsItsToken",
+                     "thePendingSignOutsAreRetriedOnceForTheRunAndHeldTheyStayPending"):
+            self.assertIn(f"fun {name}()", signing_out)
         swift = common.read_text(common.ROOT / "iosApp/StarAppTests/StarSessionEntriesTests.swift")
         for name in ("testAnEntryRoundTripsAndIsOverwritten", "testAMissingEntryReadsAsNone", "testADeleteAndAClearLeaveNothing",
                      "testAStoreOrEntryItMayNotKeepReadsAsNoneAndWritesNothing", "testTheMainThreadReadsNoneAndWritesNothing"):

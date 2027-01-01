@@ -64,6 +64,8 @@ class IosApp internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val graph = IosAppGraph(demoText, demoStore, appVersion, sessions = sessions)
+        // The pending sign-outs, once for the process, counted before the model starts (D-338, D-030).
+        .also { it.retryPendingSignOut() }
 
     val model: AppModel = AppModel(
         graph, scope, Dispatchers.Default,

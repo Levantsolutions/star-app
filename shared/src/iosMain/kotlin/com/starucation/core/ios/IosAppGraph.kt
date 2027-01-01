@@ -120,11 +120,21 @@ class IosAppGraph(
     override fun clearSession(token: String) = store.clear(token)
 
     /**
-     * Sign-out, phone first (SEC-2, D-030): the token is kept as a pending sign-out, then the account is wiped. The
-     * platform's part (the device's unregistering and the sessions' end) and its retry at the next start go through
-     * the held transport (D-339) and are wired once that switch is on main; until then the token stays pending.
+     * Sign-out, phone first (SEC-2, D-030): the token is kept as a pending sign-out, then the account is wiped. Then, on
+     * the process's background work, counted so a sign-in waits for it, the platform's part: the device's unregistering
+     * (never for a pupil) and the sessions' end, over the graph's transport, the held one while IOS_REQUESTS_ALLOWED is
+     * false (D-339): it answers offline, nothing is sent, and the token stays pending for the next start.
      */
-    override fun signOut(s: SchoolSession) = signOutSteps.onPhone(s)
+    override fun signOut(s: SchoolSession) {
+        signOutSteps.onPhone(s)
+        sessions.signOutCall { signOutSteps.onPlatform(s.token, s.me.role) }
+    }
+
+    /**
+     * The pending sign-outs retried, once for the process (Android's retryPendingSignOut at its start): IosApp calls it
+     * when a window's app is made, before its model starts, so the start's sign-in waits for it.
+     */
+    fun retryPendingSignOut() = sessions.retryPendingOnce { token -> signOutSteps.retry(token) }
 
     override fun dropRefusedSession(person: String?) = wipeAccount()
 
@@ -163,8 +173,8 @@ class IosAppGraph(
 
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
 
-    /** No sign-out call is on its way: the platform's part is wired with the held transport (D-339). */
-    override suspend fun awaitSignOutsSettled() = Unit
+    /** The process's sign-out calls on their way, a retry's included (D-139). */
+    override suspend fun awaitSignOutsSettled() = sessions.signOuts.awaitSettled()
 
     private object KeepsNothing : OfflineStore {
         override fun read(name: String): String? = null

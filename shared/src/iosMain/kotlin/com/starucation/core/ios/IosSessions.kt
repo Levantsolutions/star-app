@@ -4,6 +4,13 @@ import com.starucation.core.host.ApiHost
 import com.starucation.core.platform.PlatformLock
 import com.starucation.core.platform.platformLock
 import com.starucation.core.session.SessionSaves
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * What the process keeps of the signed-in account on iOS (I8b1, D-338), one for the process as Android's one graph per
@@ -26,9 +33,50 @@ class IosSessionRun internal constructor(
     internal val saves: SessionSaves = SessionSaves(lockRun.lock)
     internal val store: IosSessionStore = IosSessionStore(stores, saves, lockRun.lock, host, text)
 
+    /** The sign-out calls on their way, for the process (D-139): a sign-in waits for them (awaitSignOutsSettled). */
+    internal val signOuts: SignOutCount = SignOutCount()
+
+    /** The process's background work for the platform's sign-out calls; a failure ends only that call, never the app. */
+    private val work = CoroutineScope(SupervisorJob() + lockRun.background + CoroutineExceptionHandler { _, _ -> })
+
+    private val retried = Once<Unit>()
+
+    /** Runs [block] on the background while it is counted in [signOuts]. */
+    internal fun signOutCall(block: suspend () -> Unit) = signOuts.launch(work, block)
+
+    /**
+     * The pending sign-outs retried once for the process (D-030, Android's retryPendingSignOut at its start), each by
+     * [retry] (SignOut.retry, over the graph's transport: the held one while IOS_REQUESTS_ALLOWED is false, D-339, so
+     * each answers offline and stays pending). Counted from its first call, so a sign-in made meanwhile waits for it.
+     */
+    internal fun retryPendingOnce(retry: suspend (token: String) -> Unit) {
+        retried.get { signOutCall { store.pendingTokens().forEach { retry(it) } } }
+    }
+
     internal companion object {
         /** A run that keeps nothing (no Keychain, no files), its own: a window or a test with no store. */
         fun keepsNothing(): IosSessionRun = IosSessionRun({ IosSecureStore.KeepsNothing })
+    }
+}
+
+/** Counts the sign-out calls on their way (Android's SignOutGate, D-139): [awaitSettled] returns when none is. */
+internal class SignOutCount {
+    private val running = MutableStateFlow(0)
+
+    /** Runs [block] on [scope] while it is counted. */
+    fun launch(scope: CoroutineScope, block: suspend () -> Unit) {
+        running.update { it + 1 }
+        scope.launch {
+            try {
+                block()
+            } finally {
+                running.update { (it - 1).coerceAtLeast(0) }
+            }
+        }
+    }
+
+    suspend fun awaitSettled() {
+        running.first { it == 0 }
     }
 }
 

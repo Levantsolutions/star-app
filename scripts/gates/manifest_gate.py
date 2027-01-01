@@ -2114,7 +2114,10 @@ IOS_SESSION_SAVE = ("fun save(s: SchoolSession): Boolean = saves.save(s.token) {
 IOS_SESSION_WIPE = ("private fun wipeInOrder(forgetLock: () -> Unit, offline: () -> Unit, files: () -> Unit) { try { "
                     "session.clear() } finally { try { forgetLock() } finally { try { offline() } finally { files() } } } }")
 IOS_SESSION_GRAPH = ("private val sessions: IosSessionRun = IosSessionRun.keepsNothing(),",
-                     "private fun wipeAccount() = store.wipe(forgetLock = {}, offline = { offlineFiles?.clear() }, files = {})")
+                     "private fun wipeAccount() = store.wipe(forgetLock = {}, offline = { offlineFiles?.clear() }, files = {})",
+                     # the platform's part and the wait for it, over the graph's (held) transport, once #294 landed
+                     "sessions.signOutCall { signOutSteps.onPlatform(s.token, s.me.role) }",
+                     "override suspend fun awaitSignOutsSettled() = sessions.signOuts.awaitSettled()")
 IOS_SESSION_HANDOVER_TEXT = "demoStore: MemoryDemoProgressStore(), keychain: StarSessionEntries.stores)"
 IOS_SESSION_ENTRIES = re.compile(r'"(?:sessions|session-key|lock-info|pending-sign-out)"|(?<![\w$])(?:SESSIONS|SESSION_KEY|LOCK_INFO)(?![\w$])')
 
@@ -2153,6 +2156,10 @@ def ios_session_store_problems(files: dict) -> list:
         if named != {IOS_SESSIONS_FILE: 1, IOS_APP_FILE: 1}.get(name, 0):
             out.append(f"{name}: names IosSessions {named} time(s); IosApp hands the Keychain over once, and no test names "
                        f"the process's run (D-338)")
+        retries = len(re.findall(r"(?<![\w$])retryPendingSignOut(?![\w$])", kept))
+        if main and retries != (1 if name in (IOS_GRAPH_FILE, IOS_APP_FILE) else 0):
+            out.append(f"{name}: names retryPendingSignOut {retries} time(s); IosApp retries the pending sign-outs once, "
+                       f"when its graph is made (D-338)")
         if main and re.search(r"\boverride\s+val\s+sessionLock\b", kept):
             out.append(f"{name}: overrides the session lock; it is SessionLock.None until I5f2b (D-338)")
     swift = {n: swift_code_text(t or "") for n, t in files.items() if n.startswith("iosApp/StarApp/") and n.endswith(".swift")}
