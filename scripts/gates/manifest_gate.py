@@ -2016,9 +2016,14 @@ def ios_request_hold_problems(files: dict) -> list:
                        f"transport() alone (D-339)")
         # no other transport in the iOS sources: no class or object of HttpTransport but HeldTransport
         # a supertype position: after a class's constructor `)`, after `object Name` or `class Name`, or an anonymous
-        # `object :`, possibly after other supertypes; a parameter or a return type is never one
+        # `object :`, possibly after other supertypes, and followed by `,`, `{`, a delegation `by`, a `where` or the
+        # line's end; a parameter or a return type is never one
         made = re.findall(r"(?:\)|\b(?:object|class)\s+(\w+)|\bobject)\s*:\s*(?:[\w.<>?*]+\s*(?:\([^)]*\))?\s*,\s*)*"
-                          r"(?:com\.starucation\.core\.net\.)?HttpTransport\b\s*(?=[,{]|$)", kept, re.M)
+                          r"(?:com\.starucation\.core\.net\.)?HttpTransport\b\s*(?=[,{]|by\b|where\b|$)", kept, re.M)
+        # nor HttpTransport under another name, which the supertype reading would not know (R3's L1 on #294)
+        if re.search(r"\btypealias\s+\w+(?:\s*<[^>]*>)?\s*=\s*(?:com\.starucation\.core\.net\.)?HttpTransport\b", kept) or \
+                re.search(r"^\s*import\s+com\.starucation\.core\.net\.HttpTransport\s+as\b", kept, re.M):
+            out.append(f"{name}: names HttpTransport by another name; the iOS sources name it by its own (D-339)")
         others = [m for m in made if m != "HeldTransport"] if name == IOS_REQUESTS_FILE else made
         if others:
             out.append(f"{name}: makes a transport of its own; the iOS sources reach the network through transport() alone (D-339)")

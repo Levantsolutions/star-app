@@ -7445,6 +7445,20 @@ class D339RequestHoldTest(unittest.TestCase):
         self.planted(self.GRAPH, None, "private val leak = object : HttpTransport { override suspend fun execute(request: HttpRequest): HttpResponse = TODO() }",
                      "makes a transport of its own")
         self.planted(self.HELD, None, "internal class Second(val x: Int) : Foo, HttpTransport { }", "makes a transport of its own")
+        # R3's L1 on #294: a delegation, a where clause, and HttpTransport under another name
+        self.planted(self.OTHER, None, "internal class Passing(private val t: HttpTransport) : HttpTransport by t",
+                     "makes a transport of its own")
+        self.planted(self.OTHER, None, "internal class Passing(private val t: HttpTransport) : Foo, HttpTransport by t { }",
+                     "makes a transport of its own")
+        self.planted(self.OTHER, None, "internal class Typed<T>(val t: T) : HttpTransport where T : Any { }",
+                     "makes a transport of its own")
+        alias = "names HttpTransport by another name"
+        for line in ("typealias Wire = HttpTransport", "internal typealias Wire = com.starucation.core.net.HttpTransport",
+                     "import com.starucation.core.net.HttpTransport as Wire"):
+            self.planted(self.OTHER, None, line + "\ninternal object Leaky : Wire { }", alias)
+        files = self.files()
+        files[self.OTHER] += "\nimport com.starucation.core.net.HttpTransport\nprivate fun pass(t: HttpTransport) = t\n"
+        self.assertEqual([], manifest_gate.ios_request_hold_problems(files))
         self.planted(self.OTHER, None, "val allowed = IOS_REQUESTS_ALLOWED", "names IOS_REQUESTS_ALLOWED 1 time(s)")
         self.planted(self.OTHER, None, "fun early() = StarCoreBridge.transport()", "calls StarCoreBridge.transport() 1 time(s)")
         self.planted(self.SWIFT, None, "let early = StarCoreBridge.shared.transport()", "names the transport or the hold switch")
