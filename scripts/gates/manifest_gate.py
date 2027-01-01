@@ -1900,7 +1900,8 @@ IOS_RECORD_SECURITY = "docs/SECURITY.md"
 IOS_RECORD_DEVICE = "docs/DEVICE-ROUND.md"
 IOS_RECORD_DECISIONS = "docs/DECISIONS.md"
 IOS_RECORD_FILES = (IOS_RECORD_MASVS, IOS_RECORD_SECURITY, IOS_RECORD_DEVICE, IOS_RECORD_DECISIONS)
-IOS_RECORD_CLAIMS = re.compile(r"\b(certified|certifies|certify|certification|compliant|compliance|passes\s+MASVS)\b", re.I)
+IOS_RECORD_CLAIMS = re.compile(r"\b(certified|certifies|certify|certification|compl(?:y|ies|ied|iant|iance)|conform\w*|passes\s+MASVS|"
+                               r"meets\s+MASVS)\b", re.I)
 
 
 def _ios_record_section(text: str, heading: str) -> str:
@@ -1926,15 +1927,25 @@ def ios_record_problems(files: dict) -> list:
             continue
         if IOS_RECORD_CLAIMS.search(part):
             out.append(f"{name}: the iOS section claims a certification; it states evidence only (G2, D-336)")
-        rows = ([r for r in part.splitlines() if re.match(r"\| (MASVS-|[A-Z][a-z]+ \|)", r)
-                 and not re.match(r"\| (Control|Area) \|", r)] if name != IOS_RECORD_DEVICE
-                else re.findall(r"^### 7\.\d+.*?(?=^### |\Z)", part, re.M | re.S))
+        if name == IOS_RECORD_DEVICE:
+            rows = re.findall(r"^### 7\.\d+.*?(?=^### |\Z)", part, re.M | re.S)
+        else:
+            # R3's M1 on #289: every table line is a row, whatever its first cell holds, but a table's header (the line
+            # above its `|---|` line) and that line itself
+            lines = part.splitlines()
+            rows = [r for k, r in enumerate(lines) if r.startswith("|") and not re.match(r"^\|\s*:?-", r)
+                    and not (k + 1 < len(lines) and re.match(r"^\|\s*:?-", lines[k + 1]))]
         if not rows:
             out.append(f"{name}: the iOS section has no rows (D-336)")
         for row in rows:
             cited = set(re.findall(r"\bD-\d{3}\b", row))
             label = row.strip().splitlines()[0][:60]
-            if not cited and "| Not yet |" not in row and "| Gap (info) |" not in row and "GAP-" not in row:
+            # exempt from citing a decision only by the MASVS row's status cell: Not yet, Gap (info), or a Gap whose
+            # evidence names an Android-style GAP-n; nothing else in a row exempts it
+            cells = [c.strip() for c in row.strip().strip("|").split("|")] if name == IOS_RECORD_MASVS else []
+            exempt = len(cells) >= 3 and (cells[1] in ("Not yet", "Gap (info)")
+                                          or (cells[1] == "Gap" and re.search(r"\bGAP-\d+\b", cells[2])))
+            if not cited and not exempt:
                 out.append(f"{name}: {label!r} cites no decision (D-336)")
             for d in sorted(cited - taken):
                 out.append(f"{name}: {label!r} cites {d}, which is no row of DECISIONS.md (D-336)")
