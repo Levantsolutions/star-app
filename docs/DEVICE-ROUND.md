@@ -320,3 +320,14 @@ show a file's class, and a file's being unreadable while the phone is locked can
 so neither is asked here.
 
 The simulator reports no protection class (nil in run 53101320387), so only the write's options are checked there.
+
+### 7.6 The app lock's key opens only after the prompt (D-332)
+Phone: an iPhone with a passcode, and Face ID or Touch ID set up. Run the app tests on the phone:
+`testTheEnclaveKeyIsTheEnclavesOrSealsNothing` must take its "made" branch. Then, once I5f2 uses the key, lock the app
+and unlock it.
+Expected:
+- the system's prompt appears, and the data key opens only after it;
+- cancelling the prompt opens nothing and offers signing in again;
+- after the passcode is removed and set again, the old data key does not open, and the app asks to sign in.
+This also settles whether decryption in the Secure Enclave needs `.privateKeyUsage` (Unverified): if the unwrap fails
+with the key present, report the error text.

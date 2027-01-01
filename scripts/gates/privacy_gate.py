@@ -1527,7 +1527,9 @@ SWIFT_FILE_API = {
         "privateKeyUsage", "userPresence", "SecKey", "SecKeyAlgorithm", "SecKeyCreateRandomKey", "SecKeyCopyPublicKey",
         "SecKeyCreateEncryptedData", "SecKeyCreateDecryptedData", "SecKeyIsAlgorithmSupported", "SecKeyGetTypeID",
         "CFGetTypeID", "encrypt", "decrypt", "eciesEncryptionCofactorVariableIVX963SHA256AESGCM", "errSecSuccess",
-        "errSecItemNotFound", "CFData", "CFDictionary", "CFString", "CFTypeRef", "Any", "Data", "utf8", "flatMap"}),
+        "errSecItemNotFound", "CFData", "CFDictionary", "CFString", "CFTypeRef", "Any", "Data", "utf8", "flatMap",
+        # the liaison's ruling (4): every call async and off the main actor, each checking so
+        "Sendable", "dispatchPrecondition", "condition", "notOnQueue", "main"}),
     SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data

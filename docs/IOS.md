@@ -338,3 +338,6 @@ Failed (HANDOFF "Report for each PR").
     nor `scripts/fonts/` changes.
 15. **Further build files:** `PrivacyInfo.xcprivacy`, the entitlements file, and a Data Protection entitlement if
     file protection complete needs one (**Unverified**).
+16. **The lock key's algorithm (D-332), before the first TestFlight build (I18):** read SecKey.h's comments in the SDK for
+    `eciesEncryptionCofactorVariableIVX963SHA256AESGCM` and `eciesEncryptionCofactorX963SHA256AESGCM`; until then what the
+    pinned one does is **Unverified**. No ci.sh change for this.

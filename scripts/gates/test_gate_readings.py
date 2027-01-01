@@ -7105,6 +7105,15 @@ class D332LockKeysTest(unittest.TestCase):
             ("SecKeyIsAlgorithmSupported(privateKey, .decrypt, StarLockAlgorithm.wrapping)",
              "StarLockAlgorithm.wrapping.rawValue.length > 0")))
 
+    def test_every_call_is_async_and_off_the_main_actor(self):
+        # the liaison's ruling (4)
+        self.planted("every key call is async and runs off the main actor, and checks so", (
+            ("    func wrap(_ dataKey: Data) async -> Data? {\n        dispatchPrecondition(condition: .notOnQueue(.main))\n",
+             "    func wrap(_ dataKey: Data) async -> Data? {\n"),
+            ("    func delete() async -> Bool {\n        dispatchPrecondition", "    func delete() -> Bool {\n        dispatchPrecondition"),
+            ("protocol StarLockKeyProvider: Sendable {", "protocol StarLockKeyProvider {"),
+            ("final class StarEnclaveLockKey: StarLockKeyProvider {", "@MainActor\nfinal class StarEnclaveLockKey: StarLockKeyProvider {")))
+
     def test_the_key_is_found_by_its_one_tag(self):
         self.planted("the key is found by its one fixed tag", (
             ('"com.starucation.app.lock-key"', '"com.starucation.app.lock-key-2"'),
@@ -7122,7 +7131,7 @@ class D332LockKeysTest(unittest.TestCase):
             with self.subTest(new=new):
                 self.assertIn(self.PIN, self.found(old, new))
         text = self.files()[self.FILE]
-        relaid = text.replace("    func delete() -> Bool {\n", "    func delete() -> Bool {  // the key goes\n", 1)
+        relaid = text.replace("    func delete() async -> Bool {\n", "    func delete() async -> Bool {  // the key goes\n", 1)
         self.assertNotEqual(text, relaid)
         self.assertEqual([], manifest_gate.ios_lock_problems({**self.files(), self.FILE: relaid}))
 
@@ -7143,11 +7152,15 @@ class D332LockKeysTest(unittest.TestCase):
     def test_the_tests_hold_the_terms(self):
         tests = self.files()["iosApp/StarAppTests/StarLockKeysTests.swift"]
         for name in ("testTheDataKeyRoundTrips", "testEachSealIsFresh", "testAnotherKeyOpensNothing", "testATamperedSealOpensNothing",
-                     "testAKeyThatIsGoneOpensNothing", "testTheAlgorithmIsTheOneTheKeyTakes", "testTheEnclaveKeyIsMadeOnceOrSealsNothing"):
+                     "testAKeyThatIsGoneOpensNothing", "testTheAlgorithmIsTheOneTheKeyTakes", "testTheEnclaveKeyIsTheEnclavesOrSealsNothing",
+                     "testEveryCallRunsOffTheMainActor"):
             with self.subTest(name=name):
                 self.assertIn(f"func {name}()", tests)
         for soft in ("XCTSkip", "XCTExpectFailure", "#if"):
             self.assertNotIn(soft, tests)
+        # the liaison's rulings (3) and (4): a made key is the Enclave's, and the calls are made from the main actor
+        self.assertIn("XCTAssertEqual(kSecAttrTokenIDSecureEnclave as String, keptTokenID())", tests)
+        self.assertIn("@MainActor\n    func testEveryCallRunsOffTheMainActor() async {", tests)
         # the software key seals and opens through the app's own code
         self.assertIn("StarEnclaveLockKey.sealing(dataKey, key)", tests)
         self.assertIn("StarEnclaveLockKey.opening(wrapped, key)", tests)
