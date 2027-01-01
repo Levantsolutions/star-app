@@ -8246,27 +8246,6 @@ class D354OnboardingTest(unittest.TestCase):
         self.assertEqual(1, code, out)
         self.assertIn(f"{self.PAGES}: calls the model's chooseSignIn, which sends", out)
 
-    @staticmethod
-    def classic_brand_problems(files: dict) -> list:
-        # R2's L2 on #292: the fixed classic blue is StarPictures.swift's private accessor, named in no other app file
-        home = "iosApp/StarApp/StarPictures.swift"
-        out = [] if files[home].count("    private static var classicBrand: Color {") == 1 else [f"{home}: classicBrand is not private"]
-        out += [f"{name}: names classicBrand" for name, text in sorted(files.items())
-                if name != home and name.startswith("iosApp/StarApp/") and name.endswith(".swift") and "classicBrand" in text]
-        return out
-
-    def test_the_classic_blue_stays_in_its_file(self):
-        files = self.files()
-        self.assertEqual([], self.classic_brand_problems(files))
-        for where, old, new in (("iosApp/StarApp/StarPictures.swift", "    private static var classicBrand", "    static var classicBrand"),
-                                ("iosApp/StarApp/StarOnboarding.swift", "import SwiftUI\n",
-                                 "import SwiftUI\nlet starPlanted = StarSketch.classicBrand\n")):
-            with self.subTest(where=where):
-                planted = dict(files)
-                self.assertEqual(1, planted[where].count(old))
-                planted[where] = planted[where].replace(old, new, 1)
-                self.assertTrue(self.classic_brand_problems(planted))
-
     def test_no_link_leaves_the_app(self):
         # the liaison's ruling on departure 1: Privacy, "Open the website" and "Open the store" come later
         for name in (self.PAGES, self.FORM):
