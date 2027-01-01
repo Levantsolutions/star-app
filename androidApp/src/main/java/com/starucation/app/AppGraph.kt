@@ -23,19 +23,14 @@ import com.starucation.core.capability.Module
 import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
 import com.starucation.core.host.ApiHost
-import com.starucation.core.json.JsonShapeException
-import com.starucation.core.json.long
-import com.starucation.core.json.obj
 import com.starucation.core.json.parseObject
-import com.starucation.core.json.str
 import com.starucation.core.json.strOrNull
-import com.starucation.core.model.Me
-import com.starucation.core.model.Role
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.ktor.KtorTransport
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
+import com.starucation.core.session.parseSavedSession
 import com.starucation.core.session.PendingSignOuts
 import kotlin.concurrent.withLock
 import com.starucation.core.session.SignOut
@@ -633,23 +628,6 @@ class AppGraph internal constructor(
     }
 }
 
-/** A saved session as [AppGraph.saveSession] wrote it, or null when it is not of that shape. */
-private fun parseSavedSession(text: String, host: ApiHost): SchoolSession? = try {
-    val j = parseObject(text)
-    val me = j.obj("me")
-    Role.fromWire(me.str("role"))?.let { role ->
-        SchoolSession(
-            host = host,
-            token = j.str("token"),
-            expiresAtMillis = j.long("expiresAtMillis"),
-            me = Me(
-                me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt"),
-                // A session saved before D-199, or from an answer without it, has none: the earlier keys stay.
-                schoolId = me.strOrNull("schoolId")?.takeIf { it.isNotEmpty() },
-            ),
-        )
-    }
-} catch (ignored: JsonShapeException) { null }
 
 /**
  * The saved session in [store], or null (D-139). A store that cannot be read now (the Keystore failing, D-129) throws to

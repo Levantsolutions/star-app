@@ -1,0 +1,67 @@
+package com.starucation.core.state
+
+import com.starucation.core.api.Refusal
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** I8b2a (D-354): the onboarding pages that send nothing, in Android's words. */
+class OnboardingFrameTest {
+    @Test
+    fun welcomeOffersTheDemoOnlyWhenItIsOnAndShowsTheVersion() {
+        val shown = assertNotNull(onboardingFrame(Screen.Welcome, demoEnabled = true, appVersion = "1.2.3"))
+        assertEquals(OnboardingPage.WELCOME, shown.page)
+        assertEquals("welcome_title", shown.pageTitle.stringName)
+        assertEquals("welcome_body", shown.pageBody.stringName)
+        assertTrue(shown.offersDemo)
+        val version = assertNotNull(shown.version)
+        assertEquals("app_version", version.stringName)
+        assertEquals(listOf("\u20661.2.3\u2069"), version.args)
+        assertFalse(shown.backToSignIn)
+        assertFalse(shown.backToWelcome)
+        assertFalse(assertNotNull(onboardingFrame(Screen.Welcome, demoEnabled = false, appVersion = "1.2.3")).offersDemo)
+    }
+
+    @Test
+    fun eachRefusalHasItsOwnWordsAndOnlyTwoOfferSignInAgain() {
+        val titles = Refusal.entries.map { refusal ->
+            val frame = assertNotNull(onboardingFrame(Screen.Refused(refusal), demoEnabled = true, appVersion = "1"))
+            assertEquals(OnboardingPage.REFUSED, frame.page)
+            assertEquals(refusalWords(refusal).first, frame.pageTitle.stringName)
+            assertEquals(refusalWords(refusal).second, frame.pageBody.stringName)
+            assertTrue(frame.backToWelcome)
+            assertFalse(frame.offersDemo)
+            assertNull(frame.version)
+            assertEquals(refusal == Refusal.TWO_STEP_SETUP_REQUIRED || refusal == Refusal.PASSWORD_CHANGE_REQUIRED,
+                frame.backToSignIn, refusal.name)
+            frame.pageTitle.stringName
+        }
+        assertEquals(Refusal.entries.size, titles.toSet().size)
+        assertEquals("refusal_unknown_title" to "refusal_unknown_body", refusalWords(Refusal.UNKNOWN))
+    }
+
+    @Test
+    fun theChallengeEndedAndUpdatePages() {
+        val ended = assertNotNull(onboardingFrame(Screen.ChallengeEnded, demoEnabled = true, appVersion = "1"))
+        assertEquals("two_step_title", ended.pageTitle.stringName)
+        assertEquals("two_step_ended", ended.pageBody.stringName)
+        assertTrue(ended.backToSignIn)
+        assertTrue(ended.backToWelcome)
+        val update = assertNotNull(onboardingFrame(Screen.UpdateRequired, demoEnabled = true, appVersion = "1"))
+        assertEquals("update_required_title", update.pageTitle.stringName)
+        assertEquals("update_required_body", update.pageBody.stringName)
+        assertFalse(update.backToSignIn)
+        assertFalse(update.backToWelcome)
+    }
+
+    @Test
+    fun theScreensThatSendHaveNoPageYet() {
+        for (screen in listOf(Screen.Starting, Screen.SignIn(), Screen.TwoStep(3, wrong = false),
+                              Screen.NewPassword(rejected = null), Screen.DemoPicker())) {
+            assertNull(onboardingFrame(screen, demoEnabled = true, appVersion = "1"), screen.toString())
+        }
+    }
+}

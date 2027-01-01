@@ -13,9 +13,11 @@ import com.starucation.core.platform.schoolClockAt
 import com.starucation.core.platform.systemSchoolClock
 import com.starucation.core.state.AppModel
 import com.starucation.core.state.AppPlatform
+import com.starucation.core.state.OnboardingFrame
 import com.starucation.core.state.Screen
 import com.starucation.core.state.ScreenKind
 import com.starucation.core.state.kind
+import com.starucation.core.state.onboardingFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +34,8 @@ import kotlinx.coroutines.withContext
 class IosApp(
     /** The bundled demo dataset's text, or null for a build without the demo. */
     demoText: String?,
-    appVersion: String,
+    /** The app's version (CFBundleShortVersionString): the capability answer's minimum, and Welcome's "Version". */
+    private val appVersion: String,
     /** Where the demo's progress is kept: memory only until I5e. */
     demoStore: DemoProgressStore = MemoryDemoProgressStore(),
     /**
@@ -64,6 +67,9 @@ class IosApp(
     )
 
     fun screenKind(): ScreenKind = model.screen.value.kind()
+
+    /** The onboarding page showing, or null on any other screen (I8b2a, D-354): the pages that send nothing. */
+    fun onboarding(): OnboardingFrame? = onboardingFrame(model.screen.value, model.demoEnabled, appVersion)
 
     /**
      * The demo's shell for the Demo screen now, or null on any other screen (I9b2b, D-348): a new one for each role

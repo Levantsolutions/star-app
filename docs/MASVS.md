@@ -426,6 +426,46 @@ Tests: `CT/push/PushAndPrivacyTest.kt`, `AT/update/ConfigPushServiceTest.kt`
 - Missing: no in-app route to ask for deletion or a copy of the account's data. Accounts are created by
   schools, so this may sit with the platform. See GAP-13.
 
+## iOS (M8): the iOS app's record beside the Android one (D-336)
+
+- Date: 2027-01-01. Main assessed: 233c44a3 (after #288).
+- Scope: the iOS app (`iosApp/`) and the shared core's Apple code (`shared/src/iosMain/`, `shared/src/appleMain/`). The
+  Android rows above are unchanged.
+- Method: the code was read, and each row names the test or gate that holds it. The run of record is macOS run
+  53173348785 (#286 at 93a86443: the shared core's tests on the iOS simulator, the app's 105 XCTests in English and in
+  Arabic, and the Android unit tests, all passing); #288 changed gates only. A check only a device can make is
+  **Unverified** and names its item in docs/DEVICE-ROUND.md section 7. A control that waits for a later step is
+  **Not yet**, with the step. The rows state evidence; they make no claim beyond it.
+
+| Control | iOS status | Evidence |
+|---|---|---|
+| MASVS-STORAGE-1 | Met, with device items Unverified | The Keychain store: this device only, never synchronised, cleared after a reinstall before anything reads it (D-324; `StarSecureStoreTests`, manifest_gate's store pin). The offline copy: AES-256-GCM files under a Keychain key, names a hash only, `.complete` protection, out of backup (D-330; `StarEncryptedFilesTests`). The config store holds public config only, out of backup (D-325; `IosConfigStoreTest`). The demo's progress is kept in memory only (D-345; `testMarkingReadStaysInMemory`). Unverified: the files' protection class on a device (DEVICE-ROUND 7.5) and the reinstall wipe on a device (7.7). Not yet: the signed-in session's store (I8b). |
+| MASVS-STORAGE-2 | Met, with device items Unverified | No log call in the app's Swift or the shared core's Kotlin/Native (privacy and child-safety gates, D-316). The cover over the app switcher's snapshot, above presented views too (D-321, D-327; `StarCoverWindowTests`). Private fields let no text out through the edit menu: copy, cut, share, look up and translate are refused (D-341; `testThePrivateFieldNeverLetsItsTextOut`). Marking read stays in memory (D-349; `testMarkingReadStaysInMemory`). The kept language is one of four tags and every wipe clears it (D-351; `StarLanguageKeepTests`). Unverified: the keyboard in the snapshot, iOS's own snapshot timing and an iPad scene's disconnect (7.1 to 7.3). |
+| MASVS-CRYPTO-1 | Met, with device items Unverified | CryptoKit only: AES-GCM for the offline files and the lock's values (D-330, D-333; `StarEncryptedFilesTests`), Ed25519 for the signed config against RFC 8032's vectors and Tink's refusals (D-322; `testRfc8032VectorsVerify`, `testASignatureWithSAboveTheOrderFails`), SHA-256 and secure random bytes through the core's seams (D-308), `SecRandomCopyBytes` for the lock's data key (D-333; `testTheRandomKeyIs32Bytes`), ECIES for the lock key's wrap, one pinned algorithm checked before each use (D-332; `testTheAlgorithmIsTheOneTheKeyTakes`, on the test target's software key); what the variant does is Unverified until SecKey.h is read (IOS.md section 9, item 16), and its use in the Enclave is DEVICE-ROUND 7.6 and 7.9. No home-made crypto (privacy gate's closed API lists, D-319). |
+| MASVS-CRYPTO-2 | Met, with device items Unverified | The files' key is a Keychain item (D-330). The lock key is asked of the Secure Enclave alone (no software fallback), never exported, usable only with a passcode set and the person present (D-332; `StarLockKeysTests`, manifest_gate's lock pin). The data key is held open in memory only and zeroed on close as best effort (D-333). Only public verification keys are in the app, and none is pinned yet (D-325, D-334). Unverified: a key made on a device, and its prompt (7.6, 7.9). |
+| MASVS-AUTH-1 | Not yet | The sign-in screens are I8b's. The shared core's session contracts are tested in commonTest (D-313 to D-317). |
+| MASVS-AUTH-2 | Not yet | The app lock is I5f2b's and I5f3's. Its key and data-key layer are in place (D-332, D-333, D-335). |
+| MASVS-AUTH-3 | Not yet | Step-up comes with the signed-in screens (I8b on). |
+| MASVS-NETWORK-1 | Met | The Darwin transport keeps no cookies, no cache and no credentials (D-323; `KeepNothingDarwinTest`). App Transport Security is at its default: the generated Info.plist holds no exception (D-318's closed lists). The host is fixed in the shared core. The config update makes no request in a build with no pinned keys (D-334; `IosConfigRunTest`, manifest_gate's config rules). Met by configuration; the iOS app makes no request yet (the demo only), so a live TLS check comes with I8b's sign-in. |
+| MASVS-NETWORK-2 | Gap | No certificate pinning, as on Android (GAP-4). |
+| MASVS-PLATFORM-1 | Met | No URL types, no Universal Links (I16), no extensions and no entitlements file (D-318's closed lists of the project's files). |
+| MASVS-PLATFORM-2 | N/A | No web view in the app: `WKWebView` and `openURL` are on the privacy gate's refused list (`SWIFT_IO`, D-318), and the app's Swift names only its closed list (D-319). A checkout will open in `SFSafariViewController` (I13). |
+| MASVS-PLATFORM-3 | Met, with device items Unverified | The cover as above (D-321, D-327), spoken in the app's language (D-328; `testTheCoverSpeaksTheWordmarkInTheAppsLanguage`). iOS cannot refuse a screenshot (docs/IOS.md section 9, item 12). Unverified: the spoken wordmark in English, French and German (7.4). |
+| MASVS-CODE-1 | Gap | The deployment target is iOS 16.0 in the project, held by D-318's project pin. It allows iOS versions that receive only some of Apple's security fixes, and whether a given 16.x still receives any by release is Unverified here; raising the target is a build-setting change and the owner's decision (GAP-22, D-318). |
+| MASVS-CODE-2 | Gap | The update-required state comes from the verified signed config alone (D-334), but no build pins keys yet, so no update can ask for it (D-325, the owner's build-file step). |
+| MASVS-CODE-3 | Met | The shared core's dependencies are locked (`shared/gradle.lockfile`, D-305); the app uses no Swift package (D-318's project pin). |
+| MASVS-CODE-4 | Met | JSON is read by the shared core's strict parsers, as on Android. No value is made into text in the app's Swift outside three excused exact texts, each in one file (D-347, privacy gate); D-347 records the limit that a count the core makes into text cannot be told from a word by reading Swift. Every word of the app's own comes from a closed key: a word missing in the shown language falls back to the app's language, and to nothing if that lacks it too, never the key (D-346, D-348; `testAMissFallsBackAndNeverShowsTheKey`); a person's text is passed whole. A notification's body draws literally, bidi controls aside (D-349; `testANotificationBodyDrawsLiterally`). |
+| MASVS-RESILIENCE-1 | Gap (info) | No jailbreak or simulator detection. |
+| MASVS-RESILIENCE-2 | Gap (info) | No runtime tamper check; the signed config only (D-325). |
+| MASVS-RESILIENCE-3 | Gap (info) | No obfuscation beyond the release build's. |
+| MASVS-RESILIENCE-4 | Gap (info) | No debugger or hook detection. |
+| MASVS-PRIVACY-1 | Met | The generated Info.plist holds no usage description, so the app asks for no permission; `NSFaceIDUsageDescription` waits for I5f3 (D-332). |
+| MASVS-PRIVACY-2 | Met | No analytics, advertising, crash reporting or push library (privacy gate, child-safety gate; D-316). |
+| MASVS-PRIVACY-3 | Gap | As on Android: the privacy notice's content and the store's privacy labels are not in this repository (GAP-12). |
+| MASVS-PRIVACY-4 | Not yet | The sign-out wipe comes with I8b. The language kept on the phone is cleared by every wipe (D-351). |
+
+Counts: Met 11 (5 with device items Unverified), Gap 4, Gap (info) 4, N/A 1, Not yet 4. Total 24.
+
 ## Child safety focus
 
 ### 1. Pupil data kept out of screenshots and Recents
@@ -734,6 +774,7 @@ change to gradle files or `AndroidManifest.xml`.
 | MASVS-GAP-19 | low | STORAGE-2, PRIVACY-4 | Browser state after sign-out: Custom Tabs (`Onboarding.kt:215`) leave browser history of notification web paths (`Shell.kt:491`) and any web sign-in. Decide whether to avoid web paths that name a pupil, or tell people at sign-out. Now listed in the sign-out table (Child safety 9). | owner/platform |
 | MASVS-GAP-20 | low | PLATFORM-1 | In `openInBrowser` (`Onboarding.kt:213-216`), catch `ActivityNotFoundException` from `launchUrl` and tell the person no browser is installed. | **fixed in D-141** (C2 group D) |
 | MASVS-GAP-21 | low (info) | RESILIENCE-4 | The Dev build given to testers (D-067) is the debuggable debug build, so `run-as` can read the app's files there. Decide whether testers get a non-debuggable build. Changing the build type is a gradle change. | owner/platform |
+| MASVS-GAP-22 | low | CODE-1 (iOS) | Raise the iOS app's lowest version. The deployment target 16.0 (`IPHONEOS_DEPLOYMENT_TARGET`, held by D-318's project pin) allows iOS versions that receive only some of Apple's security fixes, and whether a given 16.x still receives any by release is Unverified here. No value is proposed as decided (D-336). | owner: a build-setting change |
 
 ### MASVS-GAP-7 proposal: bind the app lock to a Keystore key (built in D-142; the liaison said go on 22 Dec with default (a))
 

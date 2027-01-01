@@ -497,11 +497,26 @@ class IosFilesTest(unittest.TestCase):
     def test_each_screenshot_notice_gives_its_sha256(self):
         # D-329: the notice gives each screenshot's SHA-256 beside its size, so the log alone shows whether two images
         # are the same; macOS's own shasum, no new action, network call or artifact
-        line = """  notice "Launch screenshot" "$(basename "$shot") (launch screen, no words until I8b), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"\n"""
+        line = """    notice "Launch screenshot" "$(basename "$shot") (Welcome), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"\n"""
         self.assertEqual(1, SCRIPT.count(line))
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
         self.assertTrue(any("must be, as pinned, the whole script" in p
                             for p in ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace(line, line.replace(", sha256 $(shasum -a 256 \"$shot\" | cut -d' ' -f1)", "")))))
+
+    def test_the_launch_pair_must_differ(self):
+        # D-354 (the liaison's ruling on I8b2a): Welcome has its words, so the launch's English and Arabic screenshots
+        # are compared on a fixed status bar clock and the job fails when they are the same; neither part may go
+        check = ('  if [ "$(shasum -a 256 "$out/shell_${look}_en.png" | cut -d\' \' -f1)" = "$(shasum -a 256 '
+                 '"$out/shell_${look}_ar.png" | cut -d\' \' -f1)" ]; then\n'
+                 '    echo "::error title=Launch screenshots::shell_${look}: Welcome drew the same in English and Arabic"\n'
+                 '    exit 1\n')
+        clock = 'xcrun simctl status_bar "$udid" override --time "09:41"\n'
+        for part in (check, clock):
+            with self.subTest(part=part[:40]):
+                self.assertEqual(1, SCRIPT.count(part))
+                self.assertTrue(any("must be, as pinned, the whole script" in p
+                                    for p in ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace(part, "", 1))))
+        self.assertNotIn("no words until I8b", SCRIPT)
 
     def test_through_main(self):
         for path, text in {"iosApp/tools/release": "xcrun altool --upload-app -f a.ipa\n",
