@@ -1529,7 +1529,9 @@ SWIFT_FILE_API = {
         "CFGetTypeID", "encrypt", "decrypt", "eciesEncryptionCofactorVariableIVX963SHA256AESGCM", "errSecSuccess",
         "errSecItemNotFound", "CFData", "CFDictionary", "CFString", "CFTypeRef", "Any", "Data", "utf8", "flatMap",
         # the liaison's ruling b: making and opening refuse the main thread
-        "Thread", "isMainThread"}),
+        "Thread", "isMainThread",
+        # R3's M1 on #282: the Keychain's status read three ways
+        "OSStatus"}),
     SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
@@ -1787,7 +1789,7 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 SWIFT_APP_TYPES = frozenset({
     "ShellCover", "ShellRoot", "ShellView", "ShellWordmark", "StarAccentColors", "StarAccents", "StarApp",
     "StarAppState", "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarCoverWindow",
-    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection", "StarEnclaveLockKey", "StarEncryptedFiles", "StarLockAlgorithm", "StarLockKeyProvider",
+    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection", "StarEnclaveLockKey", "StarEncryptedFiles", "StarLockAlgorithm", "StarLockKeyProvider", "StarLockKeyRead",
     "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts", "StarLanguage", "StarListRow", "StarLook",
     "StarMark", "StarMoreView", "StarNothingWaitingPicture", "StarNotice", "StarNotifications",
     "StarNotificationsView", "StarOneTry", "StarPressStyle", "StarPrimaryButton", "StarPrivateField",
@@ -1823,9 +1825,10 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "todayUnreadMessages", "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"latin", "words",}),
     "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),
-    "StarEnclaveLockKey": frozenset({"delete", "keyTag", "kept", "makeKey", "opening", "query", "sealing", "unwrap",
-                                     "wrap",}),  # D-332: the lock key
+    "StarEnclaveLockKey": frozenset({"delete", "keyTag", "kept", "makeKey", "opening", "query", "reading", "sealing",
+                                     "unwrap", "wrap",}),  # D-332: the lock key
     "StarLockAlgorithm": frozenset({"wrapping",}),  # D-332: the one algorithm
+    "StarLockKeyRead": frozenset({"absent", "found", "unavailable",}),  # R3's M1 on #282: the key's three-way read
     "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),  # D-332: the provider's contract
     "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "madeKey", "put", "read",
                                      "reading", "symmetric", "writeOptions",}),  # D-330: the offline copy's files

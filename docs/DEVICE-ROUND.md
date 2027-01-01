@@ -323,8 +323,10 @@ The simulator reports no protection class (nil in run 53101320387), so only the 
 
 ### 7.6 The app lock's key opens only after the prompt (D-332)
 Phone: an iPhone with a passcode, and Face ID or Touch ID set up. Run the app tests on the phone:
-`testTheEnclaveKeyIsTheEnclavesOrSealsNothing` must take its "made" branch. Then, once I5f2 uses the key, lock the app
-and unlock it.
+`testTheEnclaveKeyIsTheEnclavesOrSealsNothing` must take its "made" branch. Then, with a demo account signed in and the
+lock on, lock the phone itself and let a background save seal the data key (R3's M2 on #282): report whether wrap returns
+nil while the phone is locked. The unlock steps below run only after I5f3 adds `NSFaceIDUsageDescription`; until then
+unwrap is unreachable on a device build (R3's L3). Then, once I5f2 uses the key, lock the app and unlock it.
 Expected:
 - the system's prompt appears, and the data key opens only after it;
 - cancelling the prompt opens nothing and offers signing in again;

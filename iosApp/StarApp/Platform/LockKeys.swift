@@ -2,7 +2,8 @@ import Foundation
 import Security
 
 /// I5f1 (D-332): the app lock's key, the counterpart of Android's AndroidLockKeys (D-142). An asymmetric key: the
-/// public half seals the lock's data key with no prompt, so a save while locked or in the background works, and the
+/// public half seals the lock's data key with no prompt (that it does so while the phone itself is locked is Unverified:
+/// the public key is reached through the private key's passcode-only item; DEVICE-ROUND.md 7.6, R3's M2), and the
 /// private half opens it only after the system's own prompt (Face ID or Touch ID, then the passcode). The app holds one
 /// provider, and its only kind is the Secure Enclave's key: a phone that cannot make one has no lock key, and the lock
 /// then asks to sign in again (fail closed). A software key lives in the test target alone. No prompt is shown here and
@@ -16,7 +17,8 @@ protocol StarLockKeyProvider {
     /// here, at the next sign-in's call, never to open an earlier data key. A background call: false on the main thread.
     func makeKey() -> Bool
 
-    /// [dataKey] sealed with the public half, with no prompt; nil when no key is kept or it does not seal.
+    /// [dataKey] sealed with the public half, with no prompt; nil when no key is found or it does not seal (whether it
+    /// seals while the phone is locked is Unverified, R3's M2).
     func wrap(_ dataKey: Data) -> Data?
 
     /// The data key opened with the private half, after the system's prompt; nil when the prompt is cancelled or fails,
@@ -26,6 +28,11 @@ protocol StarLockKeyProvider {
 
     /// The key goes; true when none is kept afterwards.
     func delete() -> Bool
+}
+
+/// What a read of the kept key found (R3's M1 on #282): as StarStoreRead, unavailable is never absent (D-324).
+enum StarLockKeyRead {
+    case found(SecKey), absent, unavailable
 }
 
 /// The one algorithm every seal and open uses, checked with SecKeyIsAlgorithmSupported before each use; its name is read
@@ -43,26 +50,42 @@ final class StarEnclaveLockKey: StarLockKeyProvider {
     }
 
     /// The kept private key's reference; reading the reference shows no prompt, only using it does.
-    private func kept() -> SecKey? {
+    private func kept() -> StarLockKeyRead {
         var search = query()
         search[kSecReturnRef] = true
         search[kSecMatchLimit] = kSecMatchLimitOne
         var found: CFTypeRef?
-        guard SecItemCopyMatching(search as CFDictionary, &found) == errSecSuccess, let found else {
-            return nil
+        let status = SecItemCopyMatching(search as CFDictionary, &found)
+        return StarEnclaveLockKey.reading(status, found)
+    }
+
+    /// D-324's rule for the key (R3's M1 on #282): only "not found" is absent; a key found is found; any other status
+    /// (a locked phone's errSecInteractionNotAllowed, a missing entitlement) or an item that is not a key is unavailable,
+    /// and then no second key is made under the tag.
+    static func reading(_ status: OSStatus, _ found: CFTypeRef?) -> StarLockKeyRead {
+        if status == errSecItemNotFound {
+            return StarLockKeyRead.absent
+        }
+        guard status == errSecSuccess, let found else {
+            return StarLockKeyRead.unavailable
         }
         guard CFGetTypeID(found) == SecKeyGetTypeID() else {
-            return nil
+            return StarLockKeyRead.unavailable
         }
-        return (found as! SecKey)
+        return StarLockKeyRead.found(found as! SecKey)
     }
 
     func makeKey() -> Bool {
         guard !Thread.isMainThread else {
             return false
         }
-        if kept() != nil {
+        switch kept() {
+        case StarLockKeyRead.found:
             return true
+        case StarLockKeyRead.unavailable:
+            return false
+        case StarLockKeyRead.absent:
+            break
         }
         guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
                                                            [.privateKeyUsage, .userPresence], nil) else {
@@ -77,16 +100,20 @@ final class StarEnclaveLockKey: StarLockKeyProvider {
     }
 
     func wrap(_ dataKey: Data) -> Data? {
-        kept().flatMap { privateKey in SecKeyCopyPublicKey(privateKey) }.flatMap { publicKey in
-            StarEnclaveLockKey.sealing(dataKey, publicKey)
+        guard case StarLockKeyRead.found(let privateKey) = kept() else {
+            return nil
         }
+        return SecKeyCopyPublicKey(privateKey).flatMap { publicKey in StarEnclaveLockKey.sealing(dataKey, publicKey) }
     }
 
     func unwrap(_ wrapped: Data) -> Data? {
         guard !Thread.isMainThread else {
             return nil
         }
-        return kept().flatMap { privateKey in StarEnclaveLockKey.opening(wrapped, privateKey) }
+        guard case StarLockKeyRead.found(let privateKey) = kept() else {
+            return nil
+        }
+        return StarEnclaveLockKey.opening(wrapped, privateKey)
     }
 
     func delete() -> Bool {

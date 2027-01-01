@@ -1416,27 +1416,33 @@ IOS_LOCK_TESTS = "iosApp/StarAppTests/StarLockKeysTests.swift"
 IOS_LOCK_SOURCE = (
     'import Foundation import Security protocol StarLockKeyProvider { func makeKey() -> Bool func wrap(_ '
     'dataKey: Data) -> Data? func unwrap(_ wrapped: Data) -> Data? func delete() -> Bool } enum '
-    'StarLockAlgorithm { static let wrapping: SecKeyAlgorithm = '
-    '.eciesEncryptionCofactorVariableIVX963SHA256AESGCM } final class StarEnclaveLockKey: '
-    'StarLockKeyProvider { static let keyTag = Data("com.starucation.app.lock-key".utf8) private func '
-    'query() -> [CFString: Any] { [kSecClass: kSecClassKey, kSecAttrApplicationTag: '
-    'StarEnclaveLockKey.keyTag, kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrTokenID: '
-    'kSecAttrTokenIDSecureEnclave] } private func kept() -> SecKey? { var search = query() '
-    'search[kSecReturnRef] = true search[kSecMatchLimit] = kSecMatchLimitOne var found: CFTypeRef? guard '
-    'SecItemCopyMatching(search as CFDictionary, &found) == errSecSuccess, let found else { return nil } '
-    'guard CFGetTypeID(found) == SecKeyGetTypeID() else { return nil } return (found as! SecKey) } func '
-    'makeKey() -> Bool { guard !Thread.isMainThread else { return false } if kept() != nil { return true '
-    '} guard let access = SecAccessControlCreateWithFlags(nil, '
+    'StarLockKeyRead { case found(SecKey), absent, unavailable } enum StarLockAlgorithm { static let '
+    'wrapping: SecKeyAlgorithm = .eciesEncryptionCofactorVariableIVX963SHA256AESGCM } final class '
+    'StarEnclaveLockKey: StarLockKeyProvider { static let keyTag = '
+    'Data("com.starucation.app.lock-key".utf8) private func query() -> [CFString: Any] { [kSecClass: '
+    'kSecClassKey, kSecAttrApplicationTag: StarEnclaveLockKey.keyTag, kSecAttrKeyType: '
+    'kSecAttrKeyTypeECSECPrimeRandom, kSecAttrTokenID: kSecAttrTokenIDSecureEnclave] } private func '
+    'kept() -> StarLockKeyRead { var search = query() search[kSecReturnRef] = true '
+    'search[kSecMatchLimit] = kSecMatchLimitOne var found: CFTypeRef? let status = '
+    'SecItemCopyMatching(search as CFDictionary, &found) return StarEnclaveLockKey.reading(status, '
+    'found) } static func reading(_ status: OSStatus, _ found: CFTypeRef?) -> StarLockKeyRead { if '
+    'status == errSecItemNotFound { return StarLockKeyRead.absent } guard status == errSecSuccess, let '
+    'found else { return StarLockKeyRead.unavailable } guard CFGetTypeID(found) == SecKeyGetTypeID() '
+    'else { return StarLockKeyRead.unavailable } return StarLockKeyRead.found(found as! SecKey) } func '
+    'makeKey() -> Bool { guard !Thread.isMainThread else { return false } switch kept() { case '
+    'StarLockKeyRead.found: return true case StarLockKeyRead.unavailable: return false case '
+    'StarLockKeyRead.absent: break } guard let access = SecAccessControlCreateWithFlags(nil, '
     'kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, [.privateKeyUsage, .userPresence], nil) else { '
     'return false } let privateAttributes: [CFString: Any] = [kSecAttrIsPermanent: true, '
     'kSecAttrApplicationTag: StarEnclaveLockKey.keyTag, kSecAttrAccessControl: access] let attributes: '
     '[CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256, '
     'kSecAttrTokenID: kSecAttrTokenIDSecureEnclave, kSecPrivateKeyAttrs: privateAttributes] return '
     'SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil } func wrap(_ dataKey: Data) -> Data? '
-    '{ kept().flatMap { privateKey in SecKeyCopyPublicKey(privateKey) }.flatMap { publicKey in '
-    'StarEnclaveLockKey.sealing(dataKey, publicKey) } } func unwrap(_ wrapped: Data) -> Data? { guard '
-    '!Thread.isMainThread else { return nil } return kept().flatMap { privateKey in '
-    'StarEnclaveLockKey.opening(wrapped, privateKey) } } func delete() -> Bool { let status = '
+    '{ guard case StarLockKeyRead.found(let privateKey) = kept() else { return nil } return '
+    'SecKeyCopyPublicKey(privateKey).flatMap { publicKey in StarEnclaveLockKey.sealing(dataKey, '
+    'publicKey) } } func unwrap(_ wrapped: Data) -> Data? { guard !Thread.isMainThread else { return nil '
+    '} guard case StarLockKeyRead.found(let privateKey) = kept() else { return nil } return '
+    'StarEnclaveLockKey.opening(wrapped, privateKey) } func delete() -> Bool { let status = '
     'SecItemDelete(query() as CFDictionary) return status == errSecSuccess || status == '
     'errSecItemNotFound } static func sealing(_ dataKey: Data, _ publicKey: SecKey) -> Data? { guard '
     'SecKeyIsAlgorithmSupported(publicKey, .encrypt, StarLockAlgorithm.wrapping) else { return nil } '
@@ -1486,6 +1492,17 @@ def ios_lock_problems(files: dict) -> list:
             or "func unwrap(_ wrapped: Data) -> Data? { guard !Thread.isMainThread else { return nil }" not in code \
             or code.count("isMainThread") != 2 or "async" in code or "@MainActor" in code:
         out.append(f"{IOS_LOCK_FILE}: making the key and opening the data key refuse the main thread, failing closed (D-332)")
+    # R3's M1 on #282: the key is read three ways, as the store's (D-324): only "not found" is absent, and makeKey makes a
+    # key only then; unavailable makes none, and wrap and unwrap seal and open only a key that is found
+    if code.count("return StarEnclaveLockKey.reading(status, found)") != 1 \
+            or "if status == errSecItemNotFound { return StarLockKeyRead.absent }" not in code \
+            or "guard status == errSecSuccess, let found else { return StarLockKeyRead.unavailable }" not in code \
+            or "guard CFGetTypeID(found) == SecKeyGetTypeID() else { return StarLockKeyRead.unavailable }" not in code \
+            or ("switch kept() { case StarLockKeyRead.found: return true case StarLockKeyRead.unavailable: return false "
+                "case StarLockKeyRead.absent: break }") not in code \
+            or code.count("guard case StarLockKeyRead.found(let privateKey) = kept() else { return nil }") != 2:
+        out.append(f"{IOS_LOCK_FILE}: the key is read three ways, and a key is made only when none is found, never while the "
+                   f"Keychain does not answer (R3's M1, D-324, D-332)")
     if kept.count(IOS_LOCK_TAG) != 1 or code.count("StarEnclaveLockKey.keyTag") != 2:
         out.append(f"{IOS_LOCK_FILE}: the key is found by its one fixed tag (D-332)")
     for m in IOS_LOCK_NEVER.finditer(code):
@@ -1502,12 +1519,13 @@ def ios_lock_problems(files: dict) -> list:
             out.append(f"{name}: makes a key; a software key is StarLockKeysTests.swift's alone (the liaison's ruling d, D-332)")
     tests = files.get(IOS_LOCK_TESTS)
     if tests is not None and (swift_code_text(tests).count("SecKeyCreateRandomKey(") != 1
-                              or "kSecAttrTokenID" in tests.split("private final class StarSoftwareLockKey")[-1].split("\n    }\n")[0]):
+                              or "kSecAttrTokenID" in swift_code_text(tests).split("private final class StarSoftwareLockKey")[-1]
+                              .split("\n    }\n")[0]):  # R3's L1 on #282: code alone, so a comment is no token
         out.append(f"{IOS_LOCK_TESTS}: the software P-256 key is made once, in StarSoftwareLockKey, with no token (D-332)")
     # no other app file makes or holds a key: a software key, or any SecKey, is the test target's alone
     for name, other in sorted(files.items()):
         if name.endswith(".swift") and other and name.startswith("iosApp/StarApp/") and name != IOS_LOCK_FILE \
-                and re.search(r"(?<![\w$])(SecKey\w*|kSecClassKey|kSecAttrTokenID\w*|StarEnclaveLockKey|StarLockAlgorithm)(?![\w$])",
+                and re.search(r"(?<![\w$])(SecKey\w*|kSecClassKey|kSecAttrTokenID\w*|StarEnclaveLockKey|StarLockAlgorithm|StarLockKeyProvider|StarLockKeyRead)(?![\w$])",
                               swift_code_text(other)):
             out.append(f"{name}: makes or names a key; the app lock's key is LockKeys.swift's alone, and a software key the "
                        f"test target's (the liaison's Q3, D-332)")

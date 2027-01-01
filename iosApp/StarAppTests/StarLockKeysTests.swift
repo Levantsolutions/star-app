@@ -11,7 +11,7 @@ import XCTest
 final class StarLockKeysTests: XCTestCase {
     /// The test target's key: the same contract on a software key kept in memory, never in the app.
     private final class StarSoftwareLockKey: StarLockKeyProvider {
-        private var privateKey: SecKey?
+        private(set) var privateKey: SecKey?
 
         func makeKey() -> Bool {
             if privateKey == nil {
@@ -106,6 +106,29 @@ final class StarLockKeysTests: XCTestCase {
         XCTAssertEqual(SecKeyAlgorithm.eciesEncryptionCofactorVariableIVX963SHA256AESGCM, StarLockAlgorithm.wrapping)
         let wrapped = key.wrap(dataKey)
         XCTAssertNotNil(wrapped)
+    }
+
+    /// R3's M1 on #282: only "not found" is absent; a locked phone's answer, a missing entitlement (-34018) or an item
+    /// that is not a key is unavailable, so no second key is made under the tag; a key found is found.
+    func testOnlyNotFoundIsAbsent() throws {
+        func kind(_ read: StarLockKeyRead) -> String {
+            switch read {
+            case .found: return "found"
+            case .absent: return "absent"
+            case .unavailable: return "unavailable"
+            }
+        }
+        XCTAssertEqual("absent", kind(StarEnclaveLockKey.reading(errSecItemNotFound, nil)))
+        XCTAssertEqual(-34018, errSecMissingEntitlement)
+        for status in [errSecInteractionNotAllowed, errSecMissingEntitlement, errSecAuthFailed, errSecNotAvailable] {
+            XCTAssertEqual("unavailable", kind(StarEnclaveLockKey.reading(status, nil)), "\(status)")
+        }
+        XCTAssertEqual("unavailable", kind(StarEnclaveLockKey.reading(errSecSuccess, nil)), "success with no item")
+        XCTAssertEqual("unavailable", kind(StarEnclaveLockKey.reading(errSecSuccess, Data([1]) as CFTypeRef)), "not a key")
+        let soft = StarSoftwareLockKey()
+        XCTAssertTrue(soft.makeKey())
+        let key = try XCTUnwrap(soft.privateKey)
+        XCTAssertEqual("found", kind(StarEnclaveLockKey.reading(errSecSuccess, key)))
     }
 
     /// The kept key's token id, read from the Keychain by the provider's tag, or nil when none is kept.

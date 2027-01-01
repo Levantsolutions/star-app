@@ -7125,6 +7125,12 @@ class D332LockKeysTest(unittest.TestCase):
                 files[name] = files[name] + "\nlet soft = SecKeyCreateRandomKey([kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom] as CFDictionary, nil)\n"
                 self.assertIn(f"{name}: makes a key; a software key is StarLockKeysTests.swift's alone", "\n".join(manifest_gate.ios_lock_problems(files)))
         rule = "the software P-256 key is made once, in StarSoftwareLockKey, with no token"
+        # R3's L1 on #282: a comment that names the token is no token
+        files = self.files()
+        name = "iosApp/StarAppTests/StarLockKeysTests.swift"
+        files[name] = files[name].replace("        private(set) var privateKey: SecKey?\n",
+                                          "        // never kSecAttrTokenID: this key is software\n        private(set) var privateKey: SecKey?\n", 1)
+        self.assertNotIn(rule, "\n".join(manifest_gate.ios_lock_problems(files)))
         tests = "iosApp/StarAppTests/StarLockKeysTests.swift"
         for old, new in (("kSecAttrKeySizeInBits: 256]", "kSecAttrKeySizeInBits: 256, kSecAttrTokenID: kSecAttrTokenIDSecureEnclave]"),
                          ("                privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, nil)\n",
@@ -7132,6 +7138,26 @@ class D332LockKeysTest(unittest.TestCase):
                           "                _ = SecKeyCreateRandomKey(attributes as CFDictionary, nil)\n")):
             with self.subTest(new=new):
                 self.assertIn(rule, self.found(old, new, tests))
+
+    def test_the_key_is_read_three_ways(self):
+        # R3's M1 on #282: a Keychain that does not answer is never taken for no key, so no second key is made
+        self.planted("the key is read three ways, and a key is made only when none is found", (
+            # the mutant R3 asked for: unavailable treated as absent
+            ("        case StarLockKeyRead.unavailable:\n            return false\n", "        case StarLockKeyRead.unavailable:\n            break\n"),
+            ("        guard status == errSecSuccess, let found else {\n            return StarLockKeyRead.unavailable",
+             "        guard status == errSecSuccess, let found else {\n            return StarLockKeyRead.absent"),
+            ("        guard CFGetTypeID(found) == SecKeyGetTypeID() else {\n            return StarLockKeyRead.unavailable",
+             "        guard CFGetTypeID(found) == SecKeyGetTypeID() else {\n            return StarLockKeyRead.absent"),
+            ("        if status == errSecItemNotFound {\n            return StarLockKeyRead.absent", "        if status != errSecSuccess {\n            return StarLockKeyRead.absent"),
+            # kept() not going through the mapping (the mutant run on 26277be9)
+            ("        return StarEnclaveLockKey.reading(status, found)\n",
+             "        return status == errSecSuccess ? StarEnclaveLockKey.reading(status, found) : StarLockKeyRead.absent\n"),
+            ("    func wrap(_ dataKey: Data) -> Data? {\n        guard case StarLockKeyRead.found(let privateKey) = kept() else {\n            return nil\n        }\n",
+             "    func wrap(_ dataKey: Data) -> Data? {\n        let privateKey = (try? XCTUnwrap(nil as SecKey?))!\n")))
+        tests = self.files()["iosApp/StarAppTests/StarLockKeysTests.swift"]
+        self.assertIn("func testOnlyNotFoundIsAbsent() throws {", tests)
+        for status in ("errSecItemNotFound", "errSecInteractionNotAllowed", "errSecMissingEntitlement", "XCTAssertEqual(-34018, errSecMissingEntitlement)"):
+            self.assertIn(status, tests)
 
     def test_the_key_is_found_by_its_one_tag(self):
         self.planted("the key is found by its one fixed tag", (
@@ -7145,7 +7171,7 @@ class D332LockKeysTest(unittest.TestCase):
             ("[.privateKeyUsage, .userPresence]", "[.privateKeyUsage, .biometryCurrentSet]")))
 
     def test_the_whole_file_is_pinned(self):
-        for old, new in (("        if kept() != nil {\n            return true\n        }\n", ""),
+        for old, new in (("        let status = SecItemCopyMatching(search as CFDictionary, &found)\n", "        let status = errSecItemNotFound\n"),
                          ("final class StarEnclaveLockKey", "final class StarEnclaveLockkey")):
             with self.subTest(new=new):
                 self.assertIn(self.PIN, self.found(old, new))
@@ -7158,7 +7184,8 @@ class D332LockKeysTest(unittest.TestCase):
         # the liaison's Q3: the software key is the test target's alone; an app file that makes one fails
         app = "iosApp/StarApp/ShellView.swift"
         for line in ("let soft = SecKeyCreateRandomKey([:] as CFDictionary, nil)\n", "let kind = kSecClassKey\n",
-                     "let again = StarEnclaveLockKey()\n"):
+                     "let again = StarEnclaveLockKey()\n", "let provider: StarLockKeyProvider? = nil\n",  # R3's L4 on #282
+                     "let read: StarLockKeyRead? = nil\n"):
             with self.subTest(line=line):
                 files = self.files()
                 files[app] = files[app] + "\n" + line
@@ -7172,7 +7199,7 @@ class D332LockKeysTest(unittest.TestCase):
         tests = self.files()["iosApp/StarAppTests/StarLockKeysTests.swift"]
         for name in ("testTheDataKeyRoundTrips", "testEachSealIsFresh", "testAnotherKeyOpensNothing", "testATamperedSealOpensNothing",
                      "testAKeyThatIsGoneOpensNothing", "testTheAlgorithmIsTheOneTheKeyTakes", "testTheEnclaveKeyIsTheEnclavesOrSealsNothing",
-                     "testMakingAndOpeningRefuseTheMainThread", "testMakingAndOpeningWorkOffTheMainThread"):
+                     "testMakingAndOpeningRefuseTheMainThread", "testMakingAndOpeningWorkOffTheMainThread", "testOnlyNotFoundIsAbsent"):
             with self.subTest(name=name):
                 self.assertIn(f"func {name}()", tests)
         for soft in ("XCTSkip", "XCTExpectFailure", "#if"):

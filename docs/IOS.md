@@ -283,7 +283,10 @@ Failed (HANDOFF "Report for each PR").
   I5f's) and I5f the app lock with LocalAuthentication (Q6), in three parts: I5f1 the Secure Enclave key (D-332), I5f2
   the lock's logic lifted to commonMain with the key per platform, I5f3 the prompt, the one usage text and the switch.
   Conditions on I5f2 (D-332): makeKey is called only under the graph's accountLock, off the main thread, at one call site a
-  gate rule pins, with a test; the launch wipe after a reinstall deletes the lock key too, with a test. Before the first
+  gate rule pins, with a test; no caller waits on the main thread for makeKey or unwrap (no semaphore, DispatchGroup.wait
+  or the like), only a callback or async (R3's L2); the launch wipe after a reinstall deletes the lock key too, with a
+  test; if DEVICE-ROUND 7.6 finds wrap returns nil while the phone is locked, I5f2 keeps the public key itself, with a
+  record and a test (R3's M2). Before the first
   TestFlight build (I18): read SecKey.h's comments on both ECIES variants, until then **Unverified** (section 9, item 16).
 - **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes). I6 is D-325: the store, the verifier through `SignatureVerifier` and the launch and foreground update, not wired yet (the step that first builds `IosAppGraph` from Swift wires them); no background run while Q5 is open.
 - **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML. I7a is D-340 (tokens, the type scale and the fonts); I7b is D-341 (the components); I7c is D-342 (the wording catalogue, generated from the Android XML).
