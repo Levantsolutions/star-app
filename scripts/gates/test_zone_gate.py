@@ -197,16 +197,26 @@ class D371ZoneLookupTest(unittest.TestCase):
         self.assertNotEqual(0, status, out)
         self.assertIn("Probe.kt:3: a school zone named outside the rule", out)
 
-    def test_the_default_zone_pins_live_in_test_sets_alone(self):
-        # R3 on #293: the tests that pin a missing zone to the device's set the default zone; a test set is no shipped
-        # source, so the rule does not read them, and the names they use are on D-316's list for them.
-        for r in ("shared/src/androidUnitTest/kotlin/com/starucation/core/platform/SchoolZoneDefaultTest.kt",
-                  "shared/src/iosTest/kotlin/com/starucation/core/platform/SchoolZoneDefaultIosTest.kt"):
-            with self.subTest(r=r):
-                self.assertFalse(common.shipped_source(r, {"shared"}))
-                self.assertIn("setDefault", common.read_text(common.ROOT / r))
-                self.assertIn("finally {", common.read_text(common.ROOT / r))
-        self.assertTrue({"Foundation.defaultTimeZone", "Foundation.setDefaultTimeZone", "Foundation.systemTimeZone"} <= privacy_gate.IOS_PLATFORM_NAMES)
+    def test_only_the_jvm_pin_sets_the_default_zone(self):
+        # R3 on #293 and the liaison's fallback after run 53215930157 (H2): the iOS checks that set a default zone are
+        # gone, and the three names they needed are off D-316's list again, so an iOS test that sets one fails.
+        jvm = "shared/src/androidUnitTest/kotlin/com/starucation/core/platform/SchoolZoneDefaultTest.kt"
+        self.assertFalse(common.shipped_source(jvm, {"shared"}))
+        self.assertIn("TimeZone.setDefault(TimeZone.getTimeZone(\"Asia/Qatar\"))", common.read_text(common.ROOT / jvm))
+        self.assertIn("finally {", common.read_text(common.ROOT / jvm))
+        ios = "shared/src/iosTest/kotlin/com/starucation/core/platform/SchoolZoneDefaultIosTest.kt"
+        self.assertNotIn("setDefaultTimeZone", common.read_text(common.ROOT / ios))
+        self.assertFalse({"Foundation.defaultTimeZone", "Foundation.setDefaultTimeZone", "Foundation.systemTimeZone"}
+                         & privacy_gate.IOS_PLATFORM_NAMES)
+        self.assertIn("Foundation.knownTimeZoneNames", privacy_gate.IOS_PLATFORM_NAMES)
+        plain = lambda text: privacy_gate.unwrap_names(privacy_gate.code_only(text))[1]
+        for name in ("setDefaultTimeZone", "defaultTimeZone", "systemTimeZone"):
+            with self.subTest(name=name):
+                found = privacy_gate.kotlin_platform_problems(
+                    "shared/src/iosTest/kotlin/com/starucation/core/platform/ProbeTest.kt",
+                    plain(f"package com.starucation.core.platform\n\nimport platform.Foundation.{name}\n"))
+                self.assertTrue(found)
+                self.assertIn(f"platform.Foundation.{name}", found[0])
 
     def test_the_apps_swift_looks_up_no_zone(self):
         app = "iosApp/StarApp/StarToday.swift"
