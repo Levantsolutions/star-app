@@ -578,21 +578,40 @@ class ScreenshotPairsTest(unittest.TestCase):
                                   timeout=30)
             return done.returncode, done.stdout + done.stderr
 
-    def test_the_pair_check_is_one_shell_argument(self):
-        # D-350 (run 53127855493): the check is `python3 -c '...'`, so a single quote anywhere in its code, a comment's
-        # apostrophe too, ends the shell's argument and the job fails on a syntax error after every test has passed
-        code = pair_check_code()
-        self.assertNotIn("'", code, "a single quote in the pair check ends its python3 -c argument")
-        planted = SCRIPT.replace("    # images the wall clock draws,", "    # the render tests' images the wall clock draws,", 1)
-        self.assertNotEqual(SCRIPT, planted)
-        self.assertIn("'", planted[planted.index("clock_dependent = {"):planted.index("no_language = {")])
+    @staticmethod
+    def shell_python_bodies(script: str) -> list:
+        """Each `python3 -c '...'` program in [script]: from the line that ends `python3 -c '` to the next line that
+        starts with `'`, where the shell closes it (D-350)."""
+        return re.findall(r"python3 -c '\n(.*?)\n'", script, re.S)
+
+    @staticmethod
+    def bash_reads(text: str) -> int:
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder, "ci.sh")
+            script.write_text(text, encoding="utf-8")
+            return subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, timeout=30).returncode
+
+    def test_each_shell_python_program_is_one_argument(self):
+        # D-350 (run 53127855493): each program is `python3 -c '...'`, so a single quote anywhere in it, a comment's
+        # apostrophe too, ends the shell's argument; ci.sh had never been syntax-checked before
+        bodies = self.shell_python_bodies(SCRIPT)
+        self.assertEqual(5, len(bodies))  # the simulator, the toolchain, the two test counts, the pair check
+        self.assertIn(pair_check_code(), bodies)
+        for body in bodies:
+            with self.subTest(body=body.strip().splitlines()[0][:60]):
+                self.assertNotIn("'", body, "a single quote in a python3 -c program ends its shell argument")
+        # (b) the general guard: bash reads the real script
         done = subprocess.run(["bash", "-n", str(ROOT / "iosApp/ci.sh")], capture_output=True, text=True, timeout=30)
         self.assertEqual(0, done.returncode, done.stderr)
-        with tempfile.TemporaryDirectory() as folder:
-            broken = Path(folder, "ci.sh")
-            broken.write_text(planted, encoding="utf-8")
-            done = subprocess.run(["bash", "-n", str(broken)], capture_output=True, text=True, timeout=30)
-            self.assertNotEqual(0, done.returncode, "bash -n reads an apostrophe in the check as the end of its argument")
+        # Planted: one apostrophe (bash and the check both refuse it), and two in one program, which pair up so bash
+        # reads the script while the program is cut short (R2): the check alone catches that one
+        one = SCRIPT.replace("    # images the wall clock draws,", "    # the render tests' images the wall clock draws,", 1)
+        two = SCRIPT.replace("    # images the wall clock draws,", "    # the tests' images the wall clock's draws,", 1)
+        for name, planted, bash_passes in (("one apostrophe", one, False), ("two apostrophes", two, True)):
+            with self.subTest(plant=name):
+                self.assertNotEqual(SCRIPT, planted)
+                self.assertTrue(any("'" in body for body in self.shell_python_bodies(planted)), name)
+                self.assertEqual(bash_passes, self.bash_reads(planted) == 0, name)
 
     def test_the_script_holds_the_export_and_the_check(self):
         self.assertEqual(1, SCRIPT.count(ci_gate.IOS_CI_ATTACHMENTS))
