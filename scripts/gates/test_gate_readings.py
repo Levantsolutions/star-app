@@ -7279,7 +7279,9 @@ class D333LockLayerTest(unittest.TestCase):
             ("        return status == errSecSuccess ? bytes : nil", "        return bytes"),
             ("            dataKey?.resetBytes(in: 0 ..< held)\n", ""),
             ("        guard provider.makeKey(), var made = StarLockLayer.randomKey() else {",
-             "        guard var made = StarLockLayer.randomKey() else {")))
+             "        guard var made = StarLockLayer.randomKey() else {"),
+            ("        guard let wrapped = provider.wrap(made) else {\n            StarLockLayer.zero(&made)\n",
+             "        guard let wrapped = provider.wrap(made) else {\n")))
         # the liaison's condition 3 on the wipe: a delete query without the tag
         self.planted(manifest_gate.ios_lock_problems, self.ios(), self.LOCK, "the key is found by its one fixed tag", (
             ("SecItemDelete(query() as CFDictionary)", "SecItemDelete([kSecClass: kSecClassKey] as CFDictionary)"),))
@@ -7290,7 +7292,8 @@ class D333LockLayerTest(unittest.TestCase):
             ("return stores && key }", "return stores }"),
             ("{ let stores = StarSecureStore.clearAll(); let key = StarEnclaveLockKey().delete(); return stores && key }",
              "{ StarSecureStore.clearAll() && StarEnclaveLockKey().delete() }"),
-            ("        guard wipe() else {\n            return\n        }\n", "        _ = wipe()\n")))
+            ("        guard wipe() else {\n            return\n        }\n", "        _ = wipe()\n"),
+            ("    static func clearAll() -> Bool {", "    static let spare = StarEnclaveLockKey.self\n    static func clearAll() -> Bool {")))
         # the same call anywhere else is a key named outside LockKeys.swift (#282's L4)
         ios = self.ios()
         ios[self.SHELL] = ios[self.SHELL] + "\nlet gone = StarEnclaveLockKey().delete()\n"
@@ -7308,9 +7311,12 @@ class D333LockLayerTest(unittest.TestCase):
             ("lockScope.launch { accountLock.withLock { layer.makeKey() } }", "lockScope.launch { layer.makeKey() }"),
             ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }",
              "fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }\n"
-             "    fun prepareAndWait() = kotlinx.coroutines.runBlocking { prepareLockKey()?.join() }")))
+             "    fun prepareAndWait() = kotlinx.coroutines.runBlocking { prepareLockKey()?.join() }"),
+            ("CoroutineScope(SupervisorJob() + lockRun.background)", "CoroutineScope(SupervisorJob() + Dispatchers.Default)"),
+            ("private val accountLock: PlatformLock = lockRun.lock", "private val accountLock: PlatformLock = platformLock()")))
         self.planted(manifest_gate.ios_lock_call_site_problems, self.kotlin(), manifest_gate.IOS_LOCK_LAYER_FILE, rule, (
-            ("val background: CoroutineDispatcher = Dispatchers.Default,", "val background: CoroutineDispatcher = Dispatchers.Main,"),))
+            ("val background: CoroutineDispatcher = Dispatchers.Default,", "val background: CoroutineDispatcher = Dispatchers.Main,"),
+            ("val background: CoroutineDispatcher = Dispatchers.Default,", "val background: CoroutineDispatcher = Dispatchers.IO,")))
         kotlin = self.kotlin()
         other = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosOfflineStore.kt"
         kotlin[other] = kotlin[other] + "\ninternal fun early(layer: LockLayerSeam) = layer.makeKey()\n"
