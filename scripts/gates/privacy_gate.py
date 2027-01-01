@@ -1470,6 +1470,8 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-353: the Appearance sheet (I9c2b)
+    "AccountKeyHashes", "DisplaySizeLine", "DisplaySizesKt", "DynamicTypeSize", "EnvironmentKey", "EnvironmentValues", "PresentationDetent", "_looks", "accessibility1", "accessibility2", "accessibility3", "accessibility4", "accessibility5", "displaySizeKey", "displaySizeNameOf", "dynamicTypeSize", "keptLines", "keptText", "large", "light", "newValue", "parseDisplaySizes", "personKey", "pickedSize", "preferredColorScheme", "presentationDetents", "rewriteDisplaySizes", "sheet", "small", "writeDisplaySizes", "xLarge", "xSmall", "xxLarge", "xxxLarge",
     # D-352: the kit choices and the family tile (I9c2a)
     "Capsule", "ViewThatFits", "_twoLines", "ignore", "indices", "lineLimit", "minimumScaleFactor", "resizable", "scaledToFit", "strokeBorder", "topLeading",
     # D-351: More > Language (I9c1)
@@ -1617,6 +1619,18 @@ SWIFT_FILE_ONLY = {
                                                 "headline", "subheadline", "footnote", "caption", "regular", "medium",
                                                 "semibold", "bold", "heavy", "largeTitle", "caption2",
                                                 "light", "thin", "ultraLight", "black"}),
+}
+# D-353: three names the type scale keeps for its weights are another SDK type's cases: a text size, a sheet's height
+# and a colour scheme. Each passes only after its own type's name, written exactly, in the one file that needs it.
+SWIFT_STYLE_NAMES_ELSEWHERE = {
+    ("iosApp/StarApp/StarAppearance.swift", "DynamicTypeSize", "medium"),
+    ("iosApp/StarApp/StarAppearance.swift", "ColorScheme", "light"),
+    ("iosApp/StarApp/StarDemoShell.swift", "PresentationDetent", "medium"),
+}
+# D-353 (R2's L4 on #287): a name allowed as one exact text in one file alone: the one environment value's accessor.
+# The name passes only where that text starts; any other use of it, in that file or another, fails.
+SWIFT_EXACT_TEXT_NAMES = {
+    ("iosApp/StarApp/StarAppearance.swift", "get", "get { self[StarThemeKey.self] }"),
 }
 SWIFT_TOKEN_FILE = "iosApp/StarApp/StarTokens.swift"
 # D-321's cover, pinned whole in ShellView.swift (manifest_gate.IOS_COVER), draws the wordmark in the system's large
@@ -1813,6 +1827,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-353: the Appearance sheet (I9c2b)
+    "StarAppearanceApplied", "StarAppearanceButton", "StarAppearanceContent", "StarAppearanceHold", "StarAppearanceKeep", "StarAppearanceKeeping", "StarAppearanceOrder", "StarAppearancePreview", "StarAppearanceView", "StarDarkMode", "StarDisplaySize", "StarSectionTitle", "StarSizeBook", "StarThemeChips", "StarThemeKey",
     # D-352: the kit choices and the family tile (I9c2a)
     "StarChip", "StarCountBadge", "StarSegment", "StarSegmentFace", "StarSegmentedChoice", "StarSymbols", "StarTile",
     # D-351: More > Language (I9c1)
@@ -1831,20 +1847,44 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
-    "StarTile": frozenset({"accent", "body", "onTap", "region", "scheme", "spoken", "symbol", "tileWords", "twoLines", "waiting", "waitingWords",}),  # D-352: the kit choices and the family tile (I9c2a)
+    "StarAppearanceContent": frozenset({"body", "chosenTheme", "hold", "region", "scheme", "shown", "sizeKey",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarThemeKey": frozenset({"defaultValue",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarThemeChips": frozenset({"body", "chosen", "onPick", "shown",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarSizeBook": frozenset({"cannotTell", "kept",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarSectionTitle": frozenset({"body", "chosenTheme", "region", "scheme", "words",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarDisplaySize": frozenset({"sizeDefault", "sizeExtraLarge", "sizeLarge", "sizeSmall", "steps",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarDarkMode": frozenset({"alwaysDark", "alwaysLight", "samePhone",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarAppearanceView": frozenset({"body", "chosenTheme", "hold", "modeName", "region", "scheme", "shown", "sizeKey", "sizeName", "themeName",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarAppearancePreview": frozenset({"body", "chosenTheme", "region", "scheme", "shown",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarAppearanceOrder": frozenset({"modeLabels", "modePlace", "modes", "sizeLabels", "sizePlace", "sizes", "stepped", "themes", "typeSizes",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarAppearanceKeeping": frozenset({"keepMode", "keepSizes", "keepTheme",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarAppearanceKeep": frozenset({"keepMode", "keepSizes", "keepTheme", "mode", "modeTag", "readMode", "readSizes", "readTheme", "sizeKey", "sizeNamed", "sizeTag", "sizes", "theme", "themeTag",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarAppearanceHold": frozenset({"book", "chooseMode", "chooseSize", "chooseTheme", "current", "keeping", "mode", "onPhone", "scheme", "sizeFor", "theme", "untouched",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarAppearanceButton": frozenset({"body", "chosenTheme", "onTap", "region", "scheme", "shown",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarAppearanceApplied": frozenset({"body", "hold", "phoneSize", "sizeKey",}),  # D-353: the Appearance sheet (I9c2b)
+    "EnvironmentValues": frozenset({"starTheme",}),  # D-353: the Appearance sheet (I9c2b)
+    "StarTile": frozenset({"baseLines", "chosenTheme", "readableFloor",  # D-353: the Appearance sheet (I9c2b)
+        "accent", "body", "onTap", "region", "scheme", "spoken", "symbol", "tileWords", "twoLines", "waiting", "waitingWords",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarSymbols": frozenset({"check", "homework", "palette",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarSegmentedChoice": frozenset({"body", "chosen", "labels", "onPick",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarSegmentFace": frozenset({"body", "look", "on", "oneLine", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
-    "StarSegment": frozenset({"body", "on", "onTap", "region", "scheme", "sizing", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
-    "StarCountBadge": frozenset({"body", "onColour", "region", "scheme", "tally",}),  # D-352: the kit choices and the family tile (I9c2a)
-    "StarChip": frozenset({"body", "chosen", "onTap", "region", "scheme", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
-    "StarLanguageView": frozenset({"body", "hold", "keyWords", "onBack", "region", "rowKeys", "rowLanguage", "rowWords", "scheme", "school", "shown", "summary",}),  # D-351: More > Language
+    "StarSegment": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "on", "onTap", "region", "scheme", "sizing", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
+    "StarCountBadge": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "onColour", "region", "scheme", "tally",}),  # D-352: the kit choices and the family tile (I9c2a)
+    "StarChip": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "chosen", "onTap", "region", "scheme", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
+    "StarLanguageView": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "hold", "keyWords", "onBack", "region", "rowKeys", "rowLanguage", "rowWords", "scheme", "school", "shown", "summary",}),  # D-351: More > Language
     "StarLanguageKeep": frozenset({"keep", "onPhone", "reading",}),  # D-351: More > Language
     "StarLanguageHold": frozenset({"choose", "demoSchoolChanged", "demoShown", "keeping", "onPhone", "phoneFollowedAt", "picked", "rowInUse",}),  # D-351: More > Language
-    "StarLanguageChoiceRow": frozenset({"body", "markColor", "marked", "onTap", "region", "scheme", "words",}),  # D-351: More > Language
-    "ShellCover": frozenset({"body",}),
+    "StarLanguageChoiceRow": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "marked", "onTap", "region", "scheme", "words",}),  # D-351: More > Language
+    "ShellCover": frozenset({"looks", "phone",  # D-353: the Appearance sheet (I9c2b)
+        "body",}),
     "ShellRoot": frozenset({"body", "phase",}),
-    "ShellView": frozenset({"demoSchoolKey", "tongue",  # D-351: More > Language
+    "ShellView": frozenset({"looks", "sizeKey",  # D-353: the Appearance sheet (I9c2b)
+        "demoSchoolKey", "tongue",  # D-351: More > Language
         "body", "sample", "scheme", "state",}),
     "ShellWordmark": frozenset({"amount", "body", "colors", "sample", "wordmark",}),
     "StarAccentColors": frozenset({"soft", "solid", "strong",}),
@@ -1852,7 +1892,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                               "pinkAccent", "purpleAccent", "redAccent", "skyAccent", "slateAccent", "tealAccent",}),
     "StarApp": frozenset({"body", "phase",}),  # D-334: the app's aggregate phase, for the config run
     "StarAppState": frozenset({"app", "ending", "marketingVersion", "pickerSchool", "screen", "stop",}),
-    "StarCardFrame": frozenset({"body", "friendly", "region", "scheme",}),
+    "StarCardFrame": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "friendly", "region", "scheme",}),
     "StarColorSet": frozenset({"action", "actionBorder", "actionHover", "actionInk", "actionPressed", "actionSoft",
                                "actionText", "brandOrange", "brandOrangeHover", "canvas", "coral", "coralBorder",
                                "coralSurface", "darkSet", "divider", "emerald", "emeraldBorder", "emeraldSurface",
@@ -1878,39 +1919,51 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),  # D-332: the provider's contract
     "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "lockOpen", "lockSeal", "madeKey",
                                      "put", "read", "reading", "symmetric", "utf8Words", "writeOptions",}),  # D-330: the offline copy's files
-    "StarDemoLine": frozenset({"app", "body", "region", "roleName", "scheme", "shown",}),
+    "StarDemoLine": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "app", "body", "region", "roleName", "scheme", "shown",}),
     "StarDemoPicker": frozenset({"hold",  # D-351: More > Language
         "app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
-    "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
+    "StarDemoPickerPage": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
                                      "shown", "wasReset",}),
-    "StarDemoRoleStep": frozenset({"app", "body", "chosenSchool", "region", "roleKey", "scheme", "shown", "wasReset",}),
-    "StarDemoShell": frozenset({"hold",  # D-351: More > Language
+    "StarDemoRoleStep": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "app", "body", "chosenSchool", "region", "roleKey", "scheme", "shown", "wasReset",}),
+    "StarDemoShell": frozenset({"looks",  # D-353: the Appearance sheet (I9c2b)
+        "hold",  # D-351: More > Language
         "app", "body", "held",}),
     "StarDirection": frozenset({"plain", "resolved",}),
-    "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
+    "StarEmptyState": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "detail", "friendly", "region", "scheme", "title",}),
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "once", "refusal", "retryWords", "words",}),
     "StarFieldKind": frozenset({"accountName", "existingPassword", "freeText", "freshPassword", "privateText",
                                 "signInCode",}),
     "StarFonts": frozenset({"arabicName", "face", "familyName", "lines", "naturalLine", "ready", "register",
                             "uiName",}),
     "StarLanguage": frozenset({"arabic", "english", "french", "german", "school",}),
-    "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
+    "StarListRow": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
     "StarLook": frozenset({"chosenFill",  # D-352: the kit choices
         "accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
     "StarMark": frozenset({"across", "body",}),
-    "StarMoreView": frozenset({"languageNote", "onLanguage",  # D-351: More > Language
+    "StarMoreView": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "languageNote", "onLanguage",  # D-351: More > Language
         "body", "entered", "onOpen", "region", "scheme", "shell", "shown",}),
     "StarNothingWaitingPicture": frozenset({"across", "body",}),
-    "StarNotice": frozenset({"body", "friendly", "ownDirection", "region", "scheme", "shade", "symbol", "tone",
+    "StarNotice": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "friendly", "ownDirection", "region", "scheme", "shade", "symbol", "tone",
                              "words",}),
     "StarNotifications": frozenset({"follow", "listPart", "row",}),
-    "StarNotificationsView": frozenset({"body", "onOpen", "region", "scheme", "shell", "shown", "tick",}),
+    "StarNotificationsView": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "onOpen", "region", "scheme", "shell", "shown", "tick",}),
     "StarOneTry": frozenset({"attempt", "running",}),
     "StarPressStyle": frozenset({"makeBody",}),
-    "StarPrimaryButton": frozenset({"body", "brand", "enabled", "friendly", "onTap", "region", "scheme", "words",}),
-    "StarQuietButton": frozenset({"body", "enabled", "friendly", "onTap", "region", "scheme", "words",}),
+    "StarPrimaryButton": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "brand", "enabled", "friendly", "onTap", "region", "scheme", "words",}),
+    "StarQuietButton": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "enabled", "friendly", "onTap", "region", "scheme", "words",}),
     "StarRadius": frozenset({"lg", "md", "pill", "sm", "xl", "xxl", "xxxl",}),
-    "StarSecondaryButton": frozenset({"body", "friendly", "onTap", "region", "scheme", "words",}),
+    "StarSecondaryButton": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "friendly", "onTap", "region", "scheme", "words",}),
     "StarSecretEntry": frozenset({"concealed", "entry", "face", "fieldName", "ink", "kind", "makeCoordinator",
                                   "makeUIView", "typing", "updateUIView",}),
     "StarSecretKeeper": frozenset({"entry", "restoring", "sync", "textField", "textFieldDidBeginEditing",
@@ -1918,11 +1971,14 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                    "typing",}),
     "StarSecureStore": frozenset({"add", "clear", "clearAll", "delete", "gone", "prepare", "put", "query", "read",
                                   "reading", "servicePrefix", "store",}),  # D-330: add, add-only
-    "StarShellBarItem": frozenset({"body", "chosen", "onTap", "region", "scheme", "words",}),
-    "StarShellBell": frozenset({"body", "onTap", "region", "scheme", "shown", "spoken", "waiting",}),
+    "StarShellBarItem": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "chosen", "onTap", "region", "scheme", "words",}),
+    "StarShellBell": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "onTap", "region", "scheme", "shown", "spoken", "waiting",}),
     "StarShellEnd": frozenset({"shell", "watch",}),
     "StarShellNames": frozenset({"moduleName",}),
-    "StarShellPage": frozenset({"hold", "languageNote", "used",  # D-351: More > Language
+    "StarShellPage": frozenset({"appearanceOpen", "chosenTheme", "looks", "sizeKey", "typeSize",  # D-353: the Appearance sheet (I9c2b)
+        "hold", "languageNote", "used",  # D-351: More > Language
         "app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
     "StarShellState": frozenset({"ending", "shell", "tick",}),
     "StarShellTab": frozenset({"languageTab",  # D-351: More > Language
@@ -1932,7 +1988,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarSketch": frozenset({"disc", "mark", "markFolioLeft", "markFolioRight", "markOutline", "markStar",
                              "nothingWaiting", "outline", "sparkle",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
-    "StarStoreEntry": frozenset({"chosenLanguage",  # D-351: More > Language
+    "StarStoreEntry": frozenset({"chosenDarkMode", "chosenTheme", "displaySizes",  # D-353: the Appearance sheet (I9c2b)
+        "chosenLanguage",  # D-351: More > Language
         "appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
                                  "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey",
                                  "sessions", "offlineKey", "lockDataKey",}),  # D-330: the offline files' key; D-333: the lock's wrapped data key
@@ -1943,7 +2000,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTags": frozenset({"all", "amberTag", "blueTag", "cyanTag", "emeraldTag", "fuchsiaTag", "pair", "roseTag",
                            "tealTag", "violetTag",}),
     "StarText": frozenset({"aligned", "body", "layout", "look", "ownDirection", "paint", "scale", "which", "words",}),
-    "StarTextField": frozenset({"body", "contentKind", "entry", "fieldName", "friendly", "hideWords", "inPlain",
+    "StarTextField": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "contentKind", "entry", "fieldName", "friendly", "hideWords", "inPlain",
                                 "kind", "region", "revealed", "scheme", "showWords", "typing",}),
     "StarTextRole": frozenset({"bodyLarge", "bodyMedium", "bodySmall", "headlineMedium", "headlineSmall",
                                "labelLarge", "labelMedium", "labelSmall", "titleLarge", "titleMedium", "titleSmall",}),
@@ -1952,15 +2010,18 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarThemeAccentColors": frozenset({"brand", "brandHover", "brandSoft", "forDark", "onDarkMuted",}),
     "StarThemeName": frozenset({"classic", "graphite", "ocean", "plum",}),
     "StarThemes": frozenset({"accents", "defaultTheme",}),
-    "StarToastHost": frozenset({"body", "region", "scheme", "words",}),
+    "StarToastHost": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "region", "scheme", "words",}),
     "StarToday": frozenset({"chips", "comingUpPart", "joinedDetail", "monthsShort", "needsPart", "offlineWords",
                             "row", "section",}),
-    "StarTodayView": frozenset({"body", "onOpen", "region", "scheme", "shell", "showAll", "shown", "tick",}),
+    "StarTodayView": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
+        "body", "onOpen", "region", "scheme", "shell", "showAll", "shown", "tick",}),
     "StarTone": frozenset({"error", "info", "success", "warning",}),
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"badgeOverflow",  # D-352: the kit choices
+    "StarWordKey": frozenset({"appearance", "appearancePreview", "appearancePreviewText", "appearanceTheme", "coloursDark", "coloursLight", "coloursMode", "coloursSystem", "displayDefault", "displayExtraLarge", "displayLarge", "displaySize", "displaySizeNote", "displaySmall", "moduleHomework", "themeClassic", "themeGraphite", "themeOcean", "themePlum",  # D-353: the Appearance sheet (I9c2b)
+        "badgeOverflow",  # D-352: the kit choices
         "languageAr", "languageDe", "languageEn", "languageFr", "languageNote", "languageSystem", "settingsLanguage",  # D-351: More > Language
         "attendanceTryAgain", "brandWordmark", "cdBack", "cdNotifications", "dateDayMonthYear",
                               "demoBadge", "demoChooseRole", "demoChooseSchool", "demoEnd", "demoIntro", "demoReset",
@@ -1983,10 +2044,12 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-353: the Appearance sheet (I9c2b)
+    "book", "by", "column", "labels", "lines", "loaded", "looks", "minScale", "mode", "modes", "phone", "step", "tag", "textScale", "themes", "under",
     # D-352: the kit choices and the family tile (I9c2a)
     "colours", "deep", "edge", "icon", "onPick", "other", "picks", "said", "slot", "slots", "titled", "waiting", "waitingSaid",
     # D-351: More > Language (I9c1)
-    "appShown", "dayAccents", "hold", "inDemoOf", "keeping", "named", "nightAccents", "ring", "schoolKey", "talk", "verdict",
+    "appShown", "hold", "inDemoOf", "keeping", "named", "ring", "schoolKey", "talk", "verdict",
     "above", "accent", "added", "after", "amber", "amount", "app", "appPattern", "appWords", "arabic", "asInfo",
     "asked", "at", "axis", "base", "before", "bytes", "called", "caret", "change", "child", "chosen", "chosenSchool",
     "cleared", "closed", "closer", "code", "colors", "configuration", "content", "context", "core", "corner",
@@ -2268,6 +2331,35 @@ def _swift_init_callee(code: str, start: int, end: int) -> str | None:
     return callee.group(1) if callee else None
 
 
+# D-353 (the liaison's ruling Q3): the chosen colour theme reaches every view that builds a look through one
+# environment value of the app's own, declared in StarAppearance.swift's one extension of EnvironmentValues and read as
+# the key path `\\.starTheme`; no other file extends EnvironmentValues, and no other value is the app's.
+SWIFT_APP_ENVIRONMENT = frozenset({"starTheme"})
+SWIFT_APP_ENVIRONMENT_HOME = "iosApp/StarApp/StarAppearance.swift"
+
+
+def swift_environment_problems(r: str, code: str) -> list:
+    """[r]'s extensions of EnvironmentValues (D-353): only in its home, once, declaring the listed value alone."""
+    out = []
+    found = list(re.finditer(r"(?<![\w.])extension\s+(?:SwiftUI\s*\.\s*)?EnvironmentValues\b", code))
+    if found and (r != SWIFT_APP_ENVIRONMENT_HOME or len(found) != 1):
+        out.append(f"{r}: extends EnvironmentValues; the app's one environment value is starTheme, in "
+                   f"{SWIFT_APP_ENVIRONMENT_HOME} alone (D-353)")
+    if r == SWIFT_APP_ENVIRONMENT_HOME and found:
+        body = code[found[0].end():]
+        depth, end = 0, 0
+        for k, c in enumerate(body):
+            depth += {"{": 1, "}": -1}.get(c, 0)
+            if c == "}" and depth == 0:
+                end = k
+                break
+        declared = set(re.findall(r"(?<![\w.])var\s+`?(\w+)", body[:end]))
+        if declared != set(SWIFT_APP_ENVIRONMENT):
+            out.append(f"{r}: the extension of EnvironmentValues declares {sorted(declared)}, not the listed "
+                       f"{sorted(SWIFT_APP_ENVIRONMENT)} (D-353)")
+    return out
+
+
 def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES) -> list:
     """The app's Swift file [r]: every name in its code outside the closed list (D-319), and every name it declares
     that [names] (types, members, locals) does not hold. A `#name` is judged whole; a backtick name is a name, never
@@ -2280,7 +2372,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         members = {t: frozenset(members) for t in types}
     code = swift_code_text(source)
     spans = _swift_scopes(code)
-    out = []
+    out = swift_environment_problems(r, code)
 
     def report(at: int, text: str) -> None:
         out.append(f"{r}:{code.count(chr(10), 0, at) + 1}: {text}")
@@ -2335,6 +2427,11 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                        f"D-348)")
         elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in extra_api or name in SWIFT_FILE_API.get(r, ()):  # imports: their rule
             ok = True
+        elif any(r == home and name == word and code.startswith(text, m.start())
+                 for home, word, text in SWIFT_EXACT_TEXT_NAMES):
+            ok = True  # D-353 (R2's L4 on #287): the one exact text, in its one file
+        elif after_dot and before.endswith("\\.") and name in SWIFT_APP_ENVIRONMENT:
+            ok = True  # D-353: the app's one environment value, read as a key path (\\.starTheme)
         elif after_dot:
             receiver = re.search(r"(?<![\w$])`?([A-Za-z_]\w*)`?\s*\.$", before)
             if not receiver and re.search(r"\)\s*\.$", before):  # a call's result: an app type's initialiser only
@@ -2370,7 +2467,9 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                                and code.startswith(after, m.end())
                                for before, label, after in SWIFT_SDK_LABELS.get(r, frozenset()))
         if ok and any(name in only and r != where for where, only in SWIFT_FILE_ONLY.items()) \
-                and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE and _swift_in_cover(code, m.start())):
+                and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE and _swift_in_cover(code, m.start())) \
+                and not any(r == home and name == case and re.search(r"(?<![\w.])" + kind + r"\.$", before)
+                            for home, kind, case in SWIFT_STYLE_NAMES_ELSEWHERE):
             ok = False  # #259 review: a name one file alone may use
         if ok and name == "Color" and r != SWIFT_TOKEN_FILE and SWIFT_COLOR_MADE.match(code, m.end()):
             ok = False  # R2 L1: a colour is made in the token file alone

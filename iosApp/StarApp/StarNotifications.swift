@@ -14,12 +14,13 @@ struct StarNotificationsView: View {
     let onOpen: (Module) -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
         let here: IosShell = shell
         let words: StarLanguage? = shown
         let family: Bool = here.familyFace
-        let look: StarLook = StarLook.reading(scheme, region, friendly: family)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: family, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let list: NotificationsFrame = here.notifications()
         let say: (Words) -> String = { given in StarWords.resolve(given, shown: words, place: region) }
@@ -139,12 +140,13 @@ struct StarMoreView: View {
     @State private var entered = ""
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.starTheme) private var chosenTheme
 
     var body: some View {
         let here: IosShell = shell
         let words: StarLanguage? = shown
         let family: Bool = here.familyFace
-        let look: StarLook = StarLook.reading(scheme, region, friendly: family)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: family, theme: chosenTheme)
         let colors: StarColorSet = look.colors
         let shownRows: [Module] = here.moreRows(typed: entered) { module in StarShellNames.moduleName(module, words) }
         ScrollView {
