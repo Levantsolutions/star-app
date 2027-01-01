@@ -310,15 +310,27 @@ and let VoiceOver read the app's card, or focus the cover while the app is inact
 as a word. As recorded, it may spell the all-caps STARUCATION letter by letter; report which it does. If it spells it,
 a spoken form on both platforms is a decision for then (D-328). In Arabic it reads ستاريوكيشن.
 
-### 7.5 The offline copy's files are protected while the phone is locked (D-330)
-Phone: an iPhone with a passcode set. First run the app tests on the phone:
+### 7.5 The offline copy's files are protected (D-330; R3's D-L2 on #278)
+Phone: an iPhone with a passcode set. Run the app tests on the phone:
 `testEachFileIsProtectedAndTheFolderIsOutOfBackup` must pass. Its device-only half reads each file's class and
-expects `FileProtectionType.complete`. Then, with a demo account's offline copy written, lock the phone and wait a
-minute. Read the files in `Library/Application Support/offline` from a connected Mac: Xcode's Devices window,
-Download Container.
-Expected:
-- each `offline-` file reads `NSFileProtectionComplete`;
-- while the phone is locked, the files' contents cannot be read;
-- the app, opened after the unlock, still has its copy.
+expects `FileProtectionType.complete`; this test is the class check. Then, with a demo account's offline copy
+written, lock the phone, wait a minute and unlock it.
+Expected: the app, opened after the unlock, still shows its copy. As recorded, Xcode's Download Container does not
+show a file's class, and a file's being unreadable while the phone is locked cannot be observed without a jailbreak,
+so neither is asked here.
 
 The simulator reports no protection class (nil in run 53101320387), so only the write's options are checked there.
+
+### 7.6 The app lock's key opens only after the prompt (D-332)
+Phone: an iPhone with a passcode, and Face ID or Touch ID set up. Run the app tests on the phone:
+`testTheEnclaveKeyIsTheEnclavesOrSealsNothing` must take its "made" branch. Then, with a demo account signed in and the
+lock on, lock the phone itself and let a background save seal the data key (R3's M2 on #282): report whether wrap returns
+nil while the phone is locked. The unlock steps below run only after I5f3 adds `NSFaceIDUsageDescription`; until then
+unwrap is unreachable on a device build (R3's L3). Then, once I5f2 uses the key, lock the app and unlock it.
+Expected:
+- the system's prompt appears, and the data key opens only after it;
+- cancelling the prompt opens nothing and offers signing in again;
+- when the passcode is removed the key goes: unwrap returns nil, and the app asks to sign in; after a passcode is set
+  again, the old data key still does not open.
+This also settles whether decryption in the Secure Enclave needs `.privateKeyUsage` (Unverified): if the unwrap fails
+with the key present, report the error text.
