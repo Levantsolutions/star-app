@@ -94,9 +94,10 @@ import com.starucation.app.ui.screens.LanguageChoice
  */
 class MainActivity : FragmentActivity() {
     /**
-     * Made from this activity's own application. The default factory goes through lifecycle's process-wide
+     * Made from this activity's own application. The default factory goes through lifecycle's (2.9.4) process-wide
      * AndroidViewModelFactory.getInstance(application), which keeps the first application it was given; a phone has one,
      * but a test JVM makes one per test, so a later test's model read an earlier test's graph (run 53068840774, D-326).
+     * Not to be read before the activity is attached, as the initializer reads [application]: it is read from onCreate on.
      */
     private val vm: AppViewModel by viewModels { viewModelFactory { initializer { AppViewModel(application) } } }
     private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }

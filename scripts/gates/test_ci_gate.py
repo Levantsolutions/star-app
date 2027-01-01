@@ -487,6 +487,15 @@ class IosFilesTest(unittest.TestCase):
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
         self.assertEqual(SCRIPT, "".join(ci_gate.IOS_CI_SCRIPT_SOURCE))
 
+    def test_each_screenshot_notice_gives_its_sha256(self):
+        # D-329: the notice gives each screenshot's SHA-256 beside its size, so the log alone shows whether two images
+        # are the same; macOS's own shasum, no new action, network call or artifact
+        line = """  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"\n"""
+        self.assertEqual(1, SCRIPT.count(line))
+        self.assertEqual([], ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT))
+        self.assertTrue(any("must be, as pinned, the whole script" in p
+                            for p in ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace(line, line.replace(", sha256 $(shasum -a 256 \"$shot\" | cut -d' ' -f1)", "")))))
+
     def test_through_main(self):
         for path, text in {"iosApp/tools/release": "xcrun altool --upload-app -f a.ipa\n",
                            "iosApp/tools/up.py": "import os\nos.system('xcrun altool --upload-app')\n",

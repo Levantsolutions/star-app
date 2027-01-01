@@ -302,7 +302,7 @@ IOS_CI_SCRIPT_SOURCE = (
     "# Nothing here leaves the runner but the job's own artifact.\n"
     'set -euo pipefail\n'
     '# Review reads this run through the API, which serves annotations but not logs or artifacts here (the liaison,\n'
-    '# 29 Dec 2026), so what review needs is printed as `::notice::` lines too: test counts, versions, screenshot sizes.\n'
+    '# 29 Dec 2026), so what review needs is printed as `::notice::` lines too: test counts, versions, screenshot sizes and SHA-256s.\n'
     'notice() { echo "::notice title=$1::$2"; }\n'
     '\n'
     'out="$1"\n'
@@ -397,7 +397,7 @@ IOS_CI_SCRIPT_SOURCE = (
     'done\n'
     'xcrun simctl shutdown "$udid" || true\n'
     'for shot in "$out"/shell_*.png; do\n'
-    '  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes"\n'
+    '  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d\' \' -f1)"\n'
     'done\n'
 )
 # The #269 review's G-L1 (R3): a variable set for child processes, an evaluated or sourced text, a command named by a

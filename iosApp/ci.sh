@@ -6,7 +6,7 @@
 # Nothing here leaves the runner but the job's own artifact.
 set -euo pipefail
 # Review reads this run through the API, which serves annotations but not logs or artifacts here (the liaison,
-# 29 Dec 2026), so what review needs is printed as `::notice::` lines too: test counts, versions, screenshot sizes.
+# 29 Dec 2026), so what review needs is printed as `::notice::` lines too: test counts, versions, screenshot sizes and SHA-256s.
 notice() { echo "::notice title=$1::$2"; }
 
 out="$1"
@@ -101,5 +101,5 @@ for look in light dark; do
 done
 xcrun simctl shutdown "$udid" || true
 for shot in "$out"/shell_*.png; do
-  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes"
+  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes, sha256 $(shasum -a 256 "$shot" | cut -d' ' -f1)"
 done
