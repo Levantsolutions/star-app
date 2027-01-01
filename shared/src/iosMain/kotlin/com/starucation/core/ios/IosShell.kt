@@ -15,7 +15,10 @@ import com.starucation.core.state.monthNamesOf
 import com.starucation.core.state.savedAtParts
 import com.starucation.core.state.builtBottomBar
 import com.starucation.core.state.todayFrame
+import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
+import com.starucation.core.platform.SchoolClock
+import com.starucation.core.platform.schoolClockAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,14 +29,18 @@ import kotlinx.coroutines.cancel
  * Android's DemoShell holds one (MainActivity.kt:548-566). Swift reads Today as a [TodayFrame] and the bar's items,
  * and drives the model (a child chosen, a refresh) through [model]. [close] ends its work when the shell goes.
  */
-class IosShell internal constructor(source: SchoolDataSource, private val role: Role) {
+class IosShell internal constructor(source: SchoolDataSource, private val role: Role, clock: SchoolClock) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /**
      * The kill switches are none until the platform's verified config reaches the shell (I6's config is read at start
      * on iOS, not yet handed to the shell); the demo reads no school's data, so none applies to it (D-348).
      */
-    val model: ShellModel = ShellModel(source, scope, killSwitches = { KillSwitches.NONE }, onSignInAgain = {}, onUpdateRequired = {})
+    val model: ShellModel = ShellModel(
+        source, scope, killSwitches = { KillSwitches.NONE }, onSignInAgain = {}, onUpdateRequired = {},
+        // The app's one school clock (D-350): the greeting's hour, the shell's day and its "now" from the demo's own.
+        now = clock::nowMillis, hourOfDay = { clock.hourOfDay() }, schoolClock = clock,
+    )
 
     fun start() = model.start()
 
@@ -116,3 +123,24 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
  * Swift may not name `demo` (a member name of the secure store's).
  */
 val ScreenKind.isDemoShell: Boolean get() = this == ScreenKind.DEMO
+
+/**
+ * A school clock fixed at [atMillis] with the greeting's hour fixed at [hour] (D-350), for the render tests: every
+ * "now" is that instant, the greeting takes [hour] whatever the phone's zone, and a day, time or instant asked in the
+ * phone's zone is taken in UTC, so what the shell draws is the same on every run, on any simulator. The app never
+ * calls it: its clock reads the phone's zone, as before.
+ */
+fun fixedSchoolClock(atMillis: Long, hour: Int): SchoolClock {
+    val base = schoolClockAt { atMillis }
+    return object : SchoolClock {
+        override fun nowMillis(): Long = atMillis
+        override fun today(zone: String?): CalendarDate = base.today(zone ?: FIXED_ZONE)
+        override fun timeOfDay(zone: String?): String = base.timeOfDay(zone ?: FIXED_ZONE)
+        override fun hourOfDay(): Int = hour
+        override fun instantOf(zone: String?, day: CalendarDate, clock: String): String =
+            base.instantOf(zone ?: FIXED_ZONE, day, clock)
+    }
+}
+
+/** The zone a fixed clock reads in place of the phone's. */
+private const val FIXED_ZONE = "UTC"

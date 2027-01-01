@@ -99,13 +99,16 @@ same_by_design = {
     # no clock, so the two images must be the same: a difference means the app language leaked into the demo
     "demo_picker_river_light", "demo_picker_river_dark", "demo_picker_lycee_light", "demo_picker_lycee_dark",
     "demo_picker_arabic_light", "demo_picker_arabic_dark",
-}
-clock_dependent = {
-    # the demo shell draws in its school language (D-348), but its greeting follows the hour and its dates the day
-    # of the wall clock (ShellModel hourOfDay and schoolClock), so the two runs may differ: not compared, noted
+    # the demo shell draws in its school language (D-348) on the render tests' fixed clock and hour (D-350), so its
+    # two images must be the same too
     "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",
     "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
     "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",
+}
+clock_dependent = {
+    # images the wall clock draws, only noted: none since the demo shell runs on a fixed clock (D-350); the `*()` keeps
+    # it a set while it is empty, as `{}` would be a dict
+    *(),
 }
 no_language = {
     # images drawn in no language, allowed without an _en or _ar twin: none today

@@ -563,7 +563,7 @@ class ScreenshotPairsTest(unittest.TestCase):
     the job fails unless each en image has an ar twin with a different SHA-256 and at least one pair is found. The
     check itself is run here, as ci.sh holds it, on planted exports."""
 
-    def run_check(self, images: dict | None, manifest: list | None = None) -> tuple[int, str]:
+    def run_check(self, images: dict | None, manifest: list | None = None, code: str | None = None) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as folder:
             entries = []
             for i, (shown, data) in enumerate((images or {}).items()):
@@ -574,7 +574,8 @@ class ScreenshotPairsTest(unittest.TestCase):
             if images is not None or manifest is not None:
                 shaped = manifest if manifest is not None else [{"testIdentifier": "T/t()", "attachments": entries}]
                 Path(folder, "manifest.json").write_text(json.dumps(shaped), encoding="utf-8")
-            done = subprocess.run([sys.executable, "-c", pair_check_code(), folder], capture_output=True, text=True, timeout=30)
+            done = subprocess.run([sys.executable, "-c", code or pair_check_code(), folder], capture_output=True, text=True,
+                                  timeout=30)
             return done.returncode, done.stdout + done.stderr
 
     def test_the_script_holds_the_export_and_the_check(self):
@@ -611,11 +612,19 @@ class ScreenshotPairsTest(unittest.TestCase):
                          said.count("::notice title=Screenshot pair::"), said)
         self.assertIn("kit_dark: en sha256 ", said)
         self.assertIn("demo_picker_arabic_dark: the same by design, sha256 ", said)
-        self.assertIn("demo_shell_arabic-guardian_dark: not compared, the wall clock draws it", said)
-        # a clock-dependent pair that happens to match passes too: it is only noted
-        same_clock = dict(self.listed(), **{"demo_shell_river-student_dark_en": b"x", "demo_shell_river-student_dark_ar": b"x"})
-        code, said = self.run_check(same_clock)
-        self.assertEqual(0, code, said)
+        # D-350: the demo shell's pairs are the same by design now, on the render tests' fixed clock
+        self.assertIn("demo_shell_arabic-guardian_dark: the same by design, sha256 ", said)
+        self.assertEqual(frozenset(), lists["clock_dependent"])
+        # The clock-dependent rule stays for an image the wall clock draws; its list is empty, so a probe name is put
+        # on it for this check alone: a pair on it that differs, and one that happens to match, are both only noted
+        probe = pair_check_code().replace("clock_dependent = {\n", 'clock_dependent = {\n    "demo_clock_probe",\n', 1)
+        self.assertNotEqual(pair_check_code(), probe)
+        for pair in ({"demo_clock_probe_en": b"en", "demo_clock_probe_ar": b"ar"},
+                     {"demo_clock_probe_en": b"x", "demo_clock_probe_ar": b"x"}):
+            with self.subTest(pair=sorted(pair.values())):
+                code, said = self.run_check({**self.listed(), **pair}, code=probe)
+                self.assertEqual(0, code, said)
+                self.assertIn("demo_clock_probe: not compared, the wall clock draws it", said)
 
     def test_the_job_fails(self):
         good = {"demo_today_river_dark_en": b"a", "demo_today_river_dark_ar": b"b"}
@@ -679,7 +688,9 @@ class ScreenshotPairsTest(unittest.TestCase):
         self.assertIsNone(re.search(r"(?<![\w])ImageRenderer\(", helper))  # UIGraphicsImageRenderer is the one used
         for name, call in (("StarDemoPickerRenderTests.swift", "StarScreenPicture.draw(picker, width: 390, height: 1000, isDark: isDark)"),
                            ("StarKitRenderTests.swift", "StarScreenPicture.draw(gallery, width: 390, isDark: isDark)"),
-                           ("StarDesignRenderTests.swift", "StarScreenPicture.draw(sheet, width: 390, isDark: isDark)")):
+                           ("StarDesignRenderTests.swift", "StarScreenPicture.draw(sheet, width: 390, isDark: isDark)"),
+                           # D-350: the demo shell too
+                           ("StarDemoShellRenderTests.swift", "StarScreenPicture.draw(page, width: 390, height: 1400, isDark: isDark)")):
             with self.subTest(name=name):
                 text = (tests / name).read_text(encoding="utf-8")
                 self.assertEqual(1, text.count(call))
@@ -693,15 +704,18 @@ class ScreenshotPairsTest(unittest.TestCase):
         # R2's L2 and L3: each evidence image drew in its band, and the band check fails a blank view (its plant)
         for name, band in (("StarDemoPickerRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.2, bottom: 0.5)"),
                            ("StarKitRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1)"),
-                           ("StarDesignRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1)")):
+                           ("StarDesignRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.8, bottom: 1)"),
+                           ("StarDemoShellRenderTests.swift", "StarScreenPicture.drewSomething(image, top: 0.2, bottom: 0.6)")):
             with self.subTest(band=name):
                 self.assertEqual(1, (tests / name).read_text(encoding="utf-8").count("XCTAssertTrue(try " + band))
         self.assertIn("XCTAssertFalse(try StarScreenPicture.drewSomething(blank, top: 0, bottom: 1)", helper)
         self.assertIn("XCTAssertTrue(try StarScreenPicture.drewSomething(drawn, top: 0, bottom: 1)", helper)
         picker = (tests / "StarDemoPickerRenderTests.swift").read_text(encoding="utf-8")
         self.assertIn('XCTAssertEqual(4, Set(steps).count, "the picker\'s four steps drew the same image', picker)
+        shell = (tests / "StarDemoShellRenderTests.swift").read_text(encoding="utf-8")
+        self.assertIn('XCTAssertEqual(personas.count, Set(todays).count, "two personas drew the same Today', shell)
         for soft in ("XCTSkip", "XCTExpectFailure"):
-            self.assertNotIn(soft, picker + helper)
+            self.assertNotIn(soft, picker + helper + shell)
 
     def test_the_lists_are_pinned_by_name(self):
         self.assertEqual({n: [set(v)] for n, v in ci_gate.IOS_CI_PAIR_LISTS.items()}, ci_gate.pair_lists(SCRIPT))
@@ -711,8 +725,11 @@ class ScreenshotPairsTest(unittest.TestCase):
                 "a name added": SCRIPT.replace('"demo_picker_river_light", ', '"demo_today_river_light", "demo_picker_river_light", ', 1),
                 "a name dropped": SCRIPT.replace('"demo_shell_arabic-guardian_light", ', "", 1),
                 "a name changed": SCRIPT.replace('"demo_picker_lycee_dark",', '"demo_picker_lycee_dak",', 1),
-                "a name moved between lists": SCRIPT.replace('"demo_picker_arabic_dark",\n}', '\n}', 1).replace(
-                    '"demo_shell_arabic-guardian_dark",\n}', '"demo_shell_arabic-guardian_dark", "demo_picker_arabic_dark",\n}', 1),
+                # D-350: a demo shell name moved back from the same by design to the (empty) clock-dependent list
+                "a name moved between lists": SCRIPT.replace(
+                    '"demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",\n}',
+                    '"demo_shell_arabic-guardian_light",\n}', 1).replace(
+                    "    *(),\n}", '    "demo_shell_arabic-guardian_dark",\n}', 1),
                 "a no-language name": SCRIPT.replace("    # images drawn in no language, allowed without an _en or _ar twin: none today\n",
                                                      "    # images drawn in no language, allowed without an _en or _ar twin: none today\n    \"shell_launch\",\n", 1),
                 "a compared name dropped": SCRIPT.replace('"kit_light", "kit_dark", ', '"kit_light", ', 1),

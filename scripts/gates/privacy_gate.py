@@ -2452,6 +2452,25 @@ def text_of(path, problems: list, unreadable: set) -> str:
     return text or ""
 
 
+# D-350 (the liaison): the render tests' fixed school clock ships in the framework, so it is called from the app's
+# tests alone. Its one definition is in TEST_CLOCK_HOME; no shipped Kotlin and no app Swift names it otherwise.
+TEST_CLOCK = re.compile(r"(?<![\w$])fixedSchoolClock(?![\w$])")  # a backtick is no word character, so `x` is read too
+TEST_CLOCK_HOME = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosShell.kt"
+TEST_CLOCK_DEFINITION = re.compile(r"\bfun\s+fixedSchoolClock\s*\(")
+
+
+def test_clock_problems(r: str, code: str, shipped: bool) -> list:
+    """[r]'s uses of the render tests' fixed clock outside the tests ([code]: comments and strings out)."""
+    if not shipped:
+        return []
+    found = list(TEST_CLOCK.finditer(code))
+    if r == TEST_CLOCK_HOME:
+        defined = list(TEST_CLOCK_DEFINITION.finditer(code))
+        found = [m for m in found if not any(d.start() <= m.start() < d.end() for d in defined[:1])]
+    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: the render tests' fixed clock (fixedSchoolClock) outside "
+            f"iosApp/StarAppTests: the app and the shipped core keep the system clock (D-350)" for m in found]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[], type=pathlib.Path)  # read_bytes takes a Path (D-270)
@@ -2595,10 +2614,12 @@ def main() -> None:
                 problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
                 problems += kotlin_demo_read_problems(r, code_only(source))
                 problems += kotlin_config_store_problems(r, unwrap_names(code_only(source))[0])
+                problems += test_clock_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
+                problems += test_clock_problems(r, swift_code_text(source), not r.startswith(SWIFT_TESTS))
                 if not r.startswith(SWIFT_TESTS):
                     app_swift.append((r, source))
             for d in NOT_YET:
