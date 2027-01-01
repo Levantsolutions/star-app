@@ -2885,7 +2885,8 @@ class D316IosGatesTest(unittest.TestCase):
         self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\n"))
         self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit", "Security"}, privacy_gate.SWIFT_IMPORTS)
         self.assertEqual({"CryptoKit": {privacy_gate.SWIFT_SIGNATURE_FILE, privacy_gate.SWIFT_FILES_FILE},  # D-330, Q2
-                          "Security": {privacy_gate.SWIFT_STORE_FILE}},
+                          "Security": {privacy_gate.SWIFT_STORE_FILE, privacy_gate.SWIFT_LOCK_FILE,  # D-332: the lock key
+                                       privacy_gate.SWIFT_LOCK_TESTS}},  # and its software counterpart in the tests
                          privacy_gate.SWIFT_IMPORT_FILES)  # D-322, D-324
 
     def test_code_no_gate_reads_fails_closed(self):
@@ -4090,7 +4091,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(17, len(app))  # D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today
+        self.assertEqual(18, len(app))  # D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -7026,6 +7027,118 @@ class D330EncryptedFilesTest(unittest.TestCase):
         self.assertEqual(1, code, out)
         self.assertIn("each file is written once, atomically, with complete file protection", out)
 
+
+class D332LockKeysTest(unittest.TestCase):
+    """I5f1 (D-332, the liaison's rulings): the app lock's key. Each planted change asserts its own rule's message, not
+    only the whole pin."""
+
+    FILE = "iosApp/StarApp/Platform/LockKeys.swift"
+    PIN = "must hold, as pinned, the whole file"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def found(self, old, new, name=None):
+        name = name or self.FILE
+        files = self.files()
+        self.assertEqual(1, files[name].count(old), old)
+        files[name] = files[name].replace(old, new)
+        return "\n".join(manifest_gate.ios_lock_problems(files))
+
+    def planted(self, rule, pairs):
+        for old, new in pairs:
+            with self.subTest(new=new):
+                found = self.found(old, new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+
+    def test_the_real_files_pass(self):
+        files = self.files()
+        self.assertEqual([], manifest_gate.ios_lock_problems(files))
+        self.assertEqual([], privacy_gate.swift_problems(self.FILE, files[self.FILE]))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.FILE, files[self.FILE]))
+        self.assertEqual([], manifest_gate.ios_lock_problems({}))
+        gone = dict(files)
+        del gone[self.FILE]
+        self.assertIn("missing", "\n".join(manifest_gate.ios_lock_problems(gone)))
+
+    def test_the_key_is_the_secure_enclaves_alone(self):
+        # the liaison's Q3 plant: a software key's form in app code, the token id dropped from the key it makes
+        self.planted("the one key is the Secure Enclave's P-256 key", (
+            ("kSecAttrKeySizeInBits: 256,\n                                           kSecAttrTokenID: kSecAttrTokenIDSecureEnclave,\n",
+             "kSecAttrKeySizeInBits: 256,\n"),
+            ("kSecAttrKeySizeInBits: 256", "kSecAttrKeySizeInBits: 384"),
+            ("kSecAttrKeyTypeECSECPrimeRandom, kSecAttrTokenID: kSecAttrTokenIDSecureEnclave]",
+             "kSecAttrKeyTypeECSECPrimeRandom]"),
+            ("return SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil",
+             "_ = SecKeyCreateRandomKey([kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom] as CFDictionary, nil)\n"
+             "        return SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil")))
+
+    def test_the_key_is_permanent_under_the_passcode_and_user_presence(self):
+        self.planted("the key is permanent under the passcode and user presence", (
+            ("[.privateKeyUsage, .userPresence]", "[.privateKeyUsage]"),
+            ("kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,", "kSecAttrAccessibleWhenUnlockedThisDeviceOnly,"),
+            ("kSecAttrAccessControl: access]", "kSecAttrLabel: access]")))
+
+    def test_one_algorithm_checked_before_each_use(self):
+        self.planted("every seal and open uses the one algorithm, checked before each use", (
+            (".eciesEncryptionCofactorVariableIVX963SHA256AESGCM", ".eciesEncryptionCofactorX963SHA256AESGCM\n    static let other: SecKeyAlgorithm = .eciesEncryptionStandardX963SHA256AESGCM"),
+            ("        guard SecKeyIsAlgorithmSupported(privateKey, .decrypt, StarLockAlgorithm.wrapping) else {\n            return nil\n        }\n", ""),
+            ("SecKeyCreateEncryptedData(publicKey, StarLockAlgorithm.wrapping,", "SecKeyCreateEncryptedData(publicKey, .rsaEncryptionOAEPSHA256,")))
+
+    def test_the_key_is_found_by_its_one_tag(self):
+        self.planted("the key is found by its one fixed tag", (
+            ('"com.starucation.app.lock-key"', '"com.starucation.app.lock-key-2"'),
+            ("kSecClass: kSecClassKey, kSecAttrApplicationTag: StarEnclaveLockKey.keyTag,", "kSecClass: kSecClassKey,")))
+
+    def test_no_prompt_or_software_key_until_i5f3(self):
+        self.planted("no prompt, software key or other protection here until I5f3", (
+            ("        search[kSecReturnRef] = true\n", "        search[kSecReturnRef] = true\n        search[kSecUseAuthenticationUI] = kSecUseAuthenticationUIFail\n"),
+            ("kSecAttrIsPermanent: true", "kSecAttrIsPermanent: false"),
+            ("[.privateKeyUsage, .userPresence]", "[.privateKeyUsage, .biometryCurrentSet]")))
+
+    def test_the_whole_file_is_pinned(self):
+        for old, new in (("        if kept() != nil {\n            return true\n        }\n", ""),
+                         ("final class StarEnclaveLockKey", "final class StarEnclaveLockkey")):
+            with self.subTest(new=new):
+                self.assertIn(self.PIN, self.found(old, new))
+        text = self.files()[self.FILE]
+        relaid = text.replace("    func delete() -> Bool {\n", "    func delete() -> Bool {  // the key goes\n", 1)
+        self.assertNotEqual(text, relaid)
+        self.assertEqual([], manifest_gate.ios_lock_problems({**self.files(), self.FILE: relaid}))
+
+    def test_no_other_app_file_makes_or_names_a_key(self):
+        # the liaison's Q3: the software key is the test target's alone; an app file that makes one fails
+        app = "iosApp/StarApp/ShellView.swift"
+        for line in ("let soft = SecKeyCreateRandomKey([:] as CFDictionary, nil)\n", "let kind = kSecClassKey\n",
+                     "let again = StarEnclaveLockKey()\n"):
+            with self.subTest(line=line):
+                files = self.files()
+                files[app] = files[app] + "\n" + line
+                self.assertIn(f"{app}: makes or names a key", "\n".join(manifest_gate.ios_lock_problems(files)))
+        # the tests may: the software key lives there
+        tests = self.files()["iosApp/StarAppTests/StarLockKeysTests.swift"]
+        self.assertIn("private final class StarSoftwareLockKey: StarLockKeyProvider", tests)
+        self.assertNotIn("kSecAttrTokenIDSecureEnclave", tests.split("private final class StarSoftwareLockKey")[1].split("\n    }\n")[0])
+
+    def test_the_tests_hold_the_terms(self):
+        tests = self.files()["iosApp/StarAppTests/StarLockKeysTests.swift"]
+        for name in ("testTheDataKeyRoundTrips", "testEachSealIsFresh", "testAnotherKeyOpensNothing", "testATamperedSealOpensNothing",
+                     "testAKeyThatIsGoneOpensNothing", "testTheAlgorithmIsTheOneTheKeyTakes", "testTheEnclaveKeyIsMadeOnceOrSealsNothing"):
+            with self.subTest(name=name):
+                self.assertIn(f"func {name}()", tests)
+        for soft in ("XCTSkip", "XCTExpectFailure", "#if"):
+            self.assertNotIn(soft, tests)
+        # the software key seals and opens through the app's own code
+        self.assertIn("StarEnclaveLockKey.sealing(dataKey, key)", tests)
+        self.assertIn("StarEnclaveLockKey.opening(wrapped, key)", tests)
+
+    def test_through_main(self):
+        files = self.files()
+        files[self.FILE] = files[self.FILE].replace("[.privateKeyUsage, .userPresence]", "[.privateKeyUsage]")
+        code, out = run_main(manifest_gate, files)
+        self.assertEqual(1, code, out)
+        self.assertIn("the key is permanent under the passcode and user presence", out)
 
 class D348TodayTest(unittest.TestCase):
     """D-348 (I9b2b): Today's words come from the shared core's TodayFrame by name; each name is one of the app's closed

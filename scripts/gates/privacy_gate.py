@@ -167,11 +167,21 @@ SWIFT_SIGNATURE_FILE = "iosApp/StarApp/SignatureCheck.swift"
 SWIFT_STORE_FILE = "iosApp/StarApp/Platform/SecureStore.swift"
 SWIFT_FILES_FILE = "iosApp/StarApp/Platform/EncryptedFiles.swift"  # I5e (D-330): the offline copy's files
 SWIFT_COVER_WINDOW_FILE = "iosApp/StarApp/Platform/CoverWindow.swift"  # Z3 (D-327): the cover window's one file
+# I5f1 (D-332, the liaison's ruling): the app lock's key, the Secure Enclave's alone, in one file; its software
+# counterpart is the test target's (StarLockKeysTests.swift), which imports Security for it.
+SWIFT_LOCK_FILE = "iosApp/StarApp/Platform/LockKeys.swift"
+SWIFT_LOCK_TESTS = "iosApp/StarAppTests/StarLockKeysTests.swift"
 SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE, SWIFT_FILES_FILE}),  # D-330: the files' AES-GCM
-                      "Security": frozenset({SWIFT_STORE_FILE})}
+                      "Security": frozenset({SWIFT_STORE_FILE, SWIFT_LOCK_FILE, SWIFT_LOCK_TESTS})}
 # The denylist's names (D-318) the store may use, there alone: the Keychain's item calls and keys, and the one file
 # it writes, the set-up marker in Application Support. Every other refusal holds there too.
 SWIFT_IO_ALLOWED = {
+    # I5f1 (D-332): the lock key's one Keychain item, a Secure Enclave key found by its tag, made once and deleted
+    SWIFT_LOCK_FILE: frozenset({
+        "SecItemCopyMatching", "SecItemDelete", "kSecClass", "kSecClassKey", "kSecAttrApplicationTag", "kSecAttrKeyType",
+        "kSecAttrKeyTypeECSECPrimeRandom", "kSecAttrKeySizeInBits", "kSecAttrTokenID", "kSecAttrTokenIDSecureEnclave",
+        "kSecReturnRef", "kSecMatchLimit", "kSecMatchLimitOne", "kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly",
+        "kSecAttrIsPermanent", "kSecAttrAccessControl", "kSecPrivateKeyAttrs"}),
     # I5e (D-330): the offline copy's one folder, its sealed files read and written whole, and their removal
     SWIFT_FILES_FILE: frozenset({"FileManager", "applicationSupportDirectory", "setResourceValues", "contentsOf",
                                  "write", "open", "fileExists"}),
@@ -1504,7 +1514,20 @@ SWIFT_ALLOWED_API = frozenset({
 # no private key and no signing (the liaison's terms).
 SWIFT_COUNT_FILE = "iosApp/StarApp/StarCounts.swift"  # D-344: the one count helper
 SWIFT_WORDS_FILE = "iosApp/StarApp/StarWords.swift"  # D-346: the one catalogue reader
-SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
+SWIFT_FILE_API = {
+    # I5f1 (D-332, the liaison's Q-rulings): the Secure Enclave key, its access control (the passcode, then biometry or
+    # the passcode), and the one ECIES algorithm, checked before each use. The algorithm's name is read in Apple's
+    # documentation; its semantics are Unverified until the SDK header is read on the macOS job.
+    SWIFT_LOCK_FILE: frozenset({
+        "SecItemCopyMatching", "SecItemDelete", "kSecClass", "kSecClassKey", "kSecAttrApplicationTag", "kSecAttrKeyType",
+        "kSecAttrKeyTypeECSECPrimeRandom", "kSecAttrKeySizeInBits", "kSecAttrTokenID", "kSecAttrTokenIDSecureEnclave",
+        "kSecReturnRef", "kSecMatchLimit", "kSecMatchLimitOne", "kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly",
+        "kSecAttrIsPermanent", "kSecAttrAccessControl", "kSecPrivateKeyAttrs", "SecAccessControlCreateWithFlags",
+        "privateKeyUsage", "userPresence", "SecKey", "SecKeyAlgorithm", "SecKeyCreateRandomKey", "SecKeyCopyPublicKey",
+        "SecKeyCreateEncryptedData", "SecKeyCreateDecryptedData", "SecKeyIsAlgorithmSupported", "SecKeyGetTypeID",
+        "CFGetTypeID", "encrypt", "decrypt", "eciesEncryptionCofactorVariableIVX963SHA256AESGCM", "errSecSuccess",
+        "errSecItemNotFound", "CFData", "CFDictionary", "CFString", "CFTypeRef", "Any", "Data", "utf8", "flatMap"}),
+    SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
     "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
@@ -1755,7 +1778,7 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 SWIFT_APP_TYPES = frozenset({
     "ShellCover", "ShellRoot", "ShellView", "ShellWordmark", "StarAccentColors", "StarAccents", "StarApp",
     "StarAppState", "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarCoverWindow",
-    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection", "StarEncryptedFiles",
+    "StarDemoLine", "StarDemoPicker", "StarDemoPickerPage", "StarDemoRoleStep", "StarDemoShell", "StarDirection", "StarEnclaveLockKey", "StarEncryptedFiles", "StarLockAlgorithm", "StarLockKeyProvider",
     "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts", "StarLanguage", "StarListRow", "StarLook",
     "StarMark", "StarNothingWaitingPicture", "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarPrivateField",
     "StarQuietButton", "StarRadius", "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSecureStore",
@@ -1790,6 +1813,10 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "todayUnreadMessages", "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"latin", "words",}),
     "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),
+    "StarEnclaveLockKey": frozenset({"delete", "keyTag", "kept", "makeKey", "opening", "query", "sealing", "unwrap",
+                                     "wrap",}),  # D-332: the lock key
+    "StarLockAlgorithm": frozenset({"wrapping",}),  # D-332: the one algorithm
+    "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),  # D-332: the provider's contract
     "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "madeKey", "put", "read",
                                      "reading", "symmetric", "writeOptions",}),  # D-330: the offline copy's files
     "StarDemoLine": frozenset({"app", "body", "region", "roleName", "scheme", "shown",}),
@@ -1894,6 +1921,7 @@ SWIFT_APP_LOCALS = frozenset({
     "wipe", "wordmark", "words",
     "support", "sealed", "box", "plain", "listed", "byte", "encoded",  # D-330
     "usable", "stored",  # R3's E-M1 and E-L2 on #278
+    "dataKey", "wrapped", "privateKey", "access", "privateAttributes", "attributes",  # D-332: the lock key
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's

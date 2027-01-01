@@ -14,6 +14,7 @@
 		5A0000000000000000000B42 /* SecureStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A42 /* SecureStore.swift */; };
 		5A0000000000000000000B52 /* CoverWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A52 /* CoverWindow.swift */; };
 		5A0000000000000000000B54 /* EncryptedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A54 /* EncryptedFiles.swift */; };
+		5A0000000000000000000B57 /* LockKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A57 /* LockKeys.swift */; };
 		5A0000000000000000000B41 /* SignatureCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A41 /* SignatureCheck.swift */; };
 		5A0000000000000000000B05 /* StarTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A04 /* StarTokens.swift */; };
 		5A0000000000000000000B06 /* StarType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A05 /* StarType.swift */; };
@@ -35,6 +36,7 @@
 		5A0000000000000000000B51 /* StarSecureStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A51 /* StarSecureStoreTests.swift */; };
 		5A0000000000000000000B53 /* StarCoverWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A53 /* StarCoverWindowTests.swift */; };
 		5A0000000000000000000B55 /* StarEncryptedFilesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A55 /* StarEncryptedFilesTests.swift */; };
+		5A0000000000000000000B58 /* StarLockKeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A58 /* StarLockKeysTests.swift */; };
 		5A0000000000000000000B63 /* StarDemoShellRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A63 /* StarDemoShellRenderTests.swift */; };
 		5A0000000000000000000B0D /* StarPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0C /* StarPictures.swift */; };
 		5A0000000000000000000B61 /* StarDemoShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A61 /* StarDemoShell.swift */; };
@@ -69,6 +71,7 @@
 		5A0000000000000000000A42 /* SecureStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/SecureStore.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A52 /* CoverWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/CoverWindow.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A54 /* EncryptedFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/EncryptedFiles.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A57 /* LockKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/LockKeys.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A41 /* SignatureCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignatureCheck.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A04 /* StarTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarTokens.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A05 /* StarType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarType.swift; sourceTree = "<group>"; };
@@ -90,6 +93,7 @@
 		5A0000000000000000000A51 /* StarSecureStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarSecureStoreTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A53 /* StarCoverWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarCoverWindowTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A55 /* StarEncryptedFilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarEncryptedFilesTests.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A58 /* StarLockKeysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarLockKeysTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A63 /* StarDemoShellRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarDemoShellRenderTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A0C /* StarPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarPictures.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A61 /* StarDemoShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarDemoShell.swift; sourceTree = "<group>"; };
@@ -139,6 +143,7 @@
 				5A0000000000000000000A42 /* SecureStore.swift */,
 				5A0000000000000000000A52 /* CoverWindow.swift */,
 				5A0000000000000000000A54 /* EncryptedFiles.swift */,
+				5A0000000000000000000A57 /* LockKeys.swift */,
 				5A0000000000000000000A04 /* StarTokens.swift */,
 				5A0000000000000000000A05 /* StarType.swift */,
 				5A0000000000000000000A06 /* StarFonts.swift */,
@@ -178,6 +183,7 @@
 				5A0000000000000000000A51 /* StarSecureStoreTests.swift */,
 				5A0000000000000000000A53 /* StarCoverWindowTests.swift */,
 				5A0000000000000000000A55 /* StarEncryptedFilesTests.swift */,
+				5A0000000000000000000A58 /* StarLockKeysTests.swift */,
 				5A0000000000000000000A63 /* StarDemoShellRenderTests.swift */,
 			);
 			path = StarAppTests;
@@ -309,6 +315,7 @@
 				5A0000000000000000000B42 /* SecureStore.swift in Sources */,
 				5A0000000000000000000B52 /* CoverWindow.swift in Sources */,
 				5A0000000000000000000B54 /* EncryptedFiles.swift in Sources */,
+				5A0000000000000000000B57 /* LockKeys.swift in Sources */,
 				5A0000000000000000000B05 /* StarTokens.swift in Sources */,
 				5A0000000000000000000B06 /* StarType.swift in Sources */,
 				5A0000000000000000000B07 /* StarFonts.swift in Sources */,
@@ -338,6 +345,7 @@
 				5A0000000000000000000B51 /* StarSecureStoreTests.swift in Sources */,
 				5A0000000000000000000B53 /* StarCoverWindowTests.swift in Sources */,
 				5A0000000000000000000B55 /* StarEncryptedFilesTests.swift in Sources */,
+				5A0000000000000000000B58 /* StarLockKeysTests.swift in Sources */,
 				5A0000000000000000000B63 /* StarDemoShellRenderTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
