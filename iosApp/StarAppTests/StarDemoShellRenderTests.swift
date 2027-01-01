@@ -74,7 +74,7 @@ final class StarDemoShellRenderTests: XCTestCase {
             }
             XCTAssertNil(day.amberWords, "\(persona): the amber button shows with no module to open")
             XCTAssertNil(day.actionLine, persona)
-            for module in shell.moreRows(typed: "") { _ in "" } {
+            for module in shell.moreRows(typed: "", names: { _ in "" }) {
                 XCTAssertTrue(shell.opens(module: module), "\(persona): More lists \(module), which is not built")
             }
         }
