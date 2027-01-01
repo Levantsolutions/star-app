@@ -6887,9 +6887,17 @@ class D330EncryptedFilesTest(unittest.TestCase):
 
     def test_every_write_is_atomic_with_complete_protection(self):
         rule = "each file is written once, atomically, with complete file protection"
-        for new in ("options: [.atomic]", "options: [.completeFileProtection]", "options: [.atomic, .completeFileProtectionUnlessOpen]"):
+        for new in ("= [.atomic]", "= [.completeFileProtection]", "= [.atomic, .completeFileProtectionUnlessOpen]"):
             with self.subTest(new=new):
-                found = self.found("options: [.atomic, .completeFileProtection]", new)
+                found = self.found("= [.atomic, .completeFileProtection]", new)
+                self.assertIn(rule, found)
+                self.assertIn(self.PIN, found)
+        # the liaison's ruling on run 53101320387: every write uses the one named constant the simulator's test checks
+        for old, new in (("options: StarEncryptedFiles.writeOptions", "options: [.atomic]"),
+                         ("options: StarEncryptedFiles.writeOptions", "options: [.atomic, .completeFileProtection]"),
+                         ("static let writeOptions: Data.WritingOptions", "static var writeOptions: Data.WritingOptions")):
+            with self.subTest(new=new):
+                found = self.found(old, new)
                 self.assertIn(rule, found)
                 self.assertIn(self.PIN, found)
         found = self.found("        return (try? sealed.write(", "        try? sealed.write(to: file)\n        return (try? sealed.write(")
@@ -6983,6 +6991,20 @@ class D330EncryptedFilesTest(unittest.TestCase):
                 self.assertIn(f"func {name}()", tests)
         for soft in ("XCTSkip", "XCTExpectFailure"):
             self.assertNotIn(soft, tests)
+        # the liaison's ruling on run 53101320387: the simulator checks the write's options, the folder and the file;
+        # a device alone reads the file's class, by the assertion as it was, and nothing is skipped
+        test = tests.split("func testEachFileIsProtectedAndTheFolderIsOutOfBackup()")[1].split("\n    func ")[0]
+        for part in ("XCTAssertTrue(StarEncryptedFiles.writeOptions.contains(.completeFileProtection))",
+                     "XCTAssertTrue(StarEncryptedFiles.writeOptions.contains(.atomic))",
+                     "XCTAssertEqual(true, values.isExcludedFromBackup)",
+                     "#if !targetEnvironment(simulator)\n"
+                     "        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL(\"copy:homework\").path)\n"
+                     "        XCTAssertEqual(FileProtectionType.complete, attributes[.protectionKey] as? FileProtectionType)\n"
+                     "        #endif\n"):
+            with self.subTest(part=part):
+                self.assertEqual(1, test.count(part))
+        self.assertEqual(1, tests.count("#if"))  # the one device-only block, in this one test
+        self.assertEqual(1, test.index("#if") > test.index("isExcludedFromBackup"))  # the simulator's half comes first
         kotlin = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosOfflineStoreTest.kt")
         for name in ("anotherAccountsCopyIsShreddedBeforeItIsClaimed", "nothingIsReadOrWrittenOnceTheSessionIsNotLive",
                      "aCopyClaimedByAnotherAccountMeanwhileIsNotTouched", "theGraphUsesItsFilesAndOtherwiseKeepsNothing"):
@@ -6991,7 +7013,7 @@ class D330EncryptedFilesTest(unittest.TestCase):
 
     def test_through_main(self):
         files = self.files()
-        files[self.FILE] = files[self.FILE].replace("options: [.atomic, .completeFileProtection]", "options: [.atomic]")
+        files[self.FILE] = files[self.FILE].replace("= [.atomic, .completeFileProtection]", "= [.atomic]")
         code, out = run_main(manifest_gate, files)
         self.assertEqual(1, code, out)
         self.assertIn("each file is written once, atomically, with complete file protection", out)

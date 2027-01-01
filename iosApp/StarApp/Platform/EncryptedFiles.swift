@@ -36,6 +36,10 @@ final class StarEncryptedFiles: NSObject, EncryptedEntries {
         return folder
     }
 
+    /// Every file's one write: atomic, with complete file protection (the liaison's ruling on run 53101320387: the
+    /// simulator reports no protection class, so its tests check this constant and a device reads the file's class).
+    static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtection]
+
     private static let digits = Array("0123456789abcdef")
 
     /// `offline-` and the lower-case hex of the entry name's SHA-256: the one form a file here is named.
@@ -128,7 +132,7 @@ final class StarEncryptedFiles: NSObject, EncryptedEntries {
             return false
         }
         let file = folder.appendingPathComponent(StarEncryptedFiles.fileName(entry))
-        return (try? sealed.write(to: file, options: [.atomic, .completeFileProtection])) != nil
+        return (try? sealed.write(to: file, options: StarEncryptedFiles.writeOptions)) != nil
     }
 
     /// Every file and the key go, so an account change shreds the old copy; the next write makes a new key.

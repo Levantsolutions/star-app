@@ -132,11 +132,19 @@ final class StarEncryptedFilesTests: XCTestCase {
     }
 
     func testEachFileIsProtectedAndTheFolderIsOutOfBackup() throws {
+        // Every target: the one write asks for complete protection, atomically, and the folder is out of backup.
+        XCTAssertTrue(StarEncryptedFiles.writeOptions.contains(.completeFileProtection))
+        XCTAssertTrue(StarEncryptedFiles.writeOptions.contains(.atomic))
         XCTAssertTrue(StarEncryptedFiles().put(entry: "copy:homework", words: "demo"))
-        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL("copy:homework").path)
-        XCTAssertEqual(FileProtectionType.complete, attributes[.protectionKey] as? FileProtectionType)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try fileURL("copy:homework").path), "a file was written")
         let values = try folder().resourceValues(forKeys: [.isExcludedFromBackupKey])
         XCTAssertEqual(true, values.isExcludedFromBackup)
+        // A device only: the simulator reports no protection class (nil in run 53101320387), so the file's own class
+        // is read on a device (docs/DEVICE-ROUND.md), never skipped there.
+        #if !targetEnvironment(simulator)
+        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL("copy:homework").path)
+        XCTAssertEqual(FileProtectionType.complete, attributes[.protectionKey] as? FileProtectionType)
+        #endif
     }
 
     func testAReadThatCannotTellNowDeletesNothing() throws {

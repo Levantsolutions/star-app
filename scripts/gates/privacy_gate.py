@@ -1540,7 +1540,8 @@ SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
         "write", "options", "atomic", "completeFileProtection", "removeItem", "contentsOfDirectory", "atPath",
         "path", "reduce", "into",  # `append`, `Array`, `count`: every file's since D-348
         # R3's E-M1 and E-L2 on #278: the core's three-way read, a missing file told apart, a key that is 32 bytes
-        "EntryRead", "EntryOutcome", "outcome", "entryText", "present", "missing", "unreadable", "fileExists", "flatMap"}),  # `Int`, `size`, `to`, `hasPrefix`, `NSObject`: every file's
+        "EntryRead", "EntryOutcome", "outcome", "entryText", "present", "missing", "unreadable", "fileExists", "flatMap",
+        "WritingOptions"}),  # `Int`, `size`, `to`, `hasPrefix`, `NSObject`: every file's
     SWIFT_COVER_WINDOW_FILE: frozenset({
         "UIScene", "willDeactivateNotification", "didActivateNotification", "didDisconnectNotification",
         "UIWindowScene", "UIWindow", "windowScene", "windowLevel", "Level", "rootViewController", "isHidden",
@@ -1790,7 +1791,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarCounts": frozenset({"latin", "words",}),
     "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),
     "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "madeKey", "put", "read",
-                                     "reading", "symmetric",}),  # D-330: the offline copy's files
+                                     "reading", "symmetric", "writeOptions",}),  # D-330: the offline copy's files
     "StarDemoLine": frozenset({"app", "body", "region", "roleName", "scheme", "shown",}),
     "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
     "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",

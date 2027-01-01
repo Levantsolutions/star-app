@@ -1302,8 +1302,9 @@ IOS_FILES_SOURCE = (
     'isDirectory: true) guard (try? files.createDirectory(at: folder, withIntermediateDirectories: '
     'true)) != nil else { return nil } var values = URLResourceValues() values.isExcludedFromBackup = '
     'true guard (try? folder.setResourceValues(values)) != nil else { return nil } return folder } '
-    'private static let digits = Array("0123456789abcdef") static func fileName(_ entry: String) -> '
-    'String { SHA256.hash(data: Data(entry.utf8)).reduce(into: "offline-") { hex, byte in '
+    'static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtection] private static '
+    'let digits = Array("0123456789abcdef") static func fileName(_ entry: String) -> String { '
+    'SHA256.hash(data: Data(entry.utf8)).reduce(into: "offline-") { hex, byte in '
     'hex.append(StarEncryptedFiles.digits[Int(byte >> 4)]) hex.append(StarEncryptedFiles.digits[Int(byte '
     '& 15)]) } } private func key() -> SymmetricKey? { switch StarSecureStore(store: '
     'StarStoreName.offline).read(StarStoreEntry.offlineKey) { case StarStoreRead.found(let kept): if let '
@@ -1337,13 +1338,16 @@ IOS_FILES_SOURCE = (
     'AES.GCM.seal(Data(words.utf8), using: key, authenticating: Data(entry.utf8)), let sealed = '
     'box.combined else { return false } let file = '
     'folder.appendingPathComponent(StarEncryptedFiles.fileName(entry)) return (try? sealed.write(to: '
-    'file, options: [.atomic, .completeFileProtection])) != nil } func clear() { if let folder, let kept '
-    '= try? FileManager.default.contentsOfDirectory(atPath: folder.path) { for listed in kept where '
+    'file, options: StarEncryptedFiles.writeOptions)) != nil } func clear() { if let folder, let kept = '
+    'try? FileManager.default.contentsOfDirectory(atPath: folder.path) { for listed in kept where '
     'listed.hasPrefix("offline-") { try? FileManager.default.removeItem(at: '
     'folder.appendingPathComponent(listed)) } } StarSecureStore(store: '
     'StarStoreName.offline).delete(StarStoreEntry.offlineKey) } }'
 )
-IOS_FILES_WRITE = "sealed.write(to: file, options: [.atomic, .completeFileProtection])"
+IOS_FILES_WRITE = "sealed.write(to: file, options: StarEncryptedFiles.writeOptions)"
+# The liaison's ruling on run 53101320387: the write's options are one named constant, used once, so the simulator's
+# tests check the very options every write uses; the file's class itself is read on a device (DEVICE-ROUND.md).
+IOS_FILES_WRITE_OPTIONS = "static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtection]"
 IOS_FILES_PATHS = ('appendingPathComponent("offline", isDirectory: true)', "appendingPathComponent(StarEncryptedFiles.fileName(entry))",
                    "appendingPathComponent(listed)")
 IOS_FILES_NAME = 'SHA256.hash(data: Data(entry.utf8)).reduce(into: "offline-") { hex, byte in'
@@ -1364,7 +1368,8 @@ def ios_files_problems(files: dict) -> list:
     code = " ".join(swift_code_text(text).split())
     if IOS_PINNED_SWIFT_DIRECTIVE.search(code):
         out.append(f"{IOS_FILES_FILE}: conditional compilation in a pinned file, so the pinned text may not be what is built (D-330)")
-    if code.count(".write(") != 1 or code.count(IOS_FILES_WRITE) != 1:
+    if code.count(".write(") != 1 or code.count(IOS_FILES_WRITE) != 1 or code.count(IOS_FILES_WRITE_OPTIONS) != 1 \
+            or code.count("writeOptions") != 2 or code.count(".completeFileProtection") != 1 or code.count(".atomic") != 1:
         out.append(f"{IOS_FILES_FILE}: each file is written once, atomically, with complete file protection (D-330)")
     if code.count("values.isExcludedFromBackup = true") != 1 or code.count("setResourceValues(values)") != 1:
         out.append(f"{IOS_FILES_FILE}: the offline folder is excluded from backup (D-330)")
