@@ -38,6 +38,56 @@ enum StarWordKey: String, CaseIterable {
     case roleGuardian = "role_guardian"
     case roleStudent = "role_student"
     case cdBack = "cd_back"
+    // D-348: the shell frame and Today
+    case todayTitle = "today_title"
+    case homeGreetingMorning = "home_greeting_morning"
+    case homeGreetingAfternoon = "home_greeting_afternoon"
+    case homeGreetingEvening = "home_greeting_evening"
+    case todayAllClear = "today_all_clear"
+    case homeNeedsYou = "home_needs_you"
+    case homeNeedSign = "home_need_sign"
+    case homeNeedFill = "home_need_fill"
+    case homeNeedPay = "home_need_pay"
+    case todayDue = "today_due"
+    case homeActionSign = "home_action_sign"
+    case homeActionPay = "home_action_pay"
+    case homeActionReview = "home_action_review"
+    case homeActionOpen = "home_action_open"
+    case homeComingUp = "home_coming_up"
+    case homeShowFewer = "home_show_fewer"
+    case todayLessons = "today_lessons"
+    case todayLessonTime = "today_lesson_time"
+    case todayToSign = "today_to_sign"
+    case todayToFill = "today_to_fill"
+    case todayToPay = "today_to_pay"
+    case offlineLastUpdated = "offline_last_updated"
+    case offlineDateTime = "offline_date_time"
+    case dateDayMonthYear = "date_day_month_year"
+    case attendanceTryAgain = "attendance_try_again"
+    case demoSwitchRole = "demo_switch_role"
+    case demoEnd = "demo_end"
+    case moduleToday = "module_today"
+    case problemScreenUnavailable = "problem_screen_unavailable"
+    case problemNotOpen = "problem_not_open"
+    case problemScreenBusy = "problem_screen_busy"
+    case problemOffline = "problem_offline"
+    case problemBusy = "problem_busy"
+    case problemServer = "problem_server"
+    case problemServiceUnreachable = "problem_service_unreachable"
+    case problemNotAvailable = "problem_not_available"
+    case problemGeneric = "problem_generic"
+    case monthsShort0 = "months_short.0"
+    case monthsShort1 = "months_short.1"
+    case monthsShort2 = "months_short.2"
+    case monthsShort3 = "months_short.3"
+    case monthsShort4 = "months_short.4"
+    case monthsShort5 = "months_short.5"
+    case monthsShort6 = "months_short.6"
+    case monthsShort7 = "months_short.7"
+    case monthsShort8 = "months_short.8"
+    case monthsShort9 = "months_short.9"
+    case monthsShort10 = "months_short.10"
+    case monthsShort11 = "months_short.11"
 }
 
 /// The app's one reader of the wording catalogue (D-346, the liaison's G8 terms): a key's words in the shown language
@@ -48,6 +98,22 @@ enum StarWords {
     static func phrase(_ key: StarWordKey, shown: StarLanguage?) -> String {
         let found: String? = shown.flatMap { chosen in inLanguage(key, chosen) }
         return settle(found, own(key))
+    }
+
+    /// A string from the shared core (D-348, Words): an empty key is text given as it is; a count goes to StarCounts; any
+    /// other key is one of the closed keys, its `%1$@`, `%2$@` filled in order by the core's fillSlots. A key outside the
+    /// closed lists shows nothing (a Python test holds every key the core names to them).
+    static func resolve(_ given: Words, shown: StarLanguage?, place: Locale) -> String {
+        if given.stringName.isEmpty {
+            return given.args.first ?? ""
+        }
+        if let tally = given.count {
+            guard let counted = StarCountKey(rawValue: given.stringName) else { return "" }
+            return StarCounts.words(counted, tally: Int(tally.intValue), place: place,
+                                    shown: shown)
+        }
+        guard let known = StarWordKey(rawValue: given.stringName) else { return "" }
+        return TodayFrameKt.fillSlots(catalogued: phrase(known, shown: shown), args: given.args)
     }
 
     /// The shown language's words, else the app's, else nothing: never the key's name.
