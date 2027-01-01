@@ -27,8 +27,12 @@ enum StarCounts {
     /// digits are all that language's (D-347), as StarWords' are; a count it lacks falls back to the app's.
     static func words(_ key: StarCountKey, tally: Int, place: Locale, shown: StarLanguage? = nil) -> String {
         let appPattern: String = Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
-        let pattern: String = shown.flatMap { pick in StarWords.countPattern(key, pick) } ?? appPattern
-        let digits: Locale = shown.map { pick in Locale(identifier: pick.rawValue + "@numbers=latn") } ?? latin(place)
+        let shownPattern: String? = shown.flatMap { pick in StarWords.countPattern(key, pick) }
+        let pattern: String = shownPattern ?? appPattern
+        // The plural rule and digits of the language whose words are used (R2's L3 on #275): the app's words, when the
+        // shown table lacks the count, keep the app's rule.
+        let used: StarLanguage? = shownPattern == nil ? nil : shown
+        let digits: Locale = used.map { pick in Locale(identifier: pick.rawValue + "@numbers=latn") } ?? latin(place)
         return String(format: pattern, locale: digits, tally)
     }
 

@@ -6721,7 +6721,10 @@ class D347ShellTodayTest(unittest.TestCase):
             return [p for p in privacy_gate.swift_problems(r, head + body + "\n    }\n}\n") if "made into text in app code" in p]
         for body in ("let s = String(n)", "let s = String(describing: n)", "let s = String(reflecting: n)", "let s = String.init(n)",
                      "let s = String ( n )", "let s = n.description", "let s = n.debugDescription", "let s = n . description",
-                     'let s = String(format: "%d", n)'):
+                     'let s = String(format: "%d", n)',
+                     # R2's L1 on #275: a qualifier, backticks, brackets
+                     "let s = Foundation.String(n)", "let s = Swift . String(n)", "let s = `String`(n)", "let s = (String)(n)",
+                     "let s = ((String))(n)", "let s = Text(verbatim: Foundation.String(1))"):
             with self.subTest(body=body):
                 self.assertTrue(found(body))
         for body in ('let s = String("x")', "let s = String()", 'let s = String(#"x"#)', "let s = String(\n            \"x\")",
@@ -6737,6 +6740,14 @@ class D347ShellTodayTest(unittest.TestCase):
                                   "        String(words.unicodeScalars.filter { scalar in true })\n    }\n\n    static func plain(", 1)
         self.assertTrue([p for p in privacy_gate.swift_problems(kit, second) if "made into text" in p])
         self.assertEqual(3, len(privacy_gate.SWIFT_TEXT_OF_VALUE_EXCUSED))
+        # R2's L2 on #275: a second copy of an excused text in its own file fails.
+        for where, text in sorted(privacy_gate.SWIFT_TEXT_OF_VALUE_EXCUSED):
+            with self.subTest(where=where):
+                own = common.read_text(common.ROOT / where)
+                self.assertEqual(1, own.count(text))
+                doubled = own.replace(text, text, 1) + "\nlet again = " + text + ")\n"
+                self.assertTrue([p for p in privacy_gate.swift_problems(where, doubled) if "made into text" in p], where)
+                self.assertEqual([], [p for p in privacy_gate.swift_problems(where, own) if "made into text" in p], where)
         # The app's Swift as it stands has no other.
         for p in common.tracked_files():
             r = common.rel(p)
@@ -6748,5 +6759,8 @@ class D347ShellTodayTest(unittest.TestCase):
         self.assertIn("static func words(_ key: StarCountKey, tally: Int, place: Locale, shown: StarLanguage? = nil)", counts)
         self.assertIn("StarWords.countPattern(key, pick)", counts)
         self.assertIn('Locale(identifier: pick.rawValue + "@numbers=latn")', counts)
+        # R2's L3 on #275: the rule and digits are the language whose words are used, the app's when the table lacks them
+        self.assertIn("let used: StarLanguage? = shownPattern == nil ? nil : shown", counts)
+        self.assertIn("used.map { pick in", counts)
         self.assertEqual([], privacy_gate.swift_problems(privacy_gate.SWIFT_COUNT_FILE, counts))
 

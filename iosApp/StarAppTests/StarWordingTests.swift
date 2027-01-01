@@ -72,10 +72,15 @@ final class StarWordingTests: XCTestCase {
     /// whatever the app's language; nil keeps the app's.
     func testACountTakesTheShownLanguage() {
         let english = Locale(identifier: "en")
-        XCTAssertEqual("لم يُقبل هذا الرمز. تتبقى 3 محاولات.",
-                       StarCounts.words(.twoStepWrong, tally: 3, place: english, shown: .arabic))
-        XCTAssertEqual("لم يُقبل هذا الرمز. تتبقى محاولتان.",
-                       StarCounts.words(.twoStepWrong, tally: 2, place: english, shown: .arabic))
+        // All six Arabic forms in an English app (R2's L4 on #275): zero, one, two, few, many, other.
+        XCTAssertEqual([
+            "لم يُقبل هذا الرمز، ولم تتبقَّ محاولات.",
+            "لم يُقبل هذا الرمز. تتبقى محاولة واحدة.",
+            "لم يُقبل هذا الرمز. تتبقى محاولتان.",
+            "لم يُقبل هذا الرمز. تتبقى 3 محاولات.",
+            "لم يُقبل هذا الرمز. تتبقى 11 محاولةً.",
+            "لم يُقبل هذا الرمز. تتبقى 100 محاولة.",
+        ], [0, 1, 2, 3, 11, 100].map { StarCounts.words(.twoStepWrong, tally: $0, place: english, shown: .arabic) })
         XCTAssertEqual("That code did not work. You can try 3 more times.",
                        StarCounts.words(.twoStepWrong, tally: 3, place: Locale(identifier: "ar"), shown: .english))
         XCTAssertEqual(StarCounts.words(.twoStepWrong, tally: 3, place: Locale(identifier: arabic ? "ar" : "en")),

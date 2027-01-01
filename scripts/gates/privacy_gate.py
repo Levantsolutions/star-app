@@ -1606,7 +1606,10 @@ SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
 # D-347 (the liaison's terms on R2's L2): the other readable ways a value becomes text, outside StarCounts.swift:
 # `String(...)` (or `String.init(...)`) of anything but a literal, and `.description` / `.debugDescription`. A form the
 # gate cannot read (a value made into text by the shared core and passed as a String) is recorded in D-347, not pinned.
-SWIFT_TEXT_OF_VALUE = re.compile(r"(?<![\w$.])String\s*(?:\.\s*init\s*)?\((?!\s*[\"#)])|"
+# R2's L1 on #275: a module's qualifier (`Foundation.String(1)`), backticks (`` `String`(1) ``) and brackets
+# (`(String)(1)`) are the same call.
+SWIFT_TEXT_OF_VALUE = re.compile(r"(?<![\w$])(?:(?:Swift|SwiftUI|Foundation|UIKit)\s*\.\s*)?`?String`?(?:\s*\))*\s*"
+                                 r"(?:\.\s*init\s*)?\((?!\s*[\"#)])|"
                                  r"\.\s*(debugDescription|description)(?![\w$])")
 # Each exemption is one exact text in one file, with its reason (and a test): never a path or a pattern.
 SWIFT_TEXT_OF_VALUE_EXCUSED = {
@@ -1826,10 +1829,10 @@ SWIFT_APP_LOCALS = frozenset({
     "make", "mark", "marked", "marker", "message", "middle", "mint", "n", "next", "note", "now", "offered",
     "onDrawn", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "pick", "picked", "place",
     "points", "publicKey", "r", "range", "reading", "replacementString", "row", "rows", "scalar", "scene", "scheme",
-    "school", "search", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sizes", "sky",
-    "soft", "solid", "span", "spoken", "star", "status", "store", "string", "strong", "style", "suggestedActions",
-    "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "values", "wght", "which",
-    "window", "wipe", "wordmark", "words",
+    "school", "search", "secret", "shade", "shouldChangeCharactersIn", "shown", "shownPattern", "side", "signature",
+    "sizes", "sky", "soft", "solid", "span", "spoken", "star", "status", "store", "string", "strong", "style",
+    "suggestedActions", "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "used",
+    "values", "wght", "which", "window", "wipe", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
