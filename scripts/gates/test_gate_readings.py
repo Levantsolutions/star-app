@@ -6409,9 +6409,12 @@ class D346WordsTest(unittest.TestCase):
     def test_the_reader_passes_with_each_exact_form_once(self):
         r = privacy_gate.SWIFT_WORDS_FILE
         self.assertEqual([], self._found(r, self.WORDS))
-        for form in privacy_gate.SWIFT_WORDS_LOOKUPS:
-            self.assertEqual(1, self.WORDS.count(form), form)
+        # D-347: each form only inside the one block (the table's two forms twice there: the words and a count's pattern)
         self.assertEqual(1, self.WORDS.count(privacy_gate.SWIFT_WORDS_BLOCK))
+        outside = self.WORDS.replace(privacy_gate.SWIFT_WORDS_BLOCK, "")
+        for form in privacy_gate.SWIFT_WORDS_LOOKUPS:
+            self.assertNotIn(form, outside, form)
+        self.assertEqual([2, 2, 1], [privacy_gate.SWIFT_WORDS_BLOCK.count(f) for f in privacy_gate.SWIFT_WORDS_LOOKUPS])
 
     def test_another_look_up_or_a_second_copy_fails(self):
         r = privacy_gate.SWIFT_WORDS_FILE
@@ -6482,11 +6485,11 @@ class D346WordsTest(unittest.TestCase):
         self.assertEqual(sorted((code, name) for name, code in cases), sorted(switch))
         self.assertIn("default: return nil", self.WORDS)
         self.assertNotIn("StarLanguage(rawValue:", self.WORDS)
-        self.assertEqual(1, self.WORDS.count("path(forResource:"))
+        self.assertEqual(2, self.WORDS.count("path(forResource:"))  # the words and a count's pattern (D-347)
         self.assertIn("let tongue: String = pick.rawValue", self.WORDS)
 
     def test_a_miss_is_never_the_keys_name(self):
-        self.assertEqual(2, self.WORDS.count("return answer(found, key.rawValue)"))
+        self.assertEqual(3, self.WORDS.count("return answer(found, key.rawValue)"))
         self.assertIn("return settle(found, own(key))", self.WORDS)
         self.assertIn("found == asked ? nil : found", self.WORDS)
         self.assertIn('shown ?? appWords ?? ""', self.WORDS)
@@ -6682,3 +6685,40 @@ class D327CoverWindowTest(unittest.TestCase):
         code, out = run_main(manifest_gate, files)
         self.assertEqual(1, code, out)
         self.assertIn("the cover's one level is UIWindow.Level.alert + 1", out)
+
+
+class D347ShellTodayTest(unittest.TestCase):
+    """D-347 (I9b2): no value interpolated into a string in the app's Swift (R2's L2 on #268), and StarCounts in a shown
+    language."""
+
+    SHELL = "iosApp/StarApp/ShellView.swift"
+
+    def _found(self, body):
+        head = "import SwiftUI\nstruct ShellView: View {\n    let n: Int = 3\n    var body: some View {\n        "
+        return [p for p in privacy_gate.swift_problems(self.SHELL, head + body + "\n    }\n}\n")
+                if "interpolated into a string in app code" in p]
+
+    def test_any_interpolation_in_app_code_fails(self):
+        for body in ('let s = "\\(n) new"\n        Text(verbatim: s)', 'let s = "New: \\(n)"', 'let s = #"\\#(n) new"#',
+                     'let s = """\n            \\(n) new\n            """', 'let s = "a" + "\\(n)"',
+                     'let s = "\\"q\\" \\(n)"', 'print(n, "\\(n)")'):
+            with self.subTest(body=body):
+                self.assertTrue(self._found(body))
+        for body in ('let s = "C:\\\\(x)"', 'let s = #"\\(x)"#', 'Text(verbatim: "STARUCATION")', "let s = String(describing: n)"):
+            with self.subTest(body=body):
+                self.assertEqual([], self._found(body))
+        # The tests may interpolate; the app's Swift as it stands has none.
+        self.assertEqual([], [p for p in privacy_gate.swift_problems("iosApp/StarAppTests/X.swift", 'let s = "\\(1)"\n')
+                              if "interpolated into a string" in p])
+        for p in common.tracked_files():
+            r = common.rel(p)
+            if r.startswith("iosApp/StarApp/") and r.endswith(".swift"):
+                self.assertFalse([x for x in privacy_gate.swift_problems(r, common.read_text(p)) if "interpolated into a string" in x], r)
+
+    def test_a_count_takes_the_shown_language(self):
+        counts = common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift")
+        self.assertIn("static func words(_ key: StarCountKey, tally: Int, place: Locale, shown: StarLanguage? = nil)", counts)
+        self.assertIn("StarWords.countPattern(key, pick)", counts)
+        self.assertIn('Locale(identifier: pick.rawValue + "@numbers=latn")', counts)
+        self.assertEqual([], privacy_gate.swift_problems(privacy_gate.SWIFT_COUNT_FILE, counts))
+

@@ -68,4 +68,22 @@ final class StarWordingTests: XCTestCase {
             XCTAssertEqual("That code did not work. You can try 3 more times.", wrong(3))
         }
     }
+    /// D-347: a count in a shown language (a demo school's) has that language's words, plural rule and Western digits,
+    /// whatever the app's language; nil keeps the app's.
+    func testACountTakesTheShownLanguage() {
+        let english = Locale(identifier: "en")
+        XCTAssertEqual("لم يُقبل هذا الرمز. تتبقى 3 محاولات.",
+                       StarCounts.words(.twoStepWrong, tally: 3, place: english, shown: .arabic))
+        XCTAssertEqual("لم يُقبل هذا الرمز. تتبقى محاولتان.",
+                       StarCounts.words(.twoStepWrong, tally: 2, place: english, shown: .arabic))
+        XCTAssertEqual("That code did not work. You can try 3 more times.",
+                       StarCounts.words(.twoStepWrong, tally: 3, place: Locale(identifier: "ar"), shown: .english))
+        XCTAssertEqual(StarCounts.words(.twoStepWrong, tally: 3, place: Locale(identifier: arabic ? "ar" : "en")),
+                       StarCounts.words(.twoStepWrong, tally: 3, place: Locale(identifier: arabic ? "ar" : "en"), shown: nil))
+        for key in StarCountKey.allCases {
+            for language in StarLanguage.allCases {
+                XCTAssertNotNil(StarWords.countPattern(key, language), "\(key.rawValue) in \(language.rawValue)")
+            }
+        }
+    }
 }

@@ -22,10 +22,13 @@ enum StarCountKey: String, CaseIterable {
 enum StarCounts {
     /// [place] is the screen's locale (`@Environment(\.locale)`); its language picks the plural form and is the
     /// digits' language. The words come from the app's own language (the bundle's), so [place] must be that language:
-    /// a language choice in the app changes the app's language, never only a view's locale (D-344).
-    static func words(_ key: StarCountKey, tally: Int, place: Locale) -> String {
-        let pattern: String = Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
-        let digits: Locale = latin(place)
+    /// a language choice in the app changes the app's language, never only a view's locale (D-344). [shown] is a part
+    /// shown in another language (a demo school's, StarShownLanguage, D-346): then the words, the plural rule and the
+    /// digits are all that language's (D-347), as StarWords' are; a count it lacks falls back to the app's.
+    static func words(_ key: StarCountKey, tally: Int, place: Locale, shown: StarLanguage? = nil) -> String {
+        let appPattern: String = Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
+        let pattern: String = shown.flatMap { pick in StarWords.countPattern(key, pick) } ?? appPattern
+        let digits: Locale = shown.map { pick in Locale(identifier: pick.rawValue + "@numbers=latn") } ?? latin(place)
         return String(format: pattern, locale: digits, tally)
     }
 
