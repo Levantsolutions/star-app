@@ -60,8 +60,17 @@ final class StarLanguageHold: ObservableObject {
             phoneFollowedAt = inDemoOf
             return
         }
-        _ = keeping(pick)
+        // R2's L3 on #284: a pick the phone did not keep changes nothing, so the screen never shows a choice that was
+        // not kept (a put or a delete that fails)
+        guard keeping(pick) else { return }
         picked = pick
+        phoneFollowedAt = nil
+    }
+
+    /// The demo's school changed, a demo left included (R2's M1 on #284): "Same as phone" lasts while the same school
+    /// is in use, so another school, or the same one opened again, shows its own language again, as Android's
+    /// `LaunchedEffect(demoSchool) { demoFollowsPhone = false }` (MainActivity.kt:402).
+    func demoSchoolChanged() {
         phoneFollowedAt = nil
     }
 

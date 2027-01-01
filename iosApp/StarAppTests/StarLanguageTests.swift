@@ -65,6 +65,77 @@ final class StarLanguageTests: XCTestCase {
         XCTAssertEqual(StarLanguage.german, hold.rowInUse(other))
     }
 
+    /// R2's L3 on #284: a pick the phone did not keep (the put or the delete failed) changes nothing on screen.
+    func testAPickThePhoneDidNotKeepChangesNothing() {
+        let refusing = StarLanguageHold(picked: nil) { _ in false }
+        refusing.choose(StarLanguage.german, inDemoOf: nil)  // the put fails
+        XCTAssertNil(refusing.picked)
+        refusing.choose(StarLanguage.arabic, inDemoOf: lycee.id)
+        XCTAssertNil(refusing.picked)
+        let kept = StarLanguageHold(picked: StarLanguage.french) { _ in false }
+        kept.choose(nil, inDemoOf: nil)  // the delete fails
+        XCTAssertEqual(StarLanguage.french, kept.picked)
+        kept.choose(nil, inDemoOf: lycee.id)  // "Same as phone" with a kept language is a delete in a demo too
+        XCTAssertEqual(StarLanguage.french, kept.picked)
+        XCTAssertNil(kept.phoneFollowedAt)
+    }
+
+    /// R2's M1 on #284: a demo's "Same as phone" ends when the demo's school changes, leaving the demo included, as
+    /// Android's LaunchedEffect(demoSchool) (MainActivity.kt:402).
+    func testSameAsPhoneEndsWhenTheDemosSchoolChanges() {
+        let (hold, kept) = counting()
+        let school: StarLanguage? = StarLanguage.school(lycee.languageTag)
+        XCTAssertEqual(school, hold.demoShown(lycee))  // French: neither run's app language
+        hold.choose(nil, inDemoOf: lycee.id)
+        XCTAssertNil(hold.demoShown(lycee))
+        hold.demoSchoolChanged()
+        XCTAssertEqual(school, hold.demoShown(lycee))  // the school's language again
+        XCTAssertEqual([], kept())
+    }
+
+    /// The key ShellView's .task(id:) watches: the picker's role step's school or the shell's, empty elsewhere; leaving
+    /// the Lycée demo and opening it again changes it twice, so "Same as phone" ends on the way out.
+    func testLeavingTheDemoAndReturningShowsTheSchoolsLanguageAgain() {
+        let state = StarAppState()
+        defer { state.stop() }
+        let hold = StarLanguageHold(picked: nil) { _ in true }
+        var keys: [String] = []
+        let watch: () -> Void = {
+            let key: String = ShellView.demoSchoolKey(state)
+            if keys.last != key {
+                keys.append(key)
+                hold.demoSchoolChanged()  // what the .task(id:) does at each change
+            }
+        }
+        waitFor { state.screen != .starting }
+        watch()
+        state.app.model.openDemo(schoolId: "lycee")
+        waitFor { state.screen == .demoPicker && state.pickerSchool == "lycee" }
+        watch()
+        state.app.model.startDemo(personaId: "lycee-guardian")
+        waitFor { state.screen.isDemoShell }
+        watch()
+        let school: DemoSchoolRow? = state.app.demoSchoolNow()
+        XCTAssertEqual("lycee", school?.id)
+        hold.choose(nil, inDemoOf: "lycee")
+        XCTAssertNil(hold.demoShown(school))  // the demo follows the phone
+        state.app.model.endDemo()
+        waitFor { !state.screen.isDemoShell && state.screen != .demoPicker }
+        watch()
+        state.app.model.openDemo(schoolId: "lycee")
+        waitFor { state.screen == .demoPicker && state.pickerSchool == "lycee" }
+        watch()
+        XCTAssertEqual(["", "lycee", "", "lycee"], keys)
+        XCTAssertEqual(StarLanguage.french, StarDemoPicker.shownLanguage(state.app, "lycee", hold))
+    }
+
+    private func waitFor(_ done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(5)
+        while !done() && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
     func testTheDemoTakesItsSchoolsLanguageUnlessOneWasChosen() {
         let app: StarLanguage = StarWords.appLanguage()
         let free = StarLanguageHold(picked: nil) { _ in true }

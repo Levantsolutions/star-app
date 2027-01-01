@@ -7567,7 +7567,7 @@ class D351LanguageTest(unittest.TestCase):
                          '            return place.put(StarStoreEntry.chosenLanguage, "system")\n')
         self.assertIn("a pick is kept as pinned", out)
         # a second write anywhere in the file
-        out = self.found("        _ = keeping(pick)\n", "        _ = keeping(pick)\n"
+        out = self.found("        guard keeping(pick) else { return }\n", "        guard keeping(pick) else { return }\n"
                          '        _ = StarSecureStore(store: StarStoreName.choices).put(StarStoreEntry.chosenLanguage, "fr")\n')
         self.assertIn("a pick is kept as pinned", out)
 
@@ -7665,3 +7665,34 @@ class D351LanguageTest(unittest.TestCase):
         self.assertNotEqual(core, drifted)
         self.assertEqual(["LanguagePick.kt: languagePick is not the copy of MainActivity.kt's pick line (D-351)"],
                          self.pick_problems(android, drifted))
+
+    def test_main_runs_the_language_rules(self):
+        # R2's L1 on #284: manifest_gate.main() itself reports the D-351 rules, not only ios_language_problems
+        files = self.files()
+        base = {self.FILE: files[self.FILE], "iosApp/StarApp/ShellView.swift": files["iosApp/StarApp/ShellView.swift"]}
+        planted = dict(base)
+        planted["iosApp/StarApp/ShellView.swift"] = base["iosApp/StarApp/ShellView.swift"].replace(
+            "        let talk: StarLanguageHold = tongue\n", "        let talk: StarLanguageHold = tongue\n"
+            "        let _ = StarSecureStore(store: StarStoreName.choices).read(StarStoreEntry.chosenLanguage)\n", 1)
+        self.assertNotEqual(base, planted)
+        message = "names the choices store or the chosen language's entry"
+        code, out = run_main(manifest_gate, planted)
+        self.assertNotEqual(0, code)
+        self.assertIn(message, out)
+        self.assertIn("(D-351)", out)
+        _, clean = run_main(manifest_gate, base)
+        self.assertNotIn(message, clean)
+
+    def test_r2s_fixes_on_284_hold(self):
+        # M1: every change of the demo's school, leaving the demo included, ends a demo's "Same as phone"
+        shell = common.read_text(common.ROOT / "iosApp/StarApp/ShellView.swift")
+        self.assertEqual(1, shell.count("        .task(id: ShellView.demoSchoolKey(held)) {\n            talk.demoSchoolChanged()\n        }\n"))
+        ios = common.read_text(common.ROOT / self.FILE)
+        self.assertEqual(1, ios.count("    func demoSchoolChanged() {\n        phoneFollowedAt = nil\n    }\n"))
+        # L3: a pick the phone did not keep changes nothing, and the keeper's answer is never dropped
+        self.assertEqual(1, ios.count("        guard keeping(pick) else { return }\n        picked = pick\n"))
+        self.assertNotIn("_ = keeping(", ios)
+        tests = common.read_text(common.ROOT / "iosApp/StarAppTests/StarLanguageTests.swift")
+        for name in ("testAPickThePhoneDidNotKeepChangesNothing", "testSameAsPhoneEndsWhenTheDemosSchoolChanges",
+                     "testLeavingTheDemoAndReturningShowsTheSchoolsLanguageAgain"):
+            self.assertIn(f"func {name}()", tests)

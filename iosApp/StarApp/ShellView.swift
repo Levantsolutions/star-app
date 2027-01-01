@@ -36,6 +36,24 @@ struct ShellView: View {
         }
         // D-351: the chosen language, or the app's own when none; a demo school's screens set their own inside
         .modifier(StarShownLanguage(shown: talk.picked))
+        // R2's M1 on #284: each change of the demo's school, leaving the demo included, ends a demo's "Same as phone",
+        // as Android's LaunchedEffect(demoSchool) does (MainActivity.kt:402); .task(id:) runs at each change of its id
+        .task(id: ShellView.demoSchoolKey(held)) {
+            talk.demoSchoolChanged()
+        }
+    }
+
+    /// The demo's school in use (Android's `screen.demoSchool`, MainActivity.kt:400): the picker's role step's school
+    /// or the demo shell's, and none (empty) on the school list or outside a demo.
+    @MainActor
+    static func demoSchoolKey(_ held: StarAppState) -> String {
+        let state: StarAppState = held
+        let core: IosApp = state.app
+        if state.screen == ScreenKind.demoPicker {
+            return state.pickerSchool ?? ""
+        }
+        guard state.screen.isDemoShell, let school = core.demoSchoolNow() else { return "" }
+        return school.id
     }
 }
 

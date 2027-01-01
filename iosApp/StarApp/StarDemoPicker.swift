@@ -35,6 +35,7 @@ struct StarDemoPicker: View {
 
     /// The role step's language: its school's, unless a language was chosen (the shared core's rule, D-351); the school
     /// list keeps the app's, the chosen one or the phone's.
+    @MainActor
     static func shownLanguage(_ core: IosApp, _ school: String?, _ hold: StarLanguageHold? = nil) -> StarLanguage? {
         guard let opened = school, let row = core.demoSchool(schoolId: opened) else {
             guard let given = hold else { return nil }
