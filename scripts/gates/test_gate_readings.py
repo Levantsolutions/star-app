@@ -7384,6 +7384,63 @@ class D334ConfigRunTest(unittest.TestCase):
         self.assertIn('XCTAssertTrue(app.model.demoEnabled, "the bundled demo-v1.json does not parse")', state)
 
 
+class D336IosRecordTest(unittest.TestCase):
+    """I18a (D-336, the liaison's terms): the iOS security record cites only decisions that were taken, and states
+    evidence without a claim of certification. Each plant asserts its own message."""
+
+    MASVS, SECURITY, DEVICE = "docs/MASVS.md", "docs/SECURITY.md", "docs/DEVICE-ROUND.md"
+
+    def docs(self):
+        return {r: common.read_text(common.ROOT / r) for r in manifest_gate.IOS_RECORD_FILES}
+
+    def found(self, docs):
+        return "\n".join(manifest_gate.ios_record_problems(docs))
+
+    def test_the_real_record_passes(self):
+        self.assertEqual([], manifest_gate.ios_record_problems(self.docs()))
+        masvs = manifest_gate._ios_record_section(self.docs()[self.MASVS], "iOS (M8)")
+        self.assertEqual(24, len([r for r in masvs.splitlines() if r.startswith("| MASVS-")]))
+        self.assertIn("53173348785", masvs)  # the run of record is named
+
+    def test_a_row_that_cites_no_decision_or_an_unknown_one_is_found(self):
+        for name, old, new, rule in (
+                # a missing decision: a MASVS row, a SECURITY row and a device item with none
+                (self.MASVS, "| MASVS-CODE-1 | Met | The deployment target is iOS 16.0 in the project, held by D-318's project pin. |",
+                 "| MASVS-CODE-1 | Met | The deployment target is iOS 16.0 in the project. |", "cites no decision"),
+                (self.SECURITY, "| D-305, D-318 |", "| the closed lists |", "cites no decision"),
+                (self.DEVICE, "### 7.1 A focused field's keyboard in the snapshot (D-327; #272 review Z-L1, Unverified)",
+                 "### 7.1 A focused field's keyboard in the snapshot (#272 review Z-L1, Unverified)", "cites no decision"),
+                # an unknown decision, in each file
+                (self.MASVS, "held by D-318's project pin. |", "held by D-999's project pin. |", "cites D-999, which is no row"),
+                (self.SECURITY, "| D-305, D-318 |", "| D-305, D-998 |", "cites D-998, which is no row"),
+                (self.DEVICE, "### 7.7 The Keychain is cleared after a reinstall (D-324, Unverified)",
+                 "### 7.7 The Keychain is cleared after a reinstall (D-997, Unverified)", "cites D-997, which is no row")):
+            with self.subTest(name=name, new=new):
+                docs = self.docs()
+                self.assertEqual(1, docs[name].count(old), old)
+                docs[name] = docs[name].replace(old, new)
+                self.assertIn(f"{name}: ", self.found(docs))
+                self.assertIn(rule, self.found(docs))
+
+    def test_a_claim_of_certification_is_found_and_plain_evidence_is_not(self):
+        for name, line in ((self.MASVS, "The iOS app is MASVS certified."), (self.MASVS, "This build passes MASVS L2."),
+                           (self.SECURITY, "The app is compliant with MASVS."), (self.DEVICE, "Compliance is confirmed here.")):
+            with self.subTest(name=name, line=line):
+                docs = self.docs()
+                head = {self.MASVS: "## iOS (M8): the iOS app's record beside the Android one (D-336)\n",
+                        self.SECURITY: "## iOS (M8, D-336)\n",
+                        self.DEVICE: "## 7. iPhone and iPad: the app switcher's cover (D-327)\n"}[name]
+                self.assertEqual(1, docs[name].count(head))
+                docs[name] = docs[name].replace(head, head + "\n" + line + "\n")
+                self.assertIn(f"{name}: the iOS section claims a certification", self.found(docs))
+        self.assertIn("No certificate pinning", self.docs()[self.MASVS])  # a certificate is no certification
+
+    def test_a_missing_section_is_found(self):
+        docs = self.docs()
+        docs[self.SECURITY] = docs[self.SECURITY].replace("## iOS (M8, D-336)", "## Apple")
+        self.assertIn(f"{self.SECURITY}: the iOS section is missing", self.found(docs))
+
+
 class D335LockSeamCallsTest(unittest.TestCase):
     """D-335 (R3's L4 on #283, moved from I5f2b's list): turnOn and openKey are named in shared/'s main Kotlin at the
     seam's declaration alone until I5f2b pins their call sites. Each plant asserts the rule's own message."""

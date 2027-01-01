@@ -1077,6 +1077,7 @@ def main() -> None:
                                          if name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt")})
     problems += ios_config_swift_problems({name: read_text(path) for name, path in files.items()
                                            if name.startswith("iosApp/") and name.endswith(".swift")})
+    problems += ios_record_problems({name: read_text(path) for name, path in files.items() if name in IOS_RECORD_FILES})
     problems += ios_language_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     finish("Manifest gate", problems)
 
@@ -1887,6 +1888,56 @@ def ios_config_swift_problems(files: dict) -> list:
         if re.search(r"(?<![\w$])(refresh|runIfDue)(?![\w$])", seen) \
                 or (name.startswith("iosApp/StarApp/") and re.search(r"(?<![\w$])(IosConfig\w*|verified)(?![\w$])", seen)):
             out.append(f"{name}: runs or reads the config update; StarApp alone asks for a run (D-334)")
+    return out
+
+
+# D-336 (I18a, the liaison's terms): the iOS security record names only decisions that were taken. Every row of
+# docs/MASVS.md's iOS section and of docs/SECURITY.md's iOS section, and every item of docs/DEVICE-ROUND.md section 7,
+# cites at least one D-nnn, and each it cites is a row of docs/DECISIONS.md; the iOS sections state evidence and make
+# no claim of certification (G2).
+IOS_RECORD_MASVS = "docs/MASVS.md"
+IOS_RECORD_SECURITY = "docs/SECURITY.md"
+IOS_RECORD_DEVICE = "docs/DEVICE-ROUND.md"
+IOS_RECORD_DECISIONS = "docs/DECISIONS.md"
+IOS_RECORD_FILES = (IOS_RECORD_MASVS, IOS_RECORD_SECURITY, IOS_RECORD_DEVICE, IOS_RECORD_DECISIONS)
+IOS_RECORD_CLAIMS = re.compile(r"\b(certified|certifies|certify|certification|compliant|compliance|passes\s+MASVS)\b", re.I)
+
+
+def _ios_record_section(text: str, heading: str) -> str:
+    """The text of the ## section whose heading starts with [heading], up to the next ## heading."""
+    m = re.search(rf"^## {re.escape(heading)}.*?(?=^## |\Z)", text, re.M | re.S)
+    return m.group(0) if m else ""
+
+
+def ios_record_problems(files: dict) -> list:
+    """The iOS record cites taken decisions only (D-336). [files]: the four docs by path."""
+    masvs, security = files.get(IOS_RECORD_MASVS), files.get(IOS_RECORD_SECURITY)
+    device, decisions = files.get(IOS_RECORD_DEVICE), files.get(IOS_RECORD_DECISIONS)
+    if masvs is None or decisions is None:
+        return []
+    taken = set(re.findall(r"^\| (D-\d{3}) \|", decisions, re.M))
+    out = []
+    parts = {IOS_RECORD_MASVS: _ios_record_section(masvs, "iOS (M8)"),
+             IOS_RECORD_SECURITY: _ios_record_section(security or "", "iOS (M8"),
+             IOS_RECORD_DEVICE: _ios_record_section(device or "", "7. iPhone and iPad")}
+    for name, part in parts.items():
+        if not part:
+            out.append(f"{name}: the iOS section is missing (D-336)")
+            continue
+        if IOS_RECORD_CLAIMS.search(part):
+            out.append(f"{name}: the iOS section claims a certification; it states evidence only (G2, D-336)")
+        rows = ([r for r in part.splitlines() if re.match(r"\| (MASVS-|[A-Z][a-z]+ \|)", r)
+                 and not re.match(r"\| (Control|Area) \|", r)] if name != IOS_RECORD_DEVICE
+                else re.findall(r"^### 7\.\d+.*?(?=^### |\Z)", part, re.M | re.S))
+        if not rows:
+            out.append(f"{name}: the iOS section has no rows (D-336)")
+        for row in rows:
+            cited = set(re.findall(r"\bD-\d{3}\b", row))
+            label = row.strip().splitlines()[0][:60]
+            if not cited and "| Not yet |" not in row and "| Gap (info) |" not in row and "GAP-" not in row:
+                out.append(f"{name}: {label!r} cites no decision (D-336)")
+            for d in sorted(cited - taken):
+                out.append(f"{name}: {label!r} cites {d}, which is no row of DECISIONS.md (D-336)")
     return out
 
 if __name__ == "__main__":

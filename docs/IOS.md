@@ -305,7 +305,8 @@ Failed (HANDOFF "Report for each PR").
 - **I16** Universal Links (needs the site file and Q11).
 - **I17** Push, only after Q7.
 - **I18** MASVS rows added to `docs/MASVS.md` and `docs/SECURITY.md`; device round items added to
-  `docs/DEVICE-ROUND.md`; TestFlight build (owner, Q11).
+  `docs/DEVICE-ROUND.md`; TestFlight build (owner, Q11). In parts: I18a is D-336 (the iOS record for what is built, each
+  row citing its decision, held by a gate reading); I18b updates it with each later step and adds the TestFlight build.
 
 ## 9. Owner questions (none decided here)
 
