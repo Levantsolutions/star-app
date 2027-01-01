@@ -1610,6 +1610,9 @@ SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
 # (`(String)(1)`) are the same call.
 SWIFT_TEXT_OF_VALUE = re.compile(r"(?<![\w$])(?:(?:Swift|SwiftUI|Foundation|UIKit)\s*\.\s*)?`?String`?(?:\s*\))*\s*"
                                  r"(?:\.\s*init\s*)?\((?!\s*[\"#)])|"
+                                 # R2's L5 on #275: `String.self.init(1)`, `(String.init)(1)`: String's own `.self` or
+                                 # `.init` in any use but a literal call
+                                 r"(?<![\w$])`?String`?\s*\.\s*(?:self|init)(?![\w$])(?!\s*\(\s*[\"#)])|"
                                  r"\.\s*(debugDescription|description)(?![\w$])")
 # Each exemption is one exact text in one file, with its reason (and a test): never a path or a pattern.
 SWIFT_TEXT_OF_VALUE_EXCUSED = {

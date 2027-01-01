@@ -6753,11 +6753,13 @@ class D347ShellTodayTest(unittest.TestCase):
                      'let s = String(format: "%d", n)',
                      # R2's L1 on #275: a qualifier, backticks, brackets
                      "let s = Foundation.String(n)", "let s = Swift . String(n)", "let s = `String`(n)", "let s = (String)(n)",
-                     "let s = ((String))(n)", "let s = Text(verbatim: Foundation.String(1))"):
+                     "let s = ((String))(n)", "let s = Text(verbatim: Foundation.String(1))",
+                     # R2's L5 on #275 (D-348)
+                     "let s = String.self.init(n)", "let s = (String.init)(n)", "let make = String.init", "let t = String.self"):
             with self.subTest(body=body):
                 self.assertTrue(found(body))
         for body in ('let s = String("x")', "let s = String()", 'let s = String(#"x"#)', "let s = String(\n            \"x\")",
-                     "let s = descriptionOfThing"):
+                     "let s = descriptionOfThing", 'let s = String.init("x")', "let s = String.init()"):
             with self.subTest(body=body):
                 self.assertEqual([], found(body))
         # Each exemption is its one exact text in its one file, once.
