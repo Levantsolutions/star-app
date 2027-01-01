@@ -7412,3 +7412,101 @@ class D349OneTryTest(unittest.TestCase):
                 text = common.read_text(common.ROOT / "iosApp/StarApp" / name)
                 for kept in ("UserDefaults", "FileManager", "SecItem", "StarSecureStore", "write(to", "@AppStorage"):
                     self.assertNotIn(kept, text)
+
+
+class D350ClockTest(unittest.TestCase):
+    """D-350: one school clock on AppPlatform, the system's by default, behind the demo's day, times and instants and
+    the iOS shell's greeting hour and "now", so the shell's render pictures are the same on every run."""
+
+    def test_one_clock_reaches_every_reader(self):
+        model = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/state/AppModel.kt")
+        self.assertNotIn("systemSchoolClock", model)  # the file-level clock is gone
+        self.assertNotIn("private val schoolClock", model)
+        for use in ("today = { today(platform.schoolClock) }", "{ today(platform.schoolClock, zone) }",
+                    "nowTime = { nowTime(platform.schoolClock, zone) }",
+                    "atSchoolTime = { day, clock -> schoolInstant(platform.schoolClock, zone, day, clock) }"):
+            self.assertIn(use, model)
+        platform = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/state/AppPlatform.kt")
+        self.assertIn("val schoolClock: SchoolClock = systemSchoolClock(),", platform)
+        shell = common.read_text(common.ROOT / "shared/src/iosMain/kotlin/com/starucation/core/ios/IosShell.kt")
+        self.assertIn("now = clock::nowMillis, hourOfDay = { clock.hourOfDay() }, schoolClock = clock,", shell)
+        app = common.read_text(common.ROOT / "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt")
+        self.assertIn("this(demoText, appVersion, demoStore, systemSchoolClock())", app)
+        self.assertIn("schoolClock = schoolClock,", app)
+        self.assertIn("now = schoolClock::nowMillis,", app)
+        self.assertIn("IosShell(demo.source, role, schoolClock)", app)
+        # Production keeps the system clock: the app's Swift and Android's view model pass none.
+        state = common.read_text(common.ROOT / "iosApp/StarApp/StarAppState.swift")
+        self.assertNotIn("schoolClock", state)
+        android = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/AppViewModel.kt")
+        self.assertNotIn("schoolClock", android)
+        tests = common.read_text(common.ROOT / "iosApp/StarAppTests/StarDemoShellRenderTests.swift")
+        self.assertIn("schoolClock: IosShellKt.fixedSchoolClock(atMillis: StarDemoShellRenderTests.fixedAt,", tests)
+        self.assertIn("hour: StarDemoShellRenderTests.fixedHour))", tests)
+        # The test clock fixes the greeting's hour and reads the phone's zone as UTC, so no simulator's zone shows.
+        self.assertIn("override fun hourOfDay(): Int = hour", shell)
+        self.assertIn('private const val FIXED_ZONE = "UTC"', shell)
+        for read in ("base.today(zone ?: FIXED_ZONE)", "base.timeOfDay(zone ?: FIXED_ZONE)",
+                     "base.instantOf(zone ?: FIXED_ZONE, day, clock)"):
+            self.assertIn(read, shell)
+        self.assertNotIn("IosApp(demoText: text, appVersion: StarAppState.marketingVersion, demoStore: store)\n", tests)
+
+    # The liaison on D-350: the fixed clock ships in the framework, so only the app's tests call it.
+    def test_the_fixed_clock_is_the_tests_alone(self):
+        home = privacy_gate.TEST_CLOCK_HOME
+        shell = common.read_text(common.ROOT / home)
+        code = lambda text: privacy_gate.unwrap_names(privacy_gate.code_only(text))[0]
+        self.assertEqual([], privacy_gate.test_clock_problems(home, code(shell), True))
+        self.assertEqual(1, len(privacy_gate.TEST_CLOCK_DEFINITION.findall(code(shell))))
+        message = "the render tests' fixed clock (fixedSchoolClock) outside iosApp/StarAppTests"
+        app = "iosApp/StarApp/StarAppState.swift"
+        for r, text, swift in (
+                (app, "let c = IosShellKt.fixedSchoolClock(atMillis: 1, hour: 9)\n", True),
+                (app, "let c = IosShellKt.`fixedSchoolClock`(atMillis: 1, hour: 9)\n", True),
+                (app, "let f = IosShellKt.fixedSchoolClock\n", True),
+                ("shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt",
+                 "val c = fixedSchoolClock(1L, 9)\n", False),
+                ("shared/src/commonMain/kotlin/com/starucation/core/state/AppModel.kt",
+                 "val c = `fixedSchoolClock`(1L, 9)\n", False),
+                (home, shell + "\nval second = fixedSchoolClock(2L, 9)\n", False),
+                (home, shell + "\nfun fixedSchoolClock(at: Long): SchoolClock = fixedSchoolClock(at, 9)\n", False),
+                (home, shell + "\nfun fixedSchoolClock(at: Long): SchoolClock = schoolClockAt { at }\n", False)):
+            with self.subTest(r=r, text=text[-50:]):
+                found = privacy_gate.test_clock_problems(
+                    r, common.swift_code_text(text) if swift else code(text), common.shipped_source(r, {"shared"}))
+                self.assertTrue(found)
+                self.assertIn(message, found[0])
+        # Tests may call it, and a comment or a string that names it is no call.
+        for r, text, swift in (
+                ("iosApp/StarAppTests/StarDemoShellRenderTests.swift", "let c = IosShellKt.fixedSchoolClock(atMillis: 1, hour: 9)\n", True),
+                ("shared/src/iosTest/kotlin/com/starucation/core/ios/IosShellClockTest.kt", "val c = fixedSchoolClock(1L, 9)\n", False),
+                (app, '// fixedSchoolClock is the tests\nlet s = "fixedSchoolClock"\n', True)):
+            with self.subTest(r=r, kept=text[-40:]):
+                shipped = common.shipped_source(r, {"shared"}) and not r.startswith(privacy_gate.SWIFT_TESTS)
+                self.assertEqual([], privacy_gate.test_clock_problems(
+                    r, common.swift_code_text(text) if swift else code(text), shipped))
+        # The real tree: the tests call it, nothing shipped does.
+        self.assertIn("IosShellKt.fixedSchoolClock(", common.read_text(common.ROOT / "iosApp/StarAppTests/StarDemoShellRenderTests.swift"))
+
+    # R2's L1 on #281: the fixed-clock rule's two calls in privacy_gate.main(), the Swift one and the Kotlin one, run.
+    def test_main_refuses_the_fixed_clock_outside_the_tests(self):
+        message = "the render tests' fixed clock (fixedSchoolClock) outside iosApp/StarAppTests"
+        settings = {"settings.gradle.kts": 'include(":shared")\n'}
+        for name, text in (
+                ("iosApp/StarApp/StarProbe.swift", "import StarCore\nlet c = IosShellKt.fixedSchoolClock(atMillis: 1, hour: 9)\n"),
+                ("shared/src/iosMain/kotlin/com/starucation/core/ios/Probe.kt",
+                 "package com.starucation.core.ios\n\nval c = fixedSchoolClock(1L, 9)\n"),
+                ("shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt",
+                 "package com.starucation.core.state\n\nval c = fixedSchoolClock(1L, 9)\n")):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {**settings, name: text})
+                self.assertNotEqual(0, code, out)
+                self.assertIn(f"{name}:3: {message}" if name.endswith(".kt") else f"{name}:2: {message}", out)
+        # And the tests' own calls pass main's rule.
+        for name, text in (
+                ("iosApp/StarAppTests/StarProbeTests.swift", "import StarCore\nlet c = IosShellKt.fixedSchoolClock(atMillis: 1, hour: 9)\n"),
+                ("shared/src/iosTest/kotlin/com/starucation/core/ios/ProbeTest.kt",
+                 "package com.starucation.core.ios\n\nval c = fixedSchoolClock(1L, 9)\n")):
+            with self.subTest(kept=name):
+                code, out = run_main(privacy_gate, {**settings, name: text})
+                self.assertNotIn(message, out)

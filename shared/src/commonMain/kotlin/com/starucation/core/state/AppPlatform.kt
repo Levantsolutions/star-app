@@ -2,7 +2,9 @@ package com.starucation.core.state
 
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.offline.StoreThread
+import com.starucation.core.platform.SchoolClock
 import com.starucation.core.platform.systemNowMillis
+import com.starucation.core.platform.systemSchoolClock
 
 /**
  * What [AppModel] needs that only the platform knows (I3i, D-314): Android passes the same functions its `AppViewModel`
@@ -22,4 +24,9 @@ class AppPlatform(
     val demoEnabled: Boolean,
     /** Milliseconds since 1970. */
     val now: () -> Long = ::systemNowMillis,
+    /**
+     * The school clock behind the demo's "today", its times of day and its instants (D-309, D-350): the system's by
+     * default on both platforms; a test passes a fixed one, so what the demo draws is the same on every run.
+     */
+    val schoolClock: SchoolClock = systemSchoolClock(),
 )
