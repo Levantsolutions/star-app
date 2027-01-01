@@ -24,8 +24,9 @@ import kotlinx.coroutines.launch
  */
 object StarCoreBridge {
     /** The transport for the platform client: Ktor with the Darwin engine (URLSession, so ATS and the system trust
-     * store apply; D-004), its session keeping nothing (I5c, D-323). */
-    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)
+     * store apply; D-004), its session keeping nothing (I5c, D-323). While requests are held (D-339) it is
+     * [HeldTransport], and no Ktor client is made at all. */
+    fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); false -> HeldTransport }
 
     /** An amount from minor units with the Latin defaults Android passes (D-050), e.g. "QAR 1,250.00". A currency that
      * is not an ISO 4217 code throws, which Swift sees as `throws` instead of the app ending. */
