@@ -187,6 +187,10 @@ enum StarShellNames {
         if module == Module.today {
             return StarWords.phrase(StarWordKey.moduleToday, shown: words)
         }
+        // D-372: Announcements, which More lists for every role once it is built
+        if module == Module.announcements {
+            return StarWords.phrase(StarWordKey.moduleAnnouncements, shown: words)
+        }
         return ""
     }
 }

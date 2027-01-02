@@ -1475,6 +1475,9 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-372: Announcements (I10a), the shared core's frame and the shell's two readings
+    "AnnouncementLine", "AnnouncementsFrame", "announcements", "byLine", "cards", "keptIsRefusal", "keptProblem",
+    "keptRetries", "keptTime", "pinned", "refreshAnnouncements", "titleText",
     # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
     "OnboardingFrameKt", "TwoStepParts", "busy", "filledIn", "most", "offersSignIn", "twoStepParts", "typedUpTo", "withinCap", "wrongCode",
     # D-355: Sign in, drawn and inert (I8b2b)
@@ -1847,6 +1850,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-372: Announcements (I10a) and the kit's loading block
+    "StarAnnouncements", "StarAnnouncementsView", "StarLoadingBlock",
     # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
     "StarTwoStepPage", "StarWelcomeSignIn",
     # D-355: Sign in, drawn and inert (I8b2b)
@@ -1875,6 +1880,9 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "StarAnnouncementsView": frozenset({"body", "chosenTheme", "region", "scheme", "shell", "shown", "tick",}),  # D-372: Announcements (I10a)
+    "StarAnnouncements": frozenset({"card", "keptWords", "listPart",}),  # D-372: Announcements (I10a)
+    "StarLoadingBlock": frozenset({"body", "look", "rows",}),  # D-372: the kit's loading block (I10a)
     "StarWelcomeSignIn": frozenset({"body", "onSignIn", "shown",}),  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
     "StarTwoStepPage": frozenset({"body", "chosenTheme", "code", "lead", "parts", "recovery", "region", "scheme", "shown", "whenSent",}),  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
     "StarSignInPage": frozenset({"whenSent",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
@@ -2020,7 +2028,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "hold", "languageNote", "used",  # D-351: More > Language
         "app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
     "StarShellState": frozenset({"ending", "shell", "tick",}),
-    "StarShellTab": frozenset({"languageTab",  # D-351: More > Language
+    "StarShellTab": frozenset({"announcementsTab", "choosesMore",  # D-372: Announcements, opened from More (I10a)
+        "languageTab",  # D-351: More > Language
         "homeTab", "moreTab", "noticesTab", "of",}),
     "StarShownLanguage": frozenset({"body", "shown",}),
     "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
@@ -2061,6 +2070,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
     "StarWordKey": frozenset({"twoStepBody", "twoStepCodeLabel", "twoStepRecoveryLabel", "twoStepUseAuthenticator", "twoStepUseRecovery", "twoStepVerify",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+        "announcementsNone", "announcementsPinned", "familyPageMissing", "keptNote", "moduleAnnouncements", "moduleScreenPending",  # D-372: Announcements (I10a)
         "poweredBy", "signInAgainBody", "signInAgainTitle", "signInButton", "signInCheckDetails", "signInEmailLabel", "signInHidePassword", "signInPasswordLabel", "signInShowPassword", "signInTitle", "signInWrong",  # D-355: Sign in, drawn and inert (I8b2b)
         "refusalClosedBody", "refusalClosedTitle", "refusalPasswordBody", "refusalPasswordTitle", "refusalPlatformBody", "refusalPlatformTitle", "refusalStudentBody", "refusalStudentTitle", "refusalTwoStepBody", "refusalTwoStepTitle", "refusalUnknownBody", "refusalUnknownTitle", "startAgainWords", "twoStepEnded", "twoStepTitle", "updateRequiredBody", "updateRequiredTitle", "versionLine", "welcomeBody", "welcomeExploreDemo", "welcomeTitle",  # D-354: the onboarding pages that send nothing (I8b2a)
         "appearance", "appearancePreview", "appearancePreviewText", "appearanceTheme", "coloursDark", "coloursLight", "coloursMode", "coloursSystem", "displayDefault", "displayExtraLarge", "displayLarge", "displaySize", "displaySizeNote", "displaySmall", "moduleHomework", "themeClassic", "themeGraphite", "themeOcean", "themePlum",  # D-353: the Appearance sheet (I9c2b)
@@ -2087,6 +2097,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-372: Announcements (I10a)
+    "loadedAt", "shownTab", "time",
     # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
     "coding", "entered", "lead", "miss", "onSignIn", "onSubmit", "onSubmitCode", "onSubmitSignIn", "word",
     # D-355: Sign in, drawn and inert (I8b2b)
