@@ -50,18 +50,23 @@ An independent reviewer reads every security-sensitive change before it is merge
 
 ## iOS (M8, D-336)
 
-The iOS app's controls as of 2027-01-01 (main 233c44a3). docs/MASVS.md's iOS section gives each with its test or gate,
-and docs/DEVICE-ROUND.md section 7 lists what only a device can check.
+The iOS app's controls as of 2027-01-01 (main 233c44a3), with I8b's steps added on 2027-01-02 (main 795fa1aa, D-358).
+docs/MASVS.md's iOS section gives each with its test or gate, and docs/DEVICE-ROUND.md section 7 lists what only a
+device can check.
 
 | Area | Control | Decision |
 |---|---|---|
-| Storage | Kept on the phone: Keychain items for this device only, never synchronised, cleared after a reinstall before anything reads them; the offline copy in AES-GCM files under a Keychain key, named by a hash, protected while the phone is locked and out of backup; the public signed config, out of backup. The demo's progress stays in memory. Nothing of a signed-in session is kept yet (I8b). | D-324, D-325, D-330, D-345 |
+| Storage | Kept on the phone: Keychain items for this device only, never synchronised, cleared after a reinstall before anything reads them; the offline copy in AES-GCM files under a Keychain key, named by a hash, protected while the phone is locked and out of backup; the public signed config, out of backup. The demo's progress stays in memory. | D-324, D-325, D-330, D-345 |
+| Storage | A signed-in session would be kept in the Keychain's session store through one text seam, clear until the app lock seals it (I5f2b); sign-out wipes the session store, the lock's keys, the offline files and the account's other files in order, each step tried when one before it fails, and keeps the token pending for the server. No session can exist yet, as requests are held. | D-338, D-339 |
 | Storage | The language chosen under More > Language is kept as one of four tags and cleared by every wipe. | D-351 |
 | Crypto | CryptoKit only: AES-GCM, Ed25519 (RFC 8032's vectors), SHA-256, and secure random bytes from the system. | D-308, D-322, D-330, D-333 |
 | Crypto | The app lock's key is asked of the Secure Enclave alone, with no software fallback, and made to need a passcode and the person present; a key made on a device is Unverified (DEVICE-ROUND 7.6, 7.9). The data key it wraps is held in memory only. The lock itself is not on yet (I5f2b, I5f3). | D-332, D-333, D-335 |
 | Network | The Darwin transport keeps no cookies, cache or credentials; App Transport Security at its default, with no exception; fixed host. | D-323, D-318 |
+| Network | No request leaves an iOS build: one compile-time switch, off, at the one place a transport is made; while it is off every send answers offline and nothing is sent. Turning it on is a PR the owner approves. | D-339 |
 | Network | The signed config update runs at a launch and at a return to the foreground, and makes no request: no build pins keys yet, and where they come from is the owner's build-file step. | D-325, D-334 |
 | Platform | A cover shows only the wordmark while the app is not active, above anything presented, so the app switcher's snapshot shows no screen. iOS cannot refuse a screenshot. | D-321, D-327, D-328 |
+| Platform | The sign-in, two-step, set-up, recovery-code and new-password screens are drawn and send to the model, behind the request switch; Welcome offers Sign in only while it is on. Their fields are the kit's private fields, whose text the edit menu cannot copy, cut or share. | D-341, D-355, D-356, D-357 |
+| Platform | The set-up key and the recovery codes are plain text that cannot be selected, copied, shared or dragged, drawn only while the screen is not recorded, mirrored or shared, and hidden until the first reading; the capture is read by UIKit alone. A real recording on a phone is Unverified (DEVICE-ROUND 7.10). | D-357 |
 | Platform | No URL types, Universal Links, extensions, entitlements or web view. | D-318 |
 | Privacy | No permission asked (no usage description in the Info.plist); no analytics, advertising, crash reporting or push library; no log call in the app's Swift or the core's Kotlin/Native. | D-316, D-319 |
 | Code | The project, its Info.plist keys and its files are held by closed lists; the shared core's dependencies are locked; the app uses no Swift package. | D-305, D-318 |
