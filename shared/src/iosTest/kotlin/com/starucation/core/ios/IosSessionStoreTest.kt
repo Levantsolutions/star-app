@@ -13,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -181,7 +182,11 @@ class IosSessionStoreTest {
         val expired = demoSession("e", expiresAtMillis = 1L)
         assertTrue(run().store.save(expired))
         assertEquals(expired, run().store.saved(), "as Android's: the start ends an expired session")
-        assertSame(SessionLock.None, graph(run()).sessionLock, "the lock stays None until I5f2b")
+        // D-400: the graph's lock is the process's one, held off (LockChoice.Held) until I5f3: nothing sealed, none locked
+        val lock = graph(run()).sessionLock
+        assertNotSame(SessionLock.None, lock)
+        assertFalse(lock.sealsSession())
+        assertNull(lock.lockedSession())
     }
 
     @Test

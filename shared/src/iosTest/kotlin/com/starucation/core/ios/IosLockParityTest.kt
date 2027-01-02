@@ -94,13 +94,14 @@ class IosLockParityTest {
                 failNextSeal = false
                 return null
             }
-            return "L1:$id|$entry|$words"
+            // the words are turned around, so nothing of them is kept as written, as the real layer's AES-GCM keeps none
+            return "L1:$id|$entry|${words.reversed()}"
         }
 
         override fun openWords(entry: String, stored: String): String? {
             val id = open ?: return null
             val parts = stored.removePrefix("L1:").split("|", limit = 3)
-            return parts.takeIf { it.size == 3 && it[0] == id.toString() && it[1] == entry }?.get(2)
+            return parts.takeIf { it.size == 3 && it[0] == id.toString() && it[1] == entry }?.get(2)?.reversed()
         }
     }
 
