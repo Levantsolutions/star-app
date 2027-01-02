@@ -103,6 +103,8 @@ class SchoolWeekTest {
             "zh-yue-HK" to "HK", "zh-cmn-Hans-CN" to "CN", "en-US-u-fw-mon" to "US", "en-US-x-priv" to "US", "en-x-US" to null,
             "en--US" to null, "en-USA" to null, "de-DE-1996" to "DE", "en-GB-oed" to "GB", "sgn-BE-FR" to null,
             "zh-min-nan" to null, "i-klingon" to null, "und-US" to null, "en" to null, "" to null, "-US" to null,
+            // R1's L5 on #300: at most three extlangs are read, as java.util.Locale reads them
+            "en-aaa-bbb-ccc-US" to "US", "en-aaa-bbb-ccc-ddd-US" to null,
         )
         for ((tag, region) in vectors) {
             assertEquals(region, weekRegion(tag), "[$tag]")
