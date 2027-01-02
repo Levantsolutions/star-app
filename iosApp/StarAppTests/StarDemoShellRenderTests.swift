@@ -119,11 +119,15 @@ final class StarDemoShellRenderTests: XCTestCase {
             defer { core.close() }
             let shell = try openShell(core, persona)
             defer { shell.close() }
-            XCTAssertEqual([Module.today], shell.barModules(), persona)
+            // D-373: the timetable is built and in the student's bar (RoleNavigation); every other role's bar is Today alone
+            let bar: [Module] = persona == "river-student" ? [Module.today, Module.timetable] : [Module.today]
+            XCTAssertEqual(bar, shell.barModules(), persona)
             let day = shell.today(months: StarToday.monthsShort(nil), datePattern: "{d} {m} {y}")
             for line in day.needs + day.comingUp + day.lessons {
-                // D-349: Notifications is built, so the unread-notifications line opens it; nothing else opens yet.
-                XCTAssertEqual(line.target == Module.notifications, line.opens, "\(persona): \(line.itemId)")
+                // D-349, D-373: Notifications and the timetable are built, so the unread-notifications line and the
+                // lessons open them; nothing else opens yet.
+                let built: Bool = line.target == Module.notifications || line.target == Module.timetable
+                XCTAssertEqual(built, line.opens, "\(persona): \(line.itemId)")
                 XCTAssertEqual(shell.opens(module: line.target), line.opens, "\(persona): \(line.itemId)")
             }
             XCTAssertNil(day.amberWords, "\(persona): the amber button shows with no module to open")

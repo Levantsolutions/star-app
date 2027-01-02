@@ -144,6 +144,8 @@ struct StarShellPage: View {
                     StarNotificationsView(shell: here, shown: words, tick: tick, onOpen: openModule)
                 case StarShellTab.announcementsTab:
                     StarAnnouncementsView(shell: here, shown: words, tick: tick)
+                case StarShellTab.timetableTab:
+                    StarTimetableView(shell: here, shown: words, tick: tick)
                 case StarShellTab.moreTab:
                     StarMoreView(shell: here, shown: words, onOpen: openModule, languageNote: StarShellPage.languageNote(hold, used, words)) {
                         tab = StarShellTab.languageTab
@@ -195,18 +197,21 @@ struct StarShellPage: View {
     }
 }
 
-/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349), More > Language (D-351), and
-/// Announcements (D-372), which More and a notification's row open.
+/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349), More > Language (D-351),
+/// Announcements (D-372), which More and a notification's row open, and the timetable (D-373), which More and Today's
+/// lessons open.
 enum StarShellTab {
     case homeTab
     case noticesTab
     case moreTab
     case languageTab
     case announcementsTab
+    case timetableTab
 
     /// Whether More shows chosen in the bar: More itself and the screens it opens that are in no bar.
     static func choosesMore(_ shownTab: StarShellTab) -> Bool {
         shownTab == StarShellTab.moreTab || shownTab == StarShellTab.languageTab || shownTab == StarShellTab.announcementsTab
+            || shownTab == StarShellTab.timetableTab
     }
 
     /// The screen that shows [module], when the app has built it; none for any other (the hidden-module rule).
@@ -221,6 +226,9 @@ enum StarShellTab {
         }
         if module == Module.announcements {
             return StarShellTab.announcementsTab
+        }
+        if module == Module.timetable {
+            return StarShellTab.timetableTab
         }
         return nil
     }

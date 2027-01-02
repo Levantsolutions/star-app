@@ -191,6 +191,10 @@ enum StarShellNames {
         if module == Module.announcements {
             return StarWords.phrase(StarWordKey.moduleAnnouncements, shown: words)
         }
+        // D-373: the timetable, in the student's bar and More for the other roles
+        if module == Module.timetable {
+            return StarWords.phrase(StarWordKey.moduleTimetable, shown: words)
+        }
         return ""
     }
 }

@@ -1480,6 +1480,11 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-373: the timetable (I10b), the shared core's frame, the shell's two readings and Kotlin's Int as Swift sees it
+    "Int32", "TimetableChildChip", "TimetableDayChip", "TimetableFrame", "TimetableFrameKt", "TimetableLessonLine",
+    "TimetableSlot", "childChips", "childId", "chosenChild", "chosenDay", "classText", "dayChips", "endText", "isBreak",
+    "isPicked", "isoDay", "labelText", "nameIndex", "nameText", "noLessons", "periodHeading", "periodId", "published",
+    "periodSlots", "refreshTimetable", "startText", "termText", "timetable",
     # D-372: Announcements (I10a), the shared core's frame and the shell's two readings
     "AnnouncementLine", "AnnouncementsFrame", "announcements", "byLine", "cards", "keptIsRefusal", "keptProblem",
     "keptRetries", "keptTime", "pinned", "refreshAnnouncements", "titleText",
@@ -1849,6 +1854,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-373: the timetable (I10b)
+    "StarTimetable", "StarTimetableView",
     # D-372: Announcements (I10a) and the kit's loading block
     "StarAnnouncements", "StarAnnouncementsView", "StarLoadingBlock",
     # D-355: Sign in, drawn and inert (I8b2b)
@@ -1877,6 +1884,8 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "StarTimetableView": frozenset({"body", "chosenTheme", "pickedChild", "pickedDay", "region", "scheme", "shell", "shown", "tick",}),  # D-373: the timetable (I10b)
+    "StarTimetable": frozenset({"centred", "childChip", "dayChip", "dayName", "heading", "lessonPart", "slotPart",}),  # D-373: the timetable (I10b)
     "StarAnnouncementsView": frozenset({"body", "chosenTheme", "region", "scheme", "shell", "shown", "tick",}),  # D-372: Announcements (I10a)
     "StarAnnouncements": frozenset({"card", "keptWords", "listPart",}),  # D-372: Announcements (I10a)
     "StarLoadingBlock": frozenset({"body", "look", "rows",}),  # D-372: the kit's loading block (I10a)
@@ -2021,7 +2030,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "hold", "languageNote", "used",  # D-351: More > Language
         "app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
     "StarShellState": frozenset({"ending", "shell", "tick",}),
-    "StarShellTab": frozenset({"announcementsTab", "choosesMore",  # D-372: Announcements, opened from More (I10a)
+    "StarShellTab": frozenset({"timetableTab",  # D-373: the timetable (I10b)
+        "announcementsTab", "choosesMore",  # D-372: Announcements, opened from More (I10a)
         "languageTab",  # D-351: More > Language
         "homeTab", "moreTab", "noticesTab", "of",}),
     "StarShownLanguage": frozenset({"body", "shown",}),
@@ -2062,7 +2072,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"announcementsNone", "announcementsPinned", "familyPageMissing", "keptNote", "moduleAnnouncements", "moduleScreenPending",  # D-372: Announcements (I10a)
+    "StarWordKey": frozenset({"moduleTimetable", "timetableNoLessons", "timetableNone", "timetableTimes", "weekdaysLong0", "weekdaysLong1", "weekdaysLong2", "weekdaysLong3", "weekdaysLong4", "weekdaysLong5", "weekdaysLong6",  # D-373: the timetable (I10b)
+        "announcementsNone", "announcementsPinned", "familyPageMissing", "keptNote", "moduleAnnouncements", "moduleScreenPending",  # D-372: Announcements (I10a)
         "poweredBy", "signInAgainBody", "signInAgainTitle", "signInButton", "signInCheckDetails", "signInEmailLabel", "signInHidePassword", "signInPasswordLabel", "signInShowPassword", "signInTitle", "signInWrong",  # D-355: Sign in, drawn and inert (I8b2b)
         "refusalClosedBody", "refusalClosedTitle", "refusalPasswordBody", "refusalPasswordTitle", "refusalPlatformBody", "refusalPlatformTitle", "refusalStudentBody", "refusalStudentTitle", "refusalTwoStepBody", "refusalTwoStepTitle", "refusalUnknownBody", "refusalUnknownTitle", "startAgainWords", "twoStepEnded", "twoStepTitle", "updateRequiredBody", "updateRequiredTitle", "versionLine", "welcomeBody", "welcomeExploreDemo", "welcomeTitle",  # D-354: the onboarding pages that send nothing (I8b2a)
         "appearance", "appearancePreview", "appearancePreviewText", "appearanceTheme", "coloursDark", "coloursLight", "coloursMode", "coloursSystem", "displayDefault", "displayExtraLarge", "displayLarge", "displaySize", "displaySizeNote", "displaySmall", "moduleHomework", "themeClassic", "themeGraphite", "themeOcean", "themePlum",  # D-353: the Appearance sheet (I9c2b)
@@ -2089,6 +2100,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-373: the timetable (I10b)
+    "chip", "lesson", "shownChip", "shownLesson", "shownSlot", "term", "times", "week",
     # D-372: Announcements (I10a)
     "loadedAt", "shownTab", "time",
     # D-355: Sign in, drawn and inert (I8b2b)

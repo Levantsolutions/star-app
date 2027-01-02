@@ -107,6 +107,9 @@ same_by_design = {
     # D-372: Announcements for a guardian of each of two schools, in the school language on the same fixed clock
     "announcements_river-guardian_light", "announcements_river-guardian_dark",
     "announcements_arabic-guardian_light", "announcements_arabic-guardian_dark",
+    # D-373: the timetable for a student and a guardian of the River school and a guardian of the Arabic one, likewise
+    "timetable_river-student_light", "timetable_river-student_dark", "timetable_river-guardian_light",
+    "timetable_river-guardian_dark", "timetable_arabic-guardian_light", "timetable_arabic-guardian_dark",
 }
 clock_dependent = {
     # images the wall clock draws, only noted: none since the demo shell runs on a fixed clock (D-350); the `*()` keeps

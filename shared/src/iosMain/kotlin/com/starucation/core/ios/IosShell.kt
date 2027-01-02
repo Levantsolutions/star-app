@@ -5,6 +5,12 @@ import com.starucation.core.capability.Module
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.state.AnnouncementsFrame
+import com.starucation.core.state.TimetableFrame
+import com.starucation.core.state.TimetablePick
+import com.starucation.core.state.timetableFrame
+import com.starucation.core.state.timetableToday
+import com.starucation.core.data.TimetableDays
+import com.starucation.core.platform.schoolWeekStart
 import com.starucation.core.state.ScreenKind
 import com.starucation.core.state.announcementsFrame
 import com.starucation.core.state.ShellModel
@@ -114,6 +120,24 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
     /** The announcements again, as Android's screen does each time it opens; it returns when the reload has ended. */
     suspend fun refreshAnnouncements() = model.family.refreshAnnouncements()
 
+    /**
+     * The timetable from the family state now (Android's TimetableScreen, I10b, D-373), for the day and child chosen
+     * on screen ([chosenDay] 0 and [chosenChild] null until one is). It opens on the school's day (timetableToday, as
+     * ShellModel.today reads it), Today's child first, the days in the school's week (schoolWeekStart of its locale).
+     */
+    fun timetable(months: List<String>, datePattern: String, chosenDay: Int, chosenChild: String?): TimetableFrame {
+        val shown = model.state.value
+        val pick = TimetablePick(
+            chosenDay = chosenDay.takeIf { it in TimetableDays.RANGE }, chosenChild = chosenChild,
+            today = timetableToday(clock, shown.schoolTimeZone), homeChild = shown.selectedChild,
+            weekStart = schoolWeekStart(shown.schoolLocale),
+        )
+        return timetableFrame(model.family.state.value, pick, monthNamesOf(months, datePattern), shown.schoolTimeZone)
+    }
+
+    /** The timetable again, as Android's screen reads it each time it opens; it returns when the reload has ended. */
+    suspend fun refreshTimetable() = model.family.refreshTimetable()
+
     /** More's rows for the [typed] search (its first 60 characters), matched against [names] as Android's More. */
     fun moreRows(typed: String, names: (Module) -> String): List<Module> =
         moreModules(role, model.state.value, BUILT, clampQuery(typed), names)
@@ -128,7 +152,7 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
 
     companion object {
         /** The modules whose screens the iOS app has (D-346's rule): each step adds its own. */
-        val BUILT: Set<Module> = setOf(Module.TODAY, Module.NOTIFICATIONS, Module.ANNOUNCEMENTS)
+        val BUILT: Set<Module> = setOf(Module.TODAY, Module.NOTIFICATIONS, Module.ANNOUNCEMENTS, Module.TIMETABLE)
     }
 }
 
