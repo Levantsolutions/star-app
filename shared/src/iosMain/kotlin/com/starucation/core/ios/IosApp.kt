@@ -7,9 +7,7 @@ import com.starucation.core.demo.pickerRoles
 import com.starucation.core.demo.pickerSchool
 import com.starucation.core.demo.pickerSchools
 import com.starucation.core.offline.StoreThread
-import com.starucation.core.platform.parseIsoInstantMillis
 import com.starucation.core.platform.SchoolClock
-import com.starucation.core.platform.schoolClockAt
 import com.starucation.core.platform.systemSchoolClock
 import com.starucation.core.state.AppModel
 import com.starucation.core.state.AppPlatform
@@ -73,7 +71,8 @@ class IosApp internal constructor(
             storeThread = BackgroundStoreThread,
             // The concern draft is I15's; until then there is none to clear.
             clearConcern = {},
-            schoolDay = { iso, zone -> parseIsoInstantMillis(iso)?.let { at -> schoolClockAt { at }.today(zone) } },
+            // An instant's school day by the seam (D-370, D-371): none for a text that is not an instant or a zone refused.
+            schoolDay = { iso, zone -> schoolClock.momentOf(iso, zone)?.day },
             demoEnabled = graph.offersDemo,
             schoolClock = schoolClock,
             // The demo's "now" (its messages' and notices' times) from the same clock: the system's in the app.

@@ -1120,6 +1120,8 @@ IOS_PLATFORM_NAMES = frozenset({
     "Foundation.NSDate", "Foundation.NSRecursiveLock", "Foundation.NSTimeZone", "Foundation.NSURLComponents",
     "Foundation.dateWithTimeIntervalSince1970", "Foundation.localTimeZone", "Foundation.timeIntervalSince1970",
     "Foundation.timeZoneWithName",
+    # I10-0b (D-371): Foundation's exact-case list of zone names, so a case variant is refused as java.time refuses it
+    "Foundation.knownTimeZoneNames",
     # I5c (D-323): the Darwin session that keeps nothing (no cache, cookie or credential)
     "Foundation.NSURLSessionConfiguration", "Foundation.NSURLRequestReloadIgnoringLocalCacheData",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
@@ -2701,6 +2703,223 @@ def test_clock_problems(r: str, code: str, shipped: bool) -> list:
             f"iosApp/StarAppTests: the app and the shipped core keep the system clock (D-350)" for m in found]
 
 
+# D-371 (the liaison's ruling on I10-0b): a school's zone text reaches a platform's zone look-up only through the common
+# rule (readSchoolZone, SchoolZone.kt), so a text that is not a region name never reads as the device's zone. The
+# look-ups by text are a closed list of homes, each with its exact count: java.time's in the Android clock (javaZoneOf)
+# and Foundation's in the iOS clock (its import and its one call in zoneOf). Every other shipped Kotlin names none.
+ZONE_LOOKUP = re.compile(
+    r"(?<![\w$])(?:(?:ZoneId\s*(?:\.|::)\s*(?:of|ofOffset|from)|ZoneOffset\s*(?:\.|::)\s*of|TimeZone\s*(?:\.|::)\s*getTimeZone"
+    r"|ZonedDateTime\s*(?:\.|::)\s*parse|ZoneRulesProvider"
+    r"|SHORT_IDS|timeZoneWithName|timeZoneWithAbbreviation|timeZoneForSecondsFromGMT|initWithName|knownTimeZoneNames"
+    r"|abbreviationDictionary)(?![\w$])|NSTimeZone\s*\(|android\s*\.\s*icu\s*\.\s*util\s*\.\s*TimeZone)")
+ZONE_LOOKUP_HOMES = {
+    "shared/src/androidMain/kotlin/com/starucation/core/platform/SchoolClock.android.kt": 1,
+    "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClock.ios.kt": 4,
+}
+# A zone class brought in under another name (`import java.time.ZoneId as Z`) would hide every look-up from the list
+# above, so the zone classes are never imported under an alias in shipped Kotlin (the #-review of D-371, M1).
+ZONE_ALIAS = re.compile(r"(?m)^\s*import\s+[\w.]*\b(?:ZoneId|ZoneOffset|ZonedDateTime|TimeZone|NSTimeZone|ZoneRulesProvider)\s+as\b")
+# The device's zone is read only where it is the fallback of a school's zone or the phone's own clock (R3 on D-371, and
+# R3's M1 on #293: every way to read it, `systemDefault` and its kin (`Clock.systemDefaultZone`), java.util's
+# `TimeZone.getDefault`, and Foundation's `localTimeZone`, `systemTimeZone` and `defaultTimeZone`): the Android clock
+# (the greeting's hour, the "now" fallback and Phone), the iOS clock (its import, the greeting's hour, the "now" fallback
+# and Phone), the two screen helpers' default, the load problem's saved time and the offline note's default. A closed
+# list by file, each with its count.
+SYSTEM_ZONE = re.compile(
+    r"(?<![\w$])(?:systemDefault\w*|TimeZone\s*(?:\.|::)\s*(?:getDefault|setDefault)|localTimeZone|systemTimeZone|defaultTimeZone"
+    r"|setDefaultTimeZone|resetSystemTimeZone)(?![\w$])")
+SYSTEM_ZONE_HOMES = {
+    "shared/src/androidMain/kotlin/com/starucation/core/platform/SchoolClock.android.kt": 3,
+    "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClock.ios.kt": 4,
+    "androidApp/src/main/java/com/starucation/app/ui/screens/Family.kt": 1,
+    "androidApp/src/main/java/com/starucation/app/ui/screens/Calendar.kt": 1,
+    "androidApp/src/main/java/com/starucation/app/ui/screens/LoadProblem.kt": 1,
+    "androidApp/src/main/java/com/starucation/app/ui/components/Components.kt": 1,
+}
+# R3's M1 on the fallback (71260770): the count alone kept a swap of the phone's zone for UTC that left the count at 4
+# (`SchoolZone.Phone -> zoneOf("UTC")` and a string or an unused val naming localTimeZone). With the iOS tests that set
+# a default gone, the gate is the one iOS-side guard, so the three uses that read the device's zone in the iOS clock
+# are pinned as exact whole lines, each once, in its comment-stripped code (a whole line, so nothing can follow the
+# reading on it, such as `.run { zoneOf("UTC")!! }`); the count still holds the file and any other one.
+IOS_CLOCK_HOME = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClock.ios.kt"
+IOS_CLOCK_ZONE_PINS = (
+    "SchoolZone.Phone -> NSTimeZone.localTimeZone",
+    "private fun nowZoneOf(zone: String?): NSTimeZone = zoneOf(zone) ?: NSTimeZone.localTimeZone",
+    "override fun hourOfDay(): Int = (localMillis(NSTimeZone.localTimeZone).mod(MILLIS_PER_DAY) / MILLIS_PER_HOUR).toInt()",
+    # momentOf's reading of the school's zone, so no instant is read through another function than zoneOf
+    "val local = wallMillis(zoneOf(zone) ?: return null, parseIsoInstantMillis(iso) ?: return null)",
+)
+# R3 on c95f97f4: a duplicate `when` branch above the pinned one, an upstream `readSchoolZone(zone ?: "UTC")`, or the
+# pinned line kept in a raw string beside a swapped branch all passed the line pins. So zoneOf is pinned whole, its
+# text with every run of blanks one space, exactly once; and every pin is read with strings blanked, so a string that
+# holds the pinned text is none. zoneOf holds no string literal, so nothing of it is blanked.
+IOS_CLOCK_ZONE_OF = (
+    "private fun zoneOf(zone: String?): NSTimeZone? = when (val read = readSchoolZone(zone)) { "
+    "SchoolZone.Phone -> NSTimeZone.localTimeZone "
+    "is SchoolZone.Named -> NSTimeZone.timeZoneWithName(read.id)?.takeIf { tz -> "
+    "foundationAccepts(read.id, tz.name, NSTimeZone.knownTimeZoneNames.mapNotNull { it as? String }) } "
+    "SchoolZone.Refused -> null }"
+)
+
+
+# D-371: the iOS clock is pinned whole, so the rule keys on where the iOS actual of schoolClockAt is declared (not on the
+# common file's path): an actual in any iosMain file other than IOS_CLOCK_HOME, two actuals, or an expect with no file at
+# IOS_CLOCK_HOME fails closed rather than passing a pin that reads nothing. Declarations are read with comments and
+# strings blanked.
+IOS_CLOCK_ACTUAL = re.compile(r"\bactual\s+fun\s+schoolClockAt\b")
+CLOCK_EXPECT = re.compile(r"\bexpect\s+fun\s+schoolClockAt\b")
+
+
+def ios_clock_home_problems(paths: dict) -> list[str]:
+    actuals, expects = [], []
+    for name, path in sorted(paths.items()):
+        if not name.endswith(".kt") or not name.startswith("shared/src/"):
+            continue
+        source = read_text(path)
+        if source is None:
+            continue
+        plain = unwrap_names(code_only(source))[1]
+        if name.startswith("shared/src/iosMain/"):
+            actuals += [name] * len(IOS_CLOCK_ACTUAL.findall(plain))
+        elif name.startswith("shared/src/commonMain/") and CLOCK_EXPECT.search(plain):
+            expects.append(name)
+    problems = []
+    if len(actuals) > 1:
+        problems.append(f"{IOS_CLOCK_HOME}: the iOS actual schoolClockAt is declared {len(actuals)} times "
+                        f"({', '.join(dict.fromkeys(actuals))}); it must be declared once, there (D-371, fail closed)")
+    elif actuals and actuals != [IOS_CLOCK_HOME]:
+        problems.append(f"{IOS_CLOCK_HOME}: missing or moved; the iOS actual schoolClockAt is in {actuals[0]}, "
+                        f"and the iOS clock is pinned whole at {IOS_CLOCK_HOME} (D-371, fail closed)")
+    elif (actuals or expects) and IOS_CLOCK_HOME not in paths:
+        problems.append(f"{IOS_CLOCK_HOME}: missing or moved; the iOS clock is pinned whole there (D-371, fail closed)")
+    return problems
+
+
+# R3 on 294e4031 (G13's third and last attempt on M1's class, the liaison's ruling): a member `readSchoolZone` that
+# shadows the rule inside the clock, or `nowZoneOf(zone ?: "UTC")` in today's line, still passed the pins above, so
+# the iOS clock is pinned whole, as D-324 and D-332 pin the store and key files and D-325 the config store: its code,
+# comments blanked, strings kept and backticks unwrapped, with every run of blanks one space, must equal this text
+# exactly (equality, not containment, so no token can be added, moved or changed anywhere, a string literal included).
+# An edit to the clock renews this pin in the same PR, reviewed, as for the key and store files. A missing or renamed
+# clock fails closed. The pins above stay for their sharper messages.
+IOS_CLOCK_SOURCE = (
+    'package com.starucation.core.platform import com.starucation.core.format.epochDayToDate import '
+    'com.starucation.core.format.toEpochDay import com.starucation.core.model.CalendarDate import '
+    'kotlin.math.floor import platform.Foundation.NSDate import platform.Foundation.NSTimeZone import '
+    'platform.Foundation.dateWithTimeIntervalSince1970 import platform.Foundation.knownTimeZoneNames import '
+    'platform.Foundation.localTimeZone import platform.Foundation.timeIntervalSince1970 import '
+    'platform.Foundation.timeZoneWithName private class FoundationSchoolClock(private val now: () -> Long) : '
+    'SchoolClock { override fun nowMillis(): Long = now() override fun today(zone: String?): CalendarDate = '
+    'epochDayToDate(localMillis(nowZoneOf(zone)).floorDiv(MILLIS_PER_DAY)) override fun timeOfDay(zone: String?): '
+    'String { val minute = localMillis(nowZoneOf(zone)).mod(MILLIS_PER_DAY) / MILLIS_PER_MINUTE return '
+    'clockText(minute / MINUTES_PER_HOUR, minute % MINUTES_PER_HOUR) } override fun hourOfDay(): Int = '
+    '(localMillis(NSTimeZone.localTimeZone).mod(MILLIS_PER_DAY) / MILLIS_PER_HOUR).toInt() override fun '
+    'instantOf(zone: String?, day: CalendarDate, clock: String): String { val tz = nowZoneOf(zone) val local = '
+    'day.toEpochDay() * SECONDS_PER_DAY + clockMinutes(clock) * SECONDS_PER_MINUTE val before = offsetSeconds(tz, '
+    'local - SECONDS_PER_DAY) val after = offsetSeconds(tz, local + SECONDS_PER_DAY) val offset = if '
+    '(offsetSeconds(tz, local - before) != before && offsetSeconds(tz, local - after) == after) after else before '
+    'return isoUtcSeconds((local - offset) * MILLIS_PER_SECOND) } override fun momentOf(iso: String, zone: '
+    'String?): SchoolMoment? { val local = wallMillis(zoneOf(zone) ?: return null, parseIsoInstantMillis(iso) ?: '
+    'return null) val minute = local.mod(MILLIS_PER_DAY) / MILLIS_PER_MINUTE return '
+    'SchoolMoment(epochDayToDate(local.floorDiv(MILLIS_PER_DAY)), clockText(minute / MINUTES_PER_HOUR, minute % '
+    'MINUTES_PER_HOUR)) } private fun localMillis(tz: NSTimeZone): Long = wallMillis(tz, now()) private fun '
+    'nowZoneOf(zone: String?): NSTimeZone = zoneOf(zone) ?: NSTimeZone.localTimeZone private fun zoneOf(zone: '
+    'String?): NSTimeZone? = when (val read = readSchoolZone(zone)) { SchoolZone.Phone -> '
+    'NSTimeZone.localTimeZone is SchoolZone.Named -> NSTimeZone.timeZoneWithName(read.id)?.takeIf { tz -> '
+    'foundationAccepts(read.id, tz.name, NSTimeZone.knownTimeZoneNames.mapNotNull { it as? String }) } '
+    'SchoolZone.Refused -> null } } private fun wallMillis(tz: NSTimeZone, millis: Long): Long = millis + '
+    'offsetSeconds(tz, millis.floorDiv(MILLIS_PER_SECOND)) * MILLIS_PER_SECOND private fun offsetSeconds(tz: '
+    'NSTimeZone, epochSecond: Long): Long = '
+    'tz.secondsFromGMTForDate(NSDate.dateWithTimeIntervalSince1970(epochSecond.toDouble())).toLong() actual fun '
+    'schoolClockAt(nowMillis: () -> Long): SchoolClock = FoundationSchoolClock(nowMillis) actual fun '
+    'systemNowMillis(): Long = floor(NSDate().timeIntervalSince1970 * MILLIS_PER_SECOND).toLong() private const '
+    'val MILLIS_PER_SECOND = 1_000L private const val MILLIS_PER_MINUTE = 60_000L private const val '
+    'MILLIS_PER_HOUR = 3_600_000L private const val MILLIS_PER_DAY = 86_400_000L private const val '
+    'SECONDS_PER_MINUTE = 60L private const val SECONDS_PER_DAY = 86_400L private const val MINUTES_PER_HOUR = '
+    '60L'
+)
+
+
+def ios_clock_source_problems(r: str, code: str) -> list:
+    """The iOS clock [r], as pinned, the whole file ([code]: comments blanked, strings kept, backticks unwrapped)."""
+    if r != IOS_CLOCK_HOME:
+        return []
+    flat = _kotlin_flat(code)
+    if flat == IOS_CLOCK_SOURCE:
+        return []
+    at = next((k for k, (x, y) in enumerate(zip(flat, IOS_CLOCK_SOURCE)) if x != y), min(len(flat), len(IOS_CLOCK_SOURCE)))
+    return [f"{r}: the iOS clock must be, as pinned, the whole file; it differs at: {flat[max(0, at - 30):at + 40]!r} (D-371; "
+            f"an edit to the clock renews its pin in the same PR)"]
+
+
+def ios_clock_zone_pin_problems(r: str, plain: str) -> list:
+    """The iOS clock [r]'s device-zone readings, each exactly once as a whole line, and zoneOf whole, exactly once
+    ([plain]: comments and strings blanked)."""
+    if r != IOS_CLOCK_HOME:
+        return []
+    lines = [line.strip() for line in plain.splitlines()]
+    found = [f"{r}: the device's zone reading `{pin}` is missing, changed or doubled ({lines.count(pin)} of 1); the iOS "
+             f"clock reads the device's zone by localTimeZone there (D-371, R3's M1)" for pin in IOS_CLOCK_ZONE_PINS
+             if lines.count(pin) != 1]
+    collapsed = " ".join(plain.split())
+    if collapsed.count(IOS_CLOCK_ZONE_OF) != 1:
+        found.append(f"{r}: zoneOf is missing, changed or doubled ({collapsed.count(IOS_CLOCK_ZONE_OF)} of 1): the iOS "
+                     f"clock reads a school's zone by the rule and the device's by localTimeZone there (D-371)")
+    return found
+
+
+# The app's Swift looks no zone up by its text at all (D-319's allowlist refuses the names too; this rule says why).
+SWIFT_ZONE_LOOKUP = re.compile(
+    r"(?<![\w$])(?:TimeZone\s*(?:\.\s*init\s*)?\(\s*(?:identifier|abbreviation|secondsFromGMT)\s*:|NSTimeZone\s*\(|timeZoneWithName"
+    r"|timeZoneWithAbbreviation|knownTimeZoneIdentifiers|abbreviationDictionary)")
+
+
+def _closed_homes(r: str, code: str, pattern, homes: dict, what: str) -> list:
+    found = list(pattern.finditer(code))
+    allowed = homes.get(r, 0)
+    if len(found) < allowed:
+        return [f"{r}: {what} is missing or moved ({len(found)} of {allowed}); D-371 holds it here"]
+    if len(found) == allowed:
+        return []
+    # R3's N2 on #293: past a home's count, which use is the new one cannot be told by reading, so every use is
+    # reported at its own line with the count, and the added line is always among them (one finding each).
+    count = f" ({len(found)} here, {allowed} allowed)" if allowed else ""
+    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: {what} ({m.group(0)}) outside its closed list of places{count}: "
+            f"a school's zone text goes through readSchoolZone (D-371)" for m in found]
+
+
+def zone_lookup_problems(r: str, code: str, shipped: bool) -> list:
+    """[r]'s look-ups of a zone by its text, and its names of the device's zone ([code]: comments out, strings kept,
+    so a string that names one fails closed; backtick names plain), outside the closed lists or past their counts (D-371)."""
+    if not shipped:
+        return []
+    aliases = [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: a zone class imported under another name, which would hide "
+               f"its look-ups from the closed list: import it by its own name (D-371)" for m in ZONE_ALIAS.finditer(code)]
+    return (_closed_homes(r, code, ZONE_LOOKUP, ZONE_LOOKUP_HOMES, "a zone looked up by its text")
+            + _closed_homes(r, code, SYSTEM_ZONE, SYSTEM_ZONE_HOMES, "the device's zone named") + aliases)
+
+
+# R3's L1 on #293: a `SchoolZone.Named` is made by the rule alone (readSchoolZone), once, in SchoolZone.kt; its
+# constructor is internal to the shared module, so this pins that no other file of the module builds one around a text
+# the rule has not judged.
+NAMED_ZONE = re.compile(r"(?<![\w$])Named\s*\(|::\s*Named\b")  # a call, or a constructor reference (R3's N1)
+NAMED_ZONE_HOME = "shared/src/commonMain/kotlin/com/starucation/core/platform/SchoolZone.kt"
+
+
+def named_zone_problems(r: str, plain: str, shipped: bool) -> list:
+    """[r]'s constructions of SchoolZone.Named ([plain]: comments and strings blanked): exactly one, in SchoolZone.kt."""
+    if not shipped:
+        return []
+    return _closed_homes(r, plain, NAMED_ZONE, {NAMED_ZONE_HOME: 1}, "a school zone named outside the rule (Named)")
+
+
+def swift_zone_problems(r: str, code: str, shipped: bool) -> list:
+    """The app's Swift [r] ([code]: comments and strings' text blanked) looks up no zone by its text (D-371)."""
+    if not shipped:
+        return []
+    return _closed_homes(r, code, SWIFT_ZONE_LOOKUP, {}, "a zone looked up by its text")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[], type=pathlib.Path)  # read_bytes takes a Path (D-270)
@@ -2762,6 +2981,7 @@ def main() -> None:
             plugin_ids += found
             problems += [f"{rel(kts)}: {p}" for p in plugin_problems if f"{rel(kts)}: {p}" not in problems]
     problems += library_file_problems([rel(p) for p in tracked_files()])
+    problems += ios_clock_home_problems({rel(p): p for p in tracked_files()})
     for plugin in dict.fromkeys(plugin_ids):
         if plugin not in approved:
             problems.append(f"build plugin not approved: {plugin} (add it to config/approved-dependencies.txt with a decision record)")
@@ -2845,11 +3065,16 @@ def main() -> None:
                 problems += kotlin_demo_read_problems(r, code_only(source))
                 problems += kotlin_config_store_problems(r, unwrap_names(code_only(source))[0])
                 problems += test_clock_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
+                problems += zone_lookup_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
+                problems += named_zone_problems(r, plain, shipped_source(r, modules))
+                problems += ios_clock_zone_pin_problems(r, plain)
+                problems += ios_clock_source_problems(r, unwrap_names(code_only(source))[0])
                 if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
                 problems += test_clock_problems(r, swift_code_text(source), not r.startswith(SWIFT_TESTS))
+                problems += swift_zone_problems(r, swift_code_text(source), not r.startswith(SWIFT_TESTS))
                 if not r.startswith(SWIFT_TESTS):
                     app_swift.append((r, source))
             for d in NOT_YET:
