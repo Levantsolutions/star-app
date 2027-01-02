@@ -116,6 +116,15 @@ final class StarOnboardingRenderTests: XCTestCase {
         try draw("two_step_wrong", try frame(ScreenTwoStep(attemptsLeft: 2, wrong: true, busy: false, problem: ApiErrorOffline.shared)))
     }
 
+    /// R2's L1 on #297: a line break, a tab or a space alone leaves Sign in and Continue not ready, through the bridge's
+    /// filledIn (Android's isNotBlank), the check both ready lines use.
+    func testBlanksAloneAreNotFilledIn() {
+        for blank in ["", " ", "\n", "\t", " \n\t ", "\u{00A0}"] {
+            XCTAssertFalse(OnboardingFrameKt.filledIn(typed: blank), blank.debugDescription)
+        }
+        XCTAssertTrue(OnboardingFrameKt.filledIn(typed: "\na"))
+    }
+
     /// D-356: each cap holds at its length and refuses one more, counted as Android counts (UTF-16), not as Swift's
     /// characters, so an emoji is two.
     func testTheCapsAreTheCoresCount() {

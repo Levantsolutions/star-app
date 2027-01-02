@@ -108,6 +108,12 @@ fun onboardingFrame(
  */
 fun withinCap(typed: String, most: Int): Boolean = typed.length <= most
 
+/**
+ * Whether a field holds more than blanks (R2's L1 on #297): Android's `isNotBlank()`, so a line break, a tab or any
+ * Unicode space alone leaves a sign-in button not ready, exactly as Android's.
+ */
+fun filledIn(typed: String): Boolean = typed.isNotBlank()
+
 /** The backstop at send (D-356): never more than the cap, though the button is ready only [withinCap]. */
 fun typedUpTo(typed: String, most: Int): String = typed.take(most)
 

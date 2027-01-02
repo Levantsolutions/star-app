@@ -137,4 +137,13 @@ class OnboardingFrameTest {
         // counted as Android counts: a character outside the basic plane is two
         assertFalse(withinCap("\uD83D\uDE00", 1))
     }
+
+    @Test
+    fun aFieldOfBlanksIsNotFilledIn() {
+        for (blank in listOf("", " ", "\n", "\t", " \n\t ", "\u00A0", "\u2003")) {
+            assertFalse(filledIn(blank), blank)
+        }
+        assertTrue(filledIn(" a "))
+        assertTrue(filledIn("\na"))
+    }
 }

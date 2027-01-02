@@ -1848,7 +1848,7 @@ IOS_ONBOARDING_KEEPS = re.compile(r"(?<![\w.])(StarTextField|StarSecretEntry|Tex
 IOS_SIGN_IN_FILE = "iosApp/StarApp/StarSignIn.swift"
 IOS_SIGN_IN_STATE = ('@State private var account = ""', '@State private var secret = ""')
 IOS_SIGN_IN_READY = ("StarPrimaryButton(saying: StarWords.phrase(StarWordKey.signInButton, shown: words), amber: false, "
-                     "ready: !given.busy && !entered.trimmingCharacters(in: .whitespaces).isEmpty && !word.isEmpty "
+                     "ready: !given.busy && OnboardingFrameKt.filledIn(typed: entered) && !word.isEmpty "
                      "&& OnboardingFrameKt.withinCap(typed: entered, most: 254) "
                      "&& OnboardingFrameKt.withinCap(typed: word, most: 256)) { "
                      "whenSent(OnboardingFrameKt.typedUpTo(typed: entered, most: 254), "
@@ -1862,7 +1862,7 @@ IOS_FRAME_MADE = re.compile(r"(?<![\w$])(OnboardingFrame\s*\(|OnboardingFrameKt\
 IOS_TWO_STEP_FILE = "iosApp/StarApp/StarTwoStep.swift"
 IOS_TWO_STEP_STATE = ('@State private var code = ""', '@State private var recovery = false')
 IOS_TWO_STEP_READY = ("StarPrimaryButton(saying: StarWords.phrase(StarWordKey.twoStepVerify, shown: words), amber: false, "
-                      "ready: !given.busy && !digits.trimmingCharacters(in: .whitespaces).isEmpty "
+                      "ready: !given.busy && OnboardingFrameKt.filledIn(typed: digits) "
                       "&& OnboardingFrameKt.withinCap(typed: digits, most: 64)) { "
                       "whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 64)) }")
 IOS_SIGN_IN_STORES = re.compile(r"(?<![\w.])(StarSecureStore|StarStoreName|StarStoreEntry|UserDefaults|AppStorage|SceneStorage|"

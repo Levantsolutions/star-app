@@ -45,7 +45,7 @@ struct StarTwoStepPage: View {
                 StarNotice(words: StarOnboardingView.say(trouble, words, region), tone: StarTone.error)
             }
             StarPrimaryButton(saying: StarWords.phrase(StarWordKey.twoStepVerify, shown: words), amber: false,
-                              ready: !given.busy && !digits.trimmingCharacters(in: .whitespaces).isEmpty
+                              ready: !given.busy && OnboardingFrameKt.filledIn(typed: digits)
                                   && OnboardingFrameKt.withinCap(typed: digits, most: 64)) {
                 whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 64))
             }
