@@ -1,12 +1,16 @@
 package com.starucation.core.state
 
+import com.starucation.core.api.PasswordRule
 import com.starucation.core.api.Refusal
+import com.starucation.core.auth.SignInFlow
 
 /**
- * The onboarding page a platform draws: the pages that send nothing (I8b2a, D-354), Sign in (D-355) and the two-step page
- * (D-356). Set-up, recovery codes and the new password come with D-357.
+ * The onboarding page a platform draws: the pages that send nothing (I8b2a, D-354), Sign in (D-355), the two-step page
+ * (D-356), and set-up, recovery codes and the new password (D-357).
  */
-enum class OnboardingPage { WELCOME, CHALLENGE_ENDED, REFUSED, UPDATE_REQUIRED, SIGN_IN, TWO_STEP }
+enum class OnboardingPage {
+    WELCOME, CHALLENGE_ENDED, REFUSED, UPDATE_REQUIRED, SIGN_IN, TWO_STEP, SET_UP_TWO_STEP, RECOVERY_CODES, NEW_PASSWORD,
+}
 
 /**
  * Sign in's notices, in Android's order (SignInContent, Onboarding.kt): "sign in again" above the fields, then each
@@ -20,6 +24,26 @@ class SignInParts(val againNotice: Words?, val errors: List<Words>, val busy: Bo
  * left (a count, shown by the platform's one count helper), a problem's kind, and whether a request runs.
  */
 class TwoStepParts(val wrongCode: Words?, val problem: Words?, val busy: Boolean)
+
+/**
+ * Turning on two-step sign-in (D-357; Android's SetUpTwoStepContent, AccountSetup.kt): the set-up key once shown, in
+ * groups of four for typing into an authenticator app (Android's groupKey), the wrong code's count, a problem's kind,
+ * and whether a request runs. The key is a secret: never logged, so this prints no key.
+ */
+class SetupParts(val groupedKey: String?, val wrongCode: Words?, val problem: Words?, val busy: Boolean) {
+    override fun toString(): String = "SetupParts(key=${if (groupedKey == null) "none" else "<redacted>"})"
+}
+
+/**
+ * The recovery codes, shown once (D-357; RecoveryCodesContent): the codes, and whether sign-in starts again after.
+ * Secrets: never logged, so this prints only their number.
+ */
+class CodesParts(val codes: List<String>, val signInAgain: Boolean) {
+    override fun toString(): String = "CodesParts(${codes.size})"
+}
+
+/** A new password for a temporary one (D-357; NewPasswordContent): the rule it broke, a problem's kind, and busy. */
+class PasswordParts(val rejected: Words?, val problem: Words?, val busy: Boolean)
 
 /**
  * What one onboarding page shows, in Android's words and order (Onboarding.kt): its title, its body (a notice on the
@@ -40,6 +64,12 @@ class OnboardingFrame(
     val signInParts: SignInParts? = null,
     /** The two-step page's own parts (D-356), on that page alone. */
     val twoStepParts: TwoStepParts? = null,
+    /** D-357's pages' own parts, each on its page alone. */
+    val setupParts: SetupParts? = null,
+    val codesParts: CodesParts? = null,
+    val passwordParts: PasswordParts? = null,
+    /** Back starts again at Sign in (the two-step, set-up and new password pages, as Android's `startAgain`). */
+    val backStartsAgain: Boolean = false,
     /**
      * Whether Welcome offers Sign in (D-356): only while the platform may send requests, so a button that can only
      * fail is never shown.
@@ -87,9 +117,33 @@ fun onboardingFrame(
     is Screen.TwoStep -> OnboardingFrame(
         // Back starts again at Sign in (Android's TwoStepContent onBack = startAgain), drawn by the page's own Back
         OnboardingPage.TWO_STEP, Words("two_step_title"), Words("two_step_body"), offersDemo = false, version = null,
-        backToSignIn = false, backToWelcome = false,
+        backToSignIn = false, backToWelcome = false, backStartsAgain = true,
         twoStepParts = TwoStepParts(
             wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
+            problem = screen.problem?.let { problemWords(it) },
+            busy = screen.busy,
+        ),
+    )
+    is Screen.SetUpTwoStep -> OnboardingFrame(
+        OnboardingPage.SET_UP_TWO_STEP, Words("setup_two_step_title"), Words("setup_two_step_body"), offersDemo = false,
+        version = null, backToSignIn = false, backToWelcome = false, backStartsAgain = true,
+        setupParts = SetupParts(
+            groupedKey = screen.key?.let { groupedKey(it.manualKey) },
+            wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
+            problem = screen.problem?.let { problemWords(it) },
+            busy = screen.busy,
+        ),
+    )
+    is Screen.RecoveryCodes -> OnboardingFrame(
+        OnboardingPage.RECOVERY_CODES, Words("recovery_codes_title"), Words("recovery_codes_body"), offersDemo = false,
+        version = null, backToSignIn = false, backToWelcome = false,
+        codesParts = CodesParts(screen.codes, signInAgain = screen.then == SignInFlow.AfterCodes.SIGN_IN_AGAIN),
+    )
+    is Screen.NewPassword -> OnboardingFrame(
+        OnboardingPage.NEW_PASSWORD, Words("new_password_title"), Words("new_password_body"), offersDemo = false,
+        version = null, backToSignIn = false, backToWelcome = false, backStartsAgain = true,
+        passwordParts = PasswordParts(
+            rejected = screen.rejected?.let { Words(passwordRuleKey(it)) },
             problem = screen.problem?.let { problemWords(it) },
             busy = screen.busy,
         ),
@@ -108,8 +162,26 @@ fun onboardingFrame(
  */
 fun withinCap(typed: String, most: Int): Boolean = typed.length <= most
 
+/**
+ * Whether a set-up code is ready to confirm (D-357; Android's SetUpTwoStepContent: the field takes digits alone, at most
+ * eight, and Turn on waits for six).
+ */
+fun setupCodeReady(typed: String): Boolean = typed.length in SETUP_CODE_SHORTEST..SETUP_CODE_LONGEST && typed.all(Char::isDigit)
+
+private const val SETUP_CODE_SHORTEST = 6
+private const val SETUP_CODE_LONGEST = 8
+
 /** The backstop at send (D-356): never more than the cap, though the button is ready only [withinCap]. */
 fun typedUpTo(typed: String, most: Int): String = typed.take(most)
+
+/** Android's groupKey (AccountSetup.kt): the key in groups of four, whitespace dropped, for an authenticator app. */
+fun groupedKey(key: String): String = key.filterNot(Char::isWhitespace).chunked(4).joinToString(" ")
+
+/** Android's passwordRuleText (AccountSetup.kt): the rule a new password broke. */
+fun passwordRuleKey(rule: PasswordRule): String = when (rule) {
+    PasswordRule.WEAK -> "password_rejected_weak"
+    PasswordRule.PERSONAL -> "password_rejected_personal"
+}
 
 /** Android's RefusalContent (Onboarding.kt): one title and body per refusal code of contract v1. */
 fun refusalWords(refusal: Refusal): Pair<String, String> = when (refusal) {

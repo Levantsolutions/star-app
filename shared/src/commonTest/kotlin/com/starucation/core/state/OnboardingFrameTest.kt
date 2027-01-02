@@ -1,6 +1,8 @@
 package com.starucation.core.state
 
 import com.starucation.core.api.ApiError
+import com.starucation.core.api.PasswordRule
+import com.starucation.core.auth.SignInFlow
 import com.starucation.core.api.Refusal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -60,8 +62,7 @@ class OnboardingFrameTest {
 
     @Test
     fun theScreensThatSendHaveNoPageYet() {
-        for (screen in listOf(Screen.Starting,
-                              Screen.NewPassword(rejected = null), Screen.DemoPicker())) {
+        for (screen in listOf(Screen.Starting, Screen.DemoPicker())) {
             assertNull(onboardingFrame(screen, demoEnabled = true, appVersion = "1"), screen.toString())
         }
     }
@@ -136,5 +137,60 @@ class OnboardingFrameTest {
         assertTrue(withinCap("", 64))
         // counted as Android counts: a character outside the basic plane is two
         assertFalse(withinCap("\uD83D\uDE00", 1))
+    }
+
+    @Test
+    fun setUpShowsTheKeyInFoursAndNeverPrintsIt() {
+        val before = assertNotNull(onboardingFrame(Screen.SetUpTwoStep(null, wrong = false, attemptsLeft = 3), true, "1"))
+        assertEquals(OnboardingPage.SET_UP_TWO_STEP, before.page)
+        assertEquals("setup_two_step_title", before.pageTitle.stringName)
+        assertTrue(before.backStartsAgain)
+        assertNull(assertNotNull(before.setupParts).groupedKey)
+        val key = SignInFlow.SetupKey("abcd efghijklmnop", "otpauth://totp/x")
+        val shown = assertNotNull(assertNotNull(onboardingFrame(
+            Screen.SetUpTwoStep(key, wrong = true, attemptsLeft = 2, busy = true, problem = ApiError.Offline), true, "1")).setupParts)
+        assertEquals("abcd efgh ijkl mnop", shown.groupedKey)
+        assertEquals(2, shown.wrongCode?.count)
+        assertEquals("problem_offline", shown.problem?.stringName)
+        assertTrue(shown.busy)
+        assertFalse(shown.toString().contains("abcd"))
+        assertEquals("ABCD EFGH IJ", groupedKey(" ABCDEF GHIJ "))
+    }
+
+    @Test
+    fun theCodesShowOnceWithNoBackAndPrintOnlyTheirNumber() {
+        val frame = assertNotNull(onboardingFrame(
+            Screen.RecoveryCodes(listOf("1111-2222", "3333-4444"), SignInFlow.AfterCodes.SIGN_IN_AGAIN), true, "1"))
+        assertEquals(OnboardingPage.RECOVERY_CODES, frame.page)
+        assertFalse(frame.backStartsAgain)
+        assertFalse(frame.backToWelcome)
+        val parts = assertNotNull(frame.codesParts)
+        assertEquals(listOf("1111-2222", "3333-4444"), parts.codes)
+        assertTrue(parts.signInAgain)
+        assertEquals("CodesParts(2)", parts.toString())
+        assertFalse(assertNotNull(assertNotNull(onboardingFrame(
+            Screen.RecoveryCodes(listOf("x"), SignInFlow.AfterCodes.SIGNED_IN), true, "1")).codesParts).signInAgain)
+    }
+
+    @Test
+    fun theNewPasswordNamesTheRuleItBroke() {
+        val plain = assertNotNull(assertNotNull(onboardingFrame(Screen.NewPassword(rejected = null), true, "1")).passwordParts)
+        assertNull(plain.rejected)
+        assertEquals("password_rejected_weak", passwordRuleKey(PasswordRule.WEAK))
+        val weak = assertNotNull(assertNotNull(onboardingFrame(
+            Screen.NewPassword(rejected = PasswordRule.PERSONAL, busy = true), true, "1")).passwordParts)
+        assertEquals("password_rejected_personal", weak.rejected?.stringName)
+        assertTrue(weak.busy)
+        assertTrue(assertNotNull(onboardingFrame(Screen.NewPassword(rejected = null), true, "1")).backStartsAgain)
+    }
+
+    @Test
+    fun aSetUpCodeIsSixToEightDigits() {
+        assertFalse(setupCodeReady("12345"))
+        assertTrue(setupCodeReady("123456"))
+        assertTrue(setupCodeReady("12345678"))
+        assertFalse(setupCodeReady("123456789"))
+        assertFalse(setupCodeReady("12345a"))
+        assertFalse(setupCodeReady(""))
     }
 }

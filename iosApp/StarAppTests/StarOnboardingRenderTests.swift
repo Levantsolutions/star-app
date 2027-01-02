@@ -15,9 +15,10 @@ final class StarOnboardingRenderTests: XCTestCase {
         try XCTUnwrap(OnboardingFrameKt.onboardingFrame(screen: screen, demoEnabled: demo, appVersion: "0.1.0"))
     }
 
-    private func page(_ shown: OnboardingFrame) -> StarOnboardingView {
+    private func page(_ shown: OnboardingFrame, captured: Bool = false) -> StarOnboardingView {
         StarOnboardingView(showing: shown, shown: nil, onDemo: {}, onBackToSignIn: {}, onBackToWelcome: {}, onSignIn: {},
-                           onSubmitSignIn: { _, _ in }, onSubmitCode: { _ in })
+                           onSubmitSignIn: { _, _ in }, onSubmitCode: { _ in }, onShowKey: {}, onTurnOn: { _ in },
+                           onCodesKept: {}, onSubmitPassword: { _ in }, givenCapture: captured)
     }
 
     private var refusals: [Refusal] {
@@ -47,11 +48,11 @@ final class StarOnboardingRenderTests: XCTestCase {
         XCTAssertTrue(version.contains("\u{2066}0.1.0\u{2069}"), version)
     }
 
-    private func draw(_ name: String, _ shown: OnboardingFrame) throws {
+    private func draw(_ name: String, _ shown: OnboardingFrame, captured: Bool = false) throws {
         let language = arabic ? "ar" : "en"
         var drawn: [Data] = []
         for isDark in [false, true] {
-            let screen = page(shown)
+            let screen = page(shown, captured: captured)
                 .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
                 .environment(\.locale, Locale(identifier: language))
                 .environment(\.colorScheme, isDark ? .dark : .light)
@@ -136,6 +137,42 @@ final class StarOnboardingRenderTests: XCTestCase {
         XCTAssertFalse(said.isEmpty)
         XCTAssertTrue(said.contains("2") || arabic, said)  // Arabic's dual form names no digit
         XCTAssertFalse(said.contains("\u{0662}"), said)
+    }
+
+    /// D-357: placeholders only, made up for the pictures: never a real key or real codes.
+    private let madeUpKey = SignInFlowSetupKey(manualKey: "ABCDEFGHIJKLMNOP", otpauthUri: "otpauth://totp/demo")
+    private let madeUpCodes = ["1111-2222", "3333-4444", "5555-6666"]
+
+    /// D-357: set-up before the key, with the key, and with the key while the screen is captured.
+    func testDrawSetUp() throws {
+        try draw("set_up", try frame(ScreenSetUpTwoStep(key: nil, wrong: false, attemptsLeft: 3, busy: false, problem: nil)))
+        let keyed = try frame(ScreenSetUpTwoStep(key: madeUpKey, wrong: false, attemptsLeft: 3, busy: false, problem: nil))
+        try draw("set_up_key", keyed)
+        try draw("set_up_captured", keyed, captured: true)
+    }
+
+    /// D-357: the codes, and the codes while the screen is captured.
+    func testDrawTheRecoveryCodes() throws {
+        let codes = try frame(ScreenRecoveryCodes(codes: madeUpCodes, then: SignInFlowAfterCodes.signInAgain))
+        try draw("codes", codes)
+        try draw("codes_captured", codes, captured: true)
+    }
+
+    func testDrawTheNewPasswordRejected() throws {
+        try draw("new_password_rejected", try frame(ScreenNewPassword(rejected: PasswordRule.weak, busy: false, problem: nil)))
+    }
+
+    /// D-357: while captured, the key and the codes are not drawn: the captured picture differs from the shown one in the
+    /// secret's band, and VoiceOver finds none of the secret's text.
+    func testTheSecretsHideWhileCaptured() throws {
+        let keyed = try frame(ScreenSetUpTwoStep(key: madeUpKey, wrong: false, attemptsLeft: 3, busy: false, problem: nil))
+        let open = try StarScreenPicture.draw(page(keyed), width: 390, height: 844, isDark: false)
+        let hidden = try StarScreenPicture.draw(page(keyed, captured: true), width: 390, height: 844, isDark: false)
+        XCTAssertNotEqual(try XCTUnwrap(open.pngData()), try XCTUnwrap(hidden.pngData()))
+        let codes = try frame(ScreenRecoveryCodes(codes: madeUpCodes, then: SignInFlowAfterCodes.signedIn))
+        let shownCodes = try StarScreenPicture.draw(page(codes), width: 390, height: 844, isDark: false)
+        let hiddenCodes = try StarScreenPicture.draw(page(codes, captured: true), width: 390, height: 844, isDark: false)
+        XCTAssertNotEqual(try XCTUnwrap(shownCodes.pngData()), try XCTUnwrap(hiddenCodes.pngData()))
     }
 
     func testDrawUpdateRequired() throws {

@@ -134,6 +134,11 @@ compared = {
     # D-356: Welcome with Sign in (drawn through the frame input) and the two-step page, in the run language
     "onboarding_welcome_sign_in_light", "onboarding_welcome_sign_in_dark", "onboarding_two_step_light",
     "onboarding_two_step_dark", "onboarding_two_step_wrong_light", "onboarding_two_step_wrong_dark",
+    # D-357: set-up before and with the key and while captured, the codes and while captured, and the new password
+    "onboarding_set_up_light", "onboarding_set_up_dark", "onboarding_set_up_key_light", "onboarding_set_up_key_dark",
+    "onboarding_set_up_captured_light", "onboarding_set_up_captured_dark", "onboarding_codes_light", "onboarding_codes_dark",
+    "onboarding_codes_captured_light", "onboarding_codes_captured_dark", "onboarding_new_password_rejected_light",
+    "onboarding_new_password_rejected_dark",
 }
 folder = sys.argv[1]
 manifest = os.path.join(folder, "manifest.json")
