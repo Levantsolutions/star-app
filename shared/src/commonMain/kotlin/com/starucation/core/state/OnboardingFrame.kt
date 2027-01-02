@@ -137,7 +137,7 @@ fun onboardingFrame(
     )
     is Screen.SetUpTwoStep -> OnboardingFrame(
         OnboardingPage.SET_UP_TWO_STEP, Words("setup_two_step_title"), Words("setup_two_step_body"), offersDemo = false,
-        version = null, backToSignIn = false, backToWelcome = false, backStartsAgain = true,
+        version = null, back = OnboardingBack(toSignIn = false, toWelcome = false), backStartsAgain = true,
         setupParts = SetupParts(
             groupedKey = screen.key?.let { groupedKey(it.manualKey) },
             wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
@@ -147,12 +147,12 @@ fun onboardingFrame(
     )
     is Screen.RecoveryCodes -> OnboardingFrame(
         OnboardingPage.RECOVERY_CODES, Words("recovery_codes_title"), Words("recovery_codes_body"), offersDemo = false,
-        version = null, backToSignIn = false, backToWelcome = false,
+        version = null, back = OnboardingBack(toSignIn = false, toWelcome = false),
         codesParts = CodesParts(screen.codes, signInAgain = screen.then == SignInFlow.AfterCodes.SIGN_IN_AGAIN),
     )
     is Screen.NewPassword -> OnboardingFrame(
         OnboardingPage.NEW_PASSWORD, Words("new_password_title"), Words("new_password_body"), offersDemo = false,
-        version = null, backToSignIn = false, backToWelcome = false, backStartsAgain = true,
+        version = null, back = OnboardingBack(toSignIn = false, toWelcome = false), backStartsAgain = true,
         passwordParts = PasswordParts(
             rejected = screen.rejected?.let { Words(passwordRuleKey(it)) },
             problem = screen.problem?.let { problemWords(it) },
