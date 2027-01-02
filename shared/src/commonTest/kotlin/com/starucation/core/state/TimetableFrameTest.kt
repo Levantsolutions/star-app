@@ -158,6 +158,14 @@ class TimetableFrameTest {
         assertEquals("19:30", timetableFrame(kept, pick(), months, "Asia/Qatar").keptReading?.loadedTime)
         assertNull(timetableFrame(kept, pick(), months, "Not/AZone").keptReading?.loadedTime, "a refused zone: no loaded-at time (L3)")
         assertEquals("problem_offline", timetableFrame(kept, pick(), months, "Not/AZone").keptReading?.problemWords?.stringName)
+        // R1's L3 on #300: the kept note's flags, as the Failed branch's problemRetries: offline retries, not a refusal;
+        // a refusal (not found) is the reverse
+        val offline = timetableFrame(kept, pick(), months, "UTC").keptReading
+        assertEquals(true, offline?.mayRetry, "offline: trying again can help")
+        assertEquals(false, offline?.asRefusal, "offline: not a refusal")
+        val refused = timetableFrame(FamilyState(timetable = Load.Ready(timetable(), at, ApiError.NotFound)), pick(), months, "UTC").keptReading
+        assertEquals(false, refused?.mayRetry, "not found: trying again cannot help")
+        assertEquals(true, refused?.asRefusal, "not found: a refusal")
         val fresh = timetableFrame(FamilyState(timetable = Load.Ready(timetable(), at)), pick(), months, "UTC")
         assertNull(fresh.keptReading, "a fresh list has no kept note")
         // R1's L2 on #300: a fresh list has no loaded-at time either, whatever the zone
