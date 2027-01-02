@@ -52,17 +52,24 @@ import com.starucation.core.format.MonthNames
 import com.starucation.core.format.formatCalendarDate
 import com.starucation.core.format.formatMoney
 import com.starucation.core.model.CalendarDate
+import com.starucation.core.platform.SchoolZone
+import com.starucation.core.platform.javaZoneOf
+import com.starucation.core.platform.readSchoolZone
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
 /**
  * The calendar day of a platform instant in the school's time zone ("2026-12-01T05:00:00.000Z" is 30 Nov in
  * Vancouver), so a due date or a publishing date reads as the school means it. The phone's zone until the school's
- * is known; null when the text is not an ISO instant.
+ * is known; null when the text is not an ISO instant, or the school's zone is not a region name (D-371).
  */
 internal fun schoolDate(iso: String, schoolZone: String?, fallback: ZoneId = ZoneId.systemDefault()): CalendarDate? {
     val instant = runCatching { OffsetDateTime.parse(iso).toInstant() }.getOrNull() ?: return null
-    val zone = schoolZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: fallback
+    // The common rule (D-371): the phone's zone while none is known; none for a text that is not a region name.
+    val zone = when (val read = readSchoolZone(schoolZone)) {
+        SchoolZone.Phone -> fallback
+        else -> javaZoneOf(read) ?: return null
+    }
     val d = instant.atZone(zone).toLocalDate()
     return CalendarDate(d.year, d.monthValue, d.dayOfMonth)
 }
