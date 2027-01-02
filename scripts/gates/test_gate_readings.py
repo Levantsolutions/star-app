@@ -7727,6 +7727,11 @@ class D338SessionStoreTest(unittest.TestCase):
                          ("        return StarSecureStore(store: kind).delete(listed)", "        return StarSecureStore(store: StarStoreName.lock).delete(listed)"),
                          ("        allowed = StarSessionEntries.entries(named)\n",
                           "        allowed = StarSessionEntries.entries(named) + StarStoreEntry.allCases\n"),
+                         # outside the pinned lines, so each clause alone must find it: another store opened, a whole list
+                         ("        StarSessionEntries(store: store)\n",
+                          "        _ = StarSecureStore(store: StarStoreName.lock).clear()\n        return StarSessionEntries(store: store)\n"),
+                         ("        StarSessionEntries(store: store)\n",
+                          "        _ = StarStoreName.allCases\n        return StarSessionEntries(store: store)\n"),
                          # R3's low on #296 at 2f0bdafd: init opens the store named, and none without listed entries
                          ("        kind = allowed.isEmpty ? nil : named\n", "        kind = allowed.isEmpty ? nil : StarStoreName.offline\n"),
                          ("        kind = allowed.isEmpty ? nil : named\n", "        kind = named\n")):
