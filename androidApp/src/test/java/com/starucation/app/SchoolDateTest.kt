@@ -20,7 +20,8 @@ class SchoolDateTest {
     fun thePhonesZoneUntilTheSchoolsIsKnown() {
         val utc = ZoneId.of("UTC")
         assertEquals(CalendarDate(2026, 12, 1), schoolDate("2026-12-01T05:00:00Z", null, utc))
-        assertEquals(CalendarDate(2026, 12, 1), schoolDate("2026-12-01T05:00:00Z", "Not/AZone", utc))
+        // D-371: a zone text that is not a region name is no school zone and gives no date, never the phone's.
+        assertNull(schoolDate("2026-12-01T05:00:00Z", "Not/AZone", utc))
     }
 
     @Test

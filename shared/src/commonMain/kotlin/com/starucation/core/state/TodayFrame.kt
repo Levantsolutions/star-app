@@ -10,9 +10,11 @@ import com.starucation.core.format.MonthNames
 import com.starucation.core.format.NumberSymbols
 import com.starucation.core.format.formatCalendarDate
 import com.starucation.core.format.formatMoney
+import com.starucation.core.format.stripBidiControls
 import com.starucation.core.model.Role
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.nav.RoleNavigation
+import com.starucation.core.platform.isoUtcMillisText
 import com.starucation.core.platform.schoolClockAt
 
 /**
@@ -92,11 +94,12 @@ fun monthNamesOf(short: List<String>, datePattern: String): MonthNames {
 
 /**
  * Android's `OfflineNote` parts (Components.kt:368-375): the saved copy's date as every date reads, and its time as
- * "08:15", both in [zone] (null: the phone's), for `offline_date_time`.
+ * "08:15", both in [zone] (null: the phone's), for `offline_date_time`. An instant's reading (D-371): a zone that is
+ * not a region name gives no parts, never the phone's zone; the app passes none today, so it reads the phone's.
  */
 fun savedAtParts(savedAt: Long, months: MonthNames, zone: String? = null): List<String> {
-    val clock = schoolClockAt { savedAt }
-    return listOf(formatCalendarDate(clock.today(zone), months), clock.timeOfDay(zone))
+    val moment = schoolClockAt { savedAt }.momentOf(isoUtcMillisText(savedAt), zone) ?: return emptyList()
+    return listOf(formatCalendarDate(moment.day, months), moment.clock)
 }
 
 private val slotPattern = Regex("^%([1-9])\\$@")
@@ -153,8 +156,12 @@ fun greetingName(name: String?): String {
     return if (titled) parts.take(2).joinToString(" ") else parts.firstOrNull().orEmpty()
 }
 
-/** First-strong isolation, as Android's `isolate`: a name or title in the other direction never reorders the line. */
-fun isolate(text: String): String = "\u2068" + text + "\u2069"
+/**
+ * First-strong isolation, as Android's `isolate`: a name or title in the other direction never reorders the line. The
+ * text's own bidi controls are taken out first (R1's L1 on #298, D-372), so a name holding a closing isolate and an
+ * override cannot end the isolate early and reverse the rest of the line.
+ */
+fun isolate(text: String): String = "\u2068" + stripBidiControls(text) + "\u2069"
 
 /** Left to right whatever the line's direction, as Android's `leftToRight`: an amount's digits and code stay in order. */
 fun leftToRight(text: String): String = "\u2066" + text + "\u2069"

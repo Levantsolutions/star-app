@@ -18,26 +18,42 @@ class JavaTimeSchoolClock(private val clock: Clock = Clock.systemUTC()) : School
     override fun nowMillis(): Long = clock.millis()
 
     override fun today(zone: String?): CalendarDate =
-        LocalDate.now(clock.withZone(zoneOf(zone))).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
+        LocalDate.now(clock.withZone(nowZoneOf(zone))).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
 
     override fun timeOfDay(zone: String?): String =
-        LocalTime.now(clock.withZone(zoneOf(zone))).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
+        LocalTime.now(clock.withZone(nowZoneOf(zone))).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
 
     override fun hourOfDay(): Int = LocalTime.now(clock.withZone(ZoneId.systemDefault())).hour
 
     override fun instantOf(zone: String?, day: CalendarDate, clock: String): String {
         val minutes = clockMinutes(clock).toInt()
         val time = LocalTime.of(minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
-        return LocalDate.of(day.year, day.month, day.day).atTime(time).atZone(zoneOf(zone)).toInstant().toString()
+        return LocalDate.of(day.year, day.month, day.day).atTime(time).atZone(nowZoneOf(zone)).toInstant().toString()
     }
 
     override fun momentOf(iso: String, zone: String?): SchoolMoment? {
         val millis = parseIsoInstantMillis(iso) ?: return null
-        val at = Instant.ofEpochMilli(millis).atZone(zoneOf(zone))
+        val at = Instant.ofEpochMilli(millis).atZone(zoneOf(zone) ?: return null)
         return SchoolMoment(CalendarDate(at.year, at.monthValue, at.dayOfMonth), at.format(CLOCK_TEXT))
     }
 
-    private fun zoneOf(zone: String?): ZoneId = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+    /** The zone of a "now" reading: the device's for a zone not known or refused (D-371's known limit). */
+    private fun nowZoneOf(zone: String?): ZoneId = zoneOf(zone) ?: ZoneId.systemDefault()
+
+    /** The school's zone by the common rule (D-371): the device's when none is known, none when refused. */
+    private fun zoneOf(zone: String?): ZoneId? = javaZoneOf(readSchoolZone(zone))
+}
+
+/**
+ * [zone] on java.time (D-371): the device's zone for [SchoolZone.Phone], the named zone for [SchoolZone.Named] when
+ * java.time knows it by exactly that name, and none otherwise. Android's schoolDate and schoolClock read through this.
+ * java.time keeps the name as given, so the id check changes nothing here; it is iOS's twin, where a look-up may
+ * ignore case (so "Europe/PARIS" is refused on both).
+ */
+fun javaZoneOf(zone: SchoolZone): ZoneId? = when (zone) {
+    SchoolZone.Phone -> ZoneId.systemDefault()
+    is SchoolZone.Named -> runCatching { ZoneId.of(zone.id) }.getOrNull()?.takeIf { it.id == zone.id }
+    SchoolZone.Refused -> null
 }
 
 actual fun schoolClockAt(nowMillis: () -> Long): SchoolClock = JavaTimeSchoolClock(MillisClock(nowMillis, ZoneOffset.UTC))

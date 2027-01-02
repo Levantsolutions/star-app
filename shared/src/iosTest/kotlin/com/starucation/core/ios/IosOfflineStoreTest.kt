@@ -124,15 +124,23 @@ class IosOfflineStoreTest {
     @Test
     fun theGraphUsesItsFilesAndOtherwiseKeepsNothing() {
         val files = MemoryEntries()
-        val graph = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0", offlineFiles = files)
+        val keychain = MemorySecureStores()
+        val graph = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0", sessions = IosSessionRun(keychain::store, files))
+        // D-338: a copy is claimed only for the saved, live session (D-229 RV-1, Android's claimable)
+        graph.offlineStore(session("a")).write("homework", "demo text")
+        assertNull(files.kept["copy:homework"], "no saved session: no copy")
+        graph.saveSession(session("a"))
         graph.offlineStore(session("a")).write("homework", "demo text")
         assertEquals("demo text", files.kept["copy:homework"])
         val none = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0").offlineStore(session("a"))
         none.write("homework", "demo text")
         assertNull(none.read("homework"))
-        val ended = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0", offlineFiles = MemoryEntries(), sessionLive = { false })
-        ended.offlineStore(session("a")).write("homework", "demo text")
-        assertNull(ended.offlineStore(session("a")).read("homework"))
+        // the session ended (a 401): its copy is neither read nor written
+        graph.clearSession(session("a").token)
+        val ended = graph.offlineStore(session("a"))
+        ended.write("homework", "other text")
+        assertNull(ended.read("homework"))
+        assertEquals("demo text", files.kept["copy:homework"])
     }
 
     @Test

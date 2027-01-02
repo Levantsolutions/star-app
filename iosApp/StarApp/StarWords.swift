@@ -100,6 +100,13 @@ enum StarWordKey: String, CaseIterable {
     case monthsShort9 = "months_short.9"
     case monthsShort10 = "months_short.10"
     case monthsShort11 = "months_short.11"
+    // D-372: Announcements (Family.kt's AnnouncementsScreen, familyProblem, LoadProblem.kt's keptNote)
+    case moduleAnnouncements = "module_announcements"
+    case announcementsNone = "announcements_none"
+    case announcementsPinned = "announcements_pinned"
+    case keptNote = "kept_note"
+    case moduleScreenPending = "module_screen_pending"
+    case familyPageMissing = "family_page_missing"
     // D-351: More > Language
     case settingsLanguage = "settings_language"
     case languageNote = "language_note"

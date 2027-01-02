@@ -104,6 +104,9 @@ same_by_design = {
     "demo_shell_river-guardian_light", "demo_shell_river-guardian_dark", "demo_shell_river-tch-3_light",
     "demo_shell_river-tch-3_dark", "demo_shell_river-student_light", "demo_shell_river-student_dark",
     "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",
+    # D-372: Announcements for a guardian of each of two schools, in the school language on the same fixed clock
+    "announcements_river-guardian_light", "announcements_river-guardian_dark",
+    "announcements_arabic-guardian_light", "announcements_arabic-guardian_dark",
 }
 clock_dependent = {
     # images the wall clock draws, only noted: none since the demo shell runs on a fixed clock (D-350); the `*()` keeps

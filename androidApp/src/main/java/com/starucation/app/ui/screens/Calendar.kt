@@ -55,6 +55,9 @@ import com.starucation.core.format.formatCalendarDate
 import com.starucation.core.format.formatMoney
 import com.starucation.core.format.isoDayOfWeek
 import com.starucation.core.model.CalendarDate
+import com.starucation.core.platform.SchoolZone
+import com.starucation.core.platform.javaZoneOf
+import com.starucation.core.platform.readSchoolZone
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
@@ -284,10 +287,17 @@ private fun PickupBody(p: CalendarItem.Pickup) {
     Text(title, style = MaterialTheme.typography.titleMedium)
 }
 
-/** The clock time of a platform instant in the school's zone, "16:00" in Western digits; null when it is not an instant. */
+/**
+ * The clock time of a platform instant in the school's zone, "16:00" in Western digits; null when it is not an instant,
+ * or the school's zone is not a region name (D-371).
+ */
 internal fun schoolClock(iso: String, schoolZone: String?, fallback: ZoneId = ZoneId.systemDefault()): String? {
     val instant = runCatching { OffsetDateTime.parse(iso).toInstant() }.getOrNull() ?: return null
-    val zone = schoolZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: fallback
+    // The common rule (D-371): the phone's zone while none is known; none for a text that is not a region name.
+    val zone = when (val read = readSchoolZone(schoolZone)) {
+        SchoolZone.Phone -> fallback
+        else -> javaZoneOf(read) ?: return null
+    }
     val t = instant.atZone(zone).toLocalTime()
     return TimetableDays.clock(t.hour * MINUTES_PER_HOUR + t.minute)
 }

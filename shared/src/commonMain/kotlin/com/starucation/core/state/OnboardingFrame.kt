@@ -46,6 +46,12 @@ class CodesParts(val codes: List<String>, val signInAgain: Boolean) {
 class PasswordParts(val rejected: Words?, val problem: Words?, val busy: Boolean)
 
 /**
+ * The page's way back (detekt's LongParameterList, D-356): whether it offers "Back to sign in" and Back to Welcome.
+ * The frame reads them as [OnboardingFrame.backToSignIn] and [OnboardingFrame.backToWelcome], as before.
+ */
+class OnboardingBack(val toSignIn: Boolean, val toWelcome: Boolean)
+
+/**
  * What one onboarding page shows, in Android's words and order (Onboarding.kt): its title, its body (a notice on the
  * challenge-ended page), whether the demo is offered (Welcome), the app's version (Welcome), and whether it offers
  * "Back to sign in" (the challenge-ended page, and the two refusals a person can act on) and Back to Welcome. Each
@@ -58,8 +64,8 @@ class OnboardingFrame(
     val offersDemo: Boolean,
     /** "Version %1$s", the version set left to right; null on every page but Welcome. */
     val version: Words?,
-    val backToSignIn: Boolean,
-    val backToWelcome: Boolean,
+    /** "Back to sign in" and Back to Welcome, read through [backToSignIn] and [backToWelcome]. */
+    val back: OnboardingBack,
     /** Sign in's own parts (D-355), on that page alone. */
     val signInParts: SignInParts? = null,
     /** The two-step page's own parts (D-356), on that page alone. */
@@ -75,7 +81,10 @@ class OnboardingFrame(
      * fail is never shown.
      */
     val offersSignIn: Boolean = false,
-)
+) {
+    val backToSignIn: Boolean get() = back.toSignIn
+    val backToWelcome: Boolean get() = back.toWelcome
+}
 
 /**
  * The frame of [screen], or null when it is not one of [OnboardingPage]'s pages. [demoEnabled] and [appVersion] are the
@@ -86,24 +95,26 @@ fun onboardingFrame(
 ): OnboardingFrame? = when (screen) {
     Screen.Welcome -> OnboardingFrame(
         OnboardingPage.WELCOME, Words("welcome_title"), Words("welcome_body"), offersDemo = demoEnabled,
-        version = Words("app_version", listOf(leftToRight(appVersion))), backToSignIn = false, backToWelcome = false,
+        version = Words("app_version", listOf(leftToRight(appVersion))), back = OnboardingBack(toSignIn = false, toWelcome = false),
         offersSignIn = signInOffered,
     )
     Screen.ChallengeEnded -> OnboardingFrame(
         OnboardingPage.CHALLENGE_ENDED, Words("two_step_title"), Words("two_step_ended"), offersDemo = false,
-        version = null, backToSignIn = true, backToWelcome = true,
+        version = null, back = OnboardingBack(toSignIn = true, toWelcome = true),
     )
     is Screen.Refused -> {
         val (title, body) = refusalWords(screen.refusal)
         OnboardingFrame(
             OnboardingPage.REFUSED, Words(title), Words(body), offersDemo = false, version = null,
-            backToSignIn = screen.refusal == Refusal.TWO_STEP_SETUP_REQUIRED || screen.refusal == Refusal.PASSWORD_CHANGE_REQUIRED,
-            backToWelcome = true,
+            back = OnboardingBack(
+                toSignIn = screen.refusal == Refusal.TWO_STEP_SETUP_REQUIRED || screen.refusal == Refusal.PASSWORD_CHANGE_REQUIRED,
+                toWelcome = true,
+            ),
         )
     }
     is Screen.SignIn -> OnboardingFrame(
         OnboardingPage.SIGN_IN, Words(if (screen.again) "sign_in_again_title" else "sign_in_title"), Words(""),
-        offersDemo = false, version = null, backToSignIn = false, backToWelcome = true,
+        offersDemo = false, version = null, back = OnboardingBack(toSignIn = false, toWelcome = true),
         signInParts = SignInParts(
             againNotice = if (screen.again) Words("sign_in_again_body") else null,
             errors = listOfNotNull(
@@ -117,7 +128,7 @@ fun onboardingFrame(
     is Screen.TwoStep -> OnboardingFrame(
         // Back starts again at Sign in (Android's TwoStepContent onBack = startAgain), drawn by the page's own Back
         OnboardingPage.TWO_STEP, Words("two_step_title"), Words("two_step_body"), offersDemo = false, version = null,
-        backToSignIn = false, backToWelcome = false, backStartsAgain = true,
+        back = OnboardingBack(toSignIn = false, toWelcome = false), backStartsAgain = true,
         twoStepParts = TwoStepParts(
             wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
             problem = screen.problem?.let { problemWords(it) },
@@ -150,7 +161,7 @@ fun onboardingFrame(
     )
     Screen.UpdateRequired -> OnboardingFrame(
         OnboardingPage.UPDATE_REQUIRED, Words("update_required_title"), Words("update_required_body"), offersDemo = false,
-        version = null, backToSignIn = false, backToWelcome = false,
+        version = null, back = OnboardingBack(toSignIn = false, toWelcome = false),
     )
     else -> null
 }
