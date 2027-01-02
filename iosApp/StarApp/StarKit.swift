@@ -639,9 +639,9 @@ struct StarEmptyState: View {
 
 extension StarPrimaryButton {
     /// For a screen's own file (memberwise labels are the kit file's alone, D-341): the call to action, in the brand's
-    /// amber when [amber] (Today's first waiting thing, D-349).
-    init(saying: String, amber: Bool, friendly: Bool = false, onTap: @escaping () -> Void) {
-        self.init(words: saying, brand: amber, friendly: friendly, onTap: onTap)
+    /// amber when [amber] (Today's first waiting thing, D-349); dimmed and inert unless [ready] (Sign in, D-355).
+    init(saying: String, amber: Bool, ready: Bool = true, friendly: Bool = false, onTap: @escaping () -> Void) {
+        self.init(words: saying, enabled: ready, brand: amber, friendly: friendly, onTap: onTap)
     }
 }
 
@@ -666,6 +666,11 @@ extension StarTextField {
     /// text in [holding], of [kind] (More's search, D-349).
     init(labelled: String, holding: Binding<String>, kind: StarFieldKind, friendly: Bool = false) {
         self.init(fieldName: labelled, entry: holding, kind: kind, friendly: friendly)
+    }
+
+    /// A password field with Show and Hide in the screen's words (Sign in, D-355).
+    init(labelled: String, holding: Binding<String>, kind: StarFieldKind, showSaying: String, hideSaying: String) {
+        self.init(fieldName: labelled, entry: holding, kind: kind, showWords: showSaying, hideWords: hideSaying)
     }
 }
 

@@ -152,6 +152,18 @@ enum StarWordKey: String, CaseIterable {
     case refusalUnknownBody = "refusal_unknown_body"
     case updateRequiredTitle = "update_required_title"
     case updateRequiredBody = "update_required_body"
+    // D-355: Sign in (Onboarding.kt's SignInContent) and the lockup's "Powered by LDS", one text in every language
+    case signInTitle = "sign_in_title"
+    case signInAgainTitle = "sign_in_again_title"
+    case signInAgainBody = "sign_in_again_body"
+    case signInEmailLabel = "sign_in_email_label"
+    case signInPasswordLabel = "sign_in_password_label"
+    case signInShowPassword = "sign_in_show_password"
+    case signInHidePassword = "sign_in_hide_password"
+    case signInButton = "sign_in_button"
+    case signInWrong = "sign_in_wrong"
+    case signInCheckDetails = "sign_in_check_details"
+    case poweredBy = "powered_by"
 }
 
 /// The app's one reader of the wording catalogue (D-346, the liaison's G8 terms): a key's words in the shown language
