@@ -8706,7 +8706,13 @@ class D352ChoicesTest(unittest.TestCase):
                       "struct StarTile: View {", "struct StarCountBadge: View {", "enum StarSymbols {"):
             self.assertEqual(1, kit.count(piece), piece)
         # the SF Symbols the kit draws are a closed list of literals, each Android's StarIcons counterpart
-        self.assertEqual(['"checkmark"', '"paintpalette"', '"book"'], re.findall(r'static let \w+ = ("[\w.]+")', kit))
+        # D-374 (the liaison's ruling 2 on I10c): the calendar's two month arrows, which turn in Arabic
+        self.assertEqual(['"checkmark"', '"paintpalette"', '"book"', '"chevron.backward"', '"chevron.forward"'],
+                         re.findall(r'static let \w+ = ("[\w.]+")', kit))
+        # the symbol button draws only the symbol it is given, never a literal (D-374)
+        button = common.read_text(common.ROOT / "iosApp/StarApp/StarIconButton.swift")
+        self.assertEqual(1, button.count("Image(systemName: symbol)"))
+        self.assertEqual(0, len(re.findall(r'Image\(systemName: "', button)))
         self.assertEqual(3, kit.count("Image(systemName: "))
         self.assertEqual(0, len(re.findall(r'Image\(systemName: "', kit)))  # never a literal at the call
         # each control is its own VoiceOver element: a chosen chip or segment reads as selected, a tile as one button

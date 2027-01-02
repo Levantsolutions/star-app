@@ -165,7 +165,9 @@ final class StarCalendarRenderTests: XCTestCase {
         XCTAssertFalse(last.monthBar.canGoBack, "twelve months back is the first")
         XCTAssertEqual(TodayPhase.ready, last.listPhase)
         shell.showMonthStep(step: -1)
-        XCTAssertFalse(try await settled(shell).monthBar.canGoBack, "a step before the first moves nothing")
+        let first = try await settled(shell)
+        XCTAssertFalse(first.monthBar.canGoBack, "a step before the first moves nothing")
+        XCTAssertEqual(TodayPhase.ready, first.listPhase, "a step before the first asks for nothing the platform refuses")
     }
 
     /// A child chosen shows their items and those of no child only, with no whose line; every child shows whose each is.
