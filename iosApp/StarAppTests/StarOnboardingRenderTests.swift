@@ -28,13 +28,15 @@ final class StarOnboardingRenderTests: XCTestCase {
     }
 
     /// The pages are the core's: Welcome offers the demo only when it is on, the six refusals have six titles in the
-    /// catalogue's words, and a page the core does not draw yet (a new password) has no frame.
+    /// catalogue's words, a new password is the core's NEW_PASSWORD page, and a screen with no onboarding page (the start)
+    /// has no frame.
     func testThePagesAreTheCoresFrames() throws {
         XCTAssertEqual(OnboardingPage.welcome, try frame(ScreenWelcome.shared).page)
         XCTAssertTrue(try frame(ScreenWelcome.shared).offersDemo)
         XCTAssertFalse(try frame(ScreenWelcome.shared, demo: false).offersDemo)
-        XCTAssertNil(OnboardingFrameKt.onboardingFrame(screen: ScreenNewPassword(rejected: nil, busy: false, problem: nil),
-                                                       demoEnabled: true, appVersion: "0.1.0", signInOffered: false))
+        XCTAssertEqual(OnboardingPage.newPassword, try frame(ScreenNewPassword(rejected: nil, busy: false, problem: nil)).page)
+        XCTAssertNil(OnboardingFrameKt.onboardingFrame(screen: ScreenStarting.shared, demoEnabled: true, appVersion: "0.1.0",
+                                                       signInOffered: false))
         var titles: Set<String> = []
         for refusal in refusals {
             let shown: OnboardingFrame = try frame(ScreenRefused(refusal: refusal))
