@@ -2731,7 +2731,6 @@ SYSTEM_ZONE_HOMES = {
 # a default gone, the gate is the one iOS-side guard, so the three uses that read the device's zone in the iOS clock
 # are pinned as exact whole lines, each once, in its comment-stripped code (a whole line, so nothing can follow the
 # reading on it, such as `.run { zoneOf("UTC")!! }`); the count still holds the file and any other one.
-COMMON_CLOCK_HOME = "shared/src/commonMain/kotlin/com/starucation/core/platform/SchoolClock.kt"
 IOS_CLOCK_HOME = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClock.ios.kt"
 IOS_CLOCK_ZONE_PINS = (
     "SchoolZone.Phone -> NSTimeZone.localTimeZone",
@@ -2751,6 +2750,39 @@ IOS_CLOCK_ZONE_OF = (
     "foundationAccepts(read.id, tz.name, NSTimeZone.knownTimeZoneNames.mapNotNull { it as? String }) } "
     "SchoolZone.Refused -> null }"
 )
+
+
+# D-371: the iOS clock is pinned whole, so the rule keys on where the iOS actual of schoolClockAt is declared (not on the
+# common file's path): an actual in any iosMain file other than IOS_CLOCK_HOME, two actuals, or an expect with no file at
+# IOS_CLOCK_HOME fails closed rather than passing a pin that reads nothing. Declarations are read with comments and
+# strings blanked.
+IOS_CLOCK_ACTUAL = re.compile(r"\bactual\s+fun\s+schoolClockAt\b")
+CLOCK_EXPECT = re.compile(r"\bexpect\s+fun\s+schoolClockAt\b")
+
+
+def ios_clock_home_problems(paths: dict) -> list[str]:
+    actuals, expects = [], []
+    for name, path in sorted(paths.items()):
+        if not name.endswith(".kt") or not name.startswith("shared/src/"):
+            continue
+        source = read_text(path)
+        if source is None:
+            continue
+        plain = unwrap_names(code_only(source))[1]
+        if name.startswith("shared/src/iosMain/"):
+            actuals += [name] * len(IOS_CLOCK_ACTUAL.findall(plain))
+        elif name.startswith("shared/src/commonMain/") and CLOCK_EXPECT.search(plain):
+            expects.append(name)
+    problems = []
+    if len(actuals) > 1:
+        problems.append(f"{IOS_CLOCK_HOME}: the iOS actual schoolClockAt is declared {len(actuals)} times "
+                        f"({', '.join(dict.fromkeys(actuals))}); it must be declared once, there (D-371, fail closed)")
+    elif actuals and actuals != [IOS_CLOCK_HOME]:
+        problems.append(f"{IOS_CLOCK_HOME}: missing or moved; the iOS actual schoolClockAt is in {actuals[0]}, "
+                        f"and the iOS clock is pinned whole at {IOS_CLOCK_HOME} (D-371, fail closed)")
+    elif (actuals or expects) and IOS_CLOCK_HOME not in paths:
+        problems.append(f"{IOS_CLOCK_HOME}: missing or moved; the iOS clock is pinned whole there (D-371, fail closed)")
+    return problems
 
 
 # R3 on 294e4031 (G13's third and last attempt on M1's class, the liaison's ruling): a member `readSchoolZone` that
@@ -2939,12 +2971,7 @@ def main() -> None:
             plugin_ids += found
             problems += [f"{rel(kts)}: {p}" for p in plugin_problems if f"{rel(kts)}: {p}" not in problems]
     problems += library_file_problems([rel(p) for p in tracked_files()])
-    # D-371: the iOS clock is pinned whole, so a tree with the shared clock (the expect SchoolClock), iOS Kotlin and no
-    # iOS clock at its path (missing or renamed) fails closed rather than passing a pin that reads nothing.
-    tracked_paths = {rel(p) for p in tracked_files()}
-    if (COMMON_CLOCK_HOME in tracked_paths and any(t.startswith("shared/src/iosMain/") for t in tracked_paths)
-            and IOS_CLOCK_HOME not in tracked_paths):
-        problems.append(f"{IOS_CLOCK_HOME}: missing or moved; the iOS clock is pinned whole there (D-371, fail closed)")
+    problems += ios_clock_home_problems({rel(p): p for p in tracked_files()})
     for plugin in dict.fromkeys(plugin_ids):
         if plugin not in approved:
             problems.append(f"build plugin not approved: {plugin} (add it to config/approved-dependencies.txt with a decision record)")

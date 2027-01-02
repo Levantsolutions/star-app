@@ -189,22 +189,45 @@ class D371ZoneLookupTest(unittest.TestCase):
             with self.subTest(control=name):
                 self.assertNotEqual(text, same)
                 self.assertEqual([], whole(same))
-        # With the shared clock tracked, the file missing or renamed fails closed, through main; a tree with no iOS
-        # Kotlin, or with iOS Kotlin and no shared clock (D-316's planted trees), is not asked for it.
-        shared_clock = "shared/src/commonMain/kotlin/com/starucation/core/platform/SchoolClock.kt"
-        settings = {"settings.gradle.kts": 'include(":shared")\n', shared_clock: "package com.starucation.core.platform\n\nval y = 1\n"}
-        renamed = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClockIos.kt"
-        for name, files in (("renamed", {**settings, renamed: text}),
-                            ("missing", {**settings, "shared/src/iosMain/kotlin/com/starucation/core/ios/Probe.kt": "package com.starucation.core.ios\n\nval x = 1\n"})):
+        # The fail-closed rule keys on the iOS actual of schoolClockAt, not on the common file's path (R3 on the
+        # narrowing): the actual renamed with the common file, moved to another iosMain file or declared twice, or the
+        # expect tracked with no file at the clock's path, each fails closed, through main.
+        shared_home = "shared/src/commonMain/kotlin/com/starucation/core/platform/SchoolClock.kt"
+        shared_text = common.read_text(common.ROOT / shared_home)
+        self.assertRegex(shared_text, r"\bexpect\s+fun\s+schoolClockAt\b")
+        actual = "actual fun schoolClockAt(nowMillis: () -> Long): SchoolClock = FoundationSchoolClock(nowMillis)"
+        self.assertEqual(1, text.count(actual))
+        settings = {"settings.gradle.kts": 'include(":shared")\n'}
+        other = "shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt"
+        probe = "package com.starucation.core.ios\n\nval x = 1\n"
+        for name, files, says in (
+                ("both renamed", {**settings, "shared/src/commonMain/kotlin/com/starucation/core/platform/Clock.kt": shared_text,
+                                  "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClockIos.kt": text},
+                 "the iOS actual schoolClockAt is in shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClockIos.kt"),
+                ("actual moved", {**settings, shared_home: shared_text, IOS: text.replace(actual, ""),
+                                  other: "package com.starucation.core.platform\n\n" + actual + "\n"},
+                 f"the iOS actual schoolClockAt is in {other}"),
+                ("two actuals", {**settings, shared_home: shared_text, IOS: text,
+                                 other: "package com.starucation.core.platform\n\n" + actual + "\n"},
+                 "the iOS actual schoolClockAt is declared 2 times"),
+                ("missing", {**settings, shared_home: shared_text, other: probe},
+                 "missing or moved; the iOS clock is pinned whole there")):
             with self.subTest(name=name):
                 status, out = run_main(privacy_gate, files)
                 self.assertNotEqual(0, status, out)
-                self.assertIn(f"{IOS}: missing or moved; the iOS clock is pinned whole there", out)
-        status, out = run_main(privacy_gate, {**settings, "shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt": "package com.starucation.core.state\n\nval x = 1\n"})
-        self.assertNotIn("missing or moved; the iOS clock", out)
-        status, out = run_main(privacy_gate, {"settings.gradle.kts": 'include(":shared")\n',
-                                              "shared/src/iosMain/kotlin/com/starucation/core/X.kt": "package com.starucation.core\n\nval x = 1\n"})
-        self.assertNotIn("missing or moved; the iOS clock", out)
+                self.assertIn(f"{IOS}: ", out)
+                self.assertIn(says, out)
+        # Controls, not asked: D-316's lone iOS file with no actual, a commonMain tree with no expect, the real clock and
+        # common file together, and an actual only in another file's comment or string.
+        for name, files in (
+                ("D-316's lone iOS file", {**settings, "shared/src/iosMain/kotlin/com/starucation/core/X.kt": "package com.starucation.core\n\nval x = 1\n"}),
+                ("commonMain with no expect", {**settings, "shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt": "package com.starucation.core.state\n\nval x = 1\n"}),
+                ("the real pair", {**settings, shared_home: shared_text, IOS: text}),
+                ("an actual in a comment or string", {**settings, shared_home: shared_text, IOS: text,
+                                                      other: "package com.starucation.core.ios\n\n// " + actual + "\nval s = \"" + actual.replace('"', '') + "\"\n"})):
+            with self.subTest(control=name):
+                status, out = run_main(privacy_gate, files)
+                self.assertNotIn("(D-371, fail closed)", out)
         # Through main, the real clock (with its comments) passes the pin, and so does a comment-only edit.
         for name, same in (("as it is", text), ("a comment added", text.replace(cls, "// a note\n" + cls))):
             with self.subTest(main=name):
