@@ -2728,17 +2728,36 @@ IOS_CLOCK_ZONE_PINS = (
     "SchoolZone.Phone -> NSTimeZone.localTimeZone",
     "private fun nowZoneOf(zone: String?): NSTimeZone = zoneOf(zone) ?: NSTimeZone.localTimeZone",
     "override fun hourOfDay(): Int = (localMillis(NSTimeZone.localTimeZone).mod(MILLIS_PER_DAY) / MILLIS_PER_HOUR).toInt()",
+    # momentOf's reading of the school's zone, so no instant is read through another function than zoneOf
+    "val local = wallMillis(zoneOf(zone) ?: return null, parseIsoInstantMillis(iso) ?: return null)",
+)
+# R3 on c95f97f4: a duplicate `when` branch above the pinned one, an upstream `readSchoolZone(zone ?: "UTC")`, or the
+# pinned line kept in a raw string beside a swapped branch all passed the line pins. So zoneOf is pinned whole, its
+# text with every run of blanks one space, exactly once; and every pin is read with strings blanked, so a string that
+# holds the pinned text is none. zoneOf holds no string literal, so nothing of it is blanked.
+IOS_CLOCK_ZONE_OF = (
+    "private fun zoneOf(zone: String?): NSTimeZone? = when (val read = readSchoolZone(zone)) { "
+    "SchoolZone.Phone -> NSTimeZone.localTimeZone "
+    "is SchoolZone.Named -> NSTimeZone.timeZoneWithName(read.id)?.takeIf { tz -> "
+    "foundationAccepts(read.id, tz.name, NSTimeZone.knownTimeZoneNames.mapNotNull { it as? String }) } "
+    "SchoolZone.Refused -> null }"
 )
 
 
-def ios_clock_zone_pin_problems(r: str, code: str) -> list:
-    """The iOS clock [r]'s three device-zone readings, each exactly once as a whole line ([code]: comments out)."""
+def ios_clock_zone_pin_problems(r: str, plain: str) -> list:
+    """The iOS clock [r]'s device-zone readings, each exactly once as a whole line, and zoneOf whole, exactly once
+    ([plain]: comments and strings blanked)."""
     if r != IOS_CLOCK_HOME:
         return []
-    lines = [line.strip() for line in code.splitlines()]
-    return [f"{r}: the device's zone reading `{pin}` is missing, changed or doubled ({lines.count(pin)} of 1); the iOS "
-            f"clock reads the device's zone by localTimeZone there (D-371, R3's M1)" for pin in IOS_CLOCK_ZONE_PINS
-            if lines.count(pin) != 1]
+    lines = [line.strip() for line in plain.splitlines()]
+    found = [f"{r}: the device's zone reading `{pin}` is missing, changed or doubled ({lines.count(pin)} of 1); the iOS "
+             f"clock reads the device's zone by localTimeZone there (D-371, R3's M1)" for pin in IOS_CLOCK_ZONE_PINS
+             if lines.count(pin) != 1]
+    collapsed = " ".join(plain.split())
+    if collapsed.count(IOS_CLOCK_ZONE_OF) != 1:
+        found.append(f"{r}: zoneOf is missing, changed or doubled ({collapsed.count(IOS_CLOCK_ZONE_OF)} of 1): the iOS "
+                     f"clock reads a school's zone by the rule and the device's by localTimeZone there (D-371)")
+    return found
 
 
 # The app's Swift looks no zone up by its text at all (D-319's allowlist refuses the names too; this rule says why).
@@ -2769,8 +2788,7 @@ def zone_lookup_problems(r: str, code: str, shipped: bool) -> list:
     aliases = [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: a zone class imported under another name, which would hide "
                f"its look-ups from the closed list: import it by its own name (D-371)" for m in ZONE_ALIAS.finditer(code)]
     return (_closed_homes(r, code, ZONE_LOOKUP, ZONE_LOOKUP_HOMES, "a zone looked up by its text")
-            + _closed_homes(r, code, SYSTEM_ZONE, SYSTEM_ZONE_HOMES, "the device's zone named") + aliases
-            + ios_clock_zone_pin_problems(r, code))
+            + _closed_homes(r, code, SYSTEM_ZONE, SYSTEM_ZONE_HOMES, "the device's zone named") + aliases)
 
 
 # R3's L1 on #293: a `SchoolZone.Named` is made by the rule alone (readSchoolZone), once, in SchoolZone.kt; its
@@ -2940,6 +2958,7 @@ def main() -> None:
                 problems += test_clock_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += zone_lookup_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += named_zone_problems(r, plain, shipped_source(r, modules))
+                problems += ios_clock_zone_pin_problems(r, plain)
                 if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":
