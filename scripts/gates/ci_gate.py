@@ -406,6 +406,9 @@ IOS_CI_SCRIPT_SOURCE = (
     '    # D-373: the timetable for a student and a guardian of the River school and a guardian of the Arabic one, likewise\n'
     '    "timetable_river-student_light", "timetable_river-student_dark", "timetable_river-guardian_light",\n'
     '    "timetable_river-guardian_dark", "timetable_arabic-guardian_light", "timetable_arabic-guardian_dark",\n'
+    '    # D-374: the calendar for a guardian of each of two schools and the screen still to come for a teacher, likewise\n'
+    '    "calendar_river-guardian_light", "calendar_river-guardian_dark", "calendar_arabic-guardian_light",\n'
+    '    "calendar_arabic-guardian_dark", "calendar_pending_river-tch-3_light", "calendar_pending_river-tch-3_dark",\n'
     '}\n'
     'clock_dependent = {\n'
     '    # images the wall clock draws, only noted: none since the demo shell runs on a fixed clock (D-350); the `*()` keeps\n'
@@ -560,7 +563,10 @@ IOS_CI_PAIR_LISTS = {
         "announcements_arabic-guardian_light", "announcements_arabic-guardian_dark",
         # D-373: the timetable for a student and a guardian of the River school and a guardian of the Arabic one, likewise
         "timetable_river-student_light", "timetable_river-student_dark", "timetable_river-guardian_light",
-        "timetable_river-guardian_dark", "timetable_arabic-guardian_light", "timetable_arabic-guardian_dark"}),
+        "timetable_river-guardian_dark", "timetable_arabic-guardian_light", "timetable_arabic-guardian_dark",
+        # D-374: the calendar for a guardian of each of two schools and the screen still to come for a teacher, likewise
+        "calendar_river-guardian_light", "calendar_river-guardian_dark", "calendar_arabic-guardian_light",
+        "calendar_arabic-guardian_dark", "calendar_pending_river-tch-3_light", "calendar_pending_river-tch-3_dark"}),
     # D-350: none since the demo shell runs on a fixed clock; the rule stays for an image the wall clock draws
     "clock_dependent": frozenset(),
     "no_language": frozenset(),
