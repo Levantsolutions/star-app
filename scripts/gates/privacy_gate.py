@@ -170,6 +170,7 @@ SWIFT_COVER_WINDOW_FILE = "iosApp/StarApp/Platform/CoverWindow.swift"  # Z3 (D-3
 # I5f1 (D-332, the liaison's ruling): the app lock's key, the Secure Enclave's alone, in one file; its software
 # counterpart is the test target's (StarLockKeysTests.swift), which imports Security for it.
 SWIFT_LOCK_FILE = "iosApp/StarApp/Platform/LockKeys.swift"
+SWIFT_SESSION_FILE = "iosApp/StarApp/Platform/SessionEntries.swift"  # I8b1 (D-338): the session's Keychain seam
 SWIFT_LOCK_TESTS = "iosApp/StarAppTests/StarLockKeysTests.swift"
 SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE, SWIFT_FILES_FILE}),  # D-330: the files' AES-GCM
                       "Security": frozenset({SWIFT_STORE_FILE, SWIFT_LOCK_FILE, SWIFT_LOCK_TESTS})}
@@ -1556,6 +1557,11 @@ SWIFT_FILE_API = {
         # key kept as base64
         "LockLayerSeam", "SecRandomCopyBytes", "kSecRandomDefault", "withUnsafeMutableBytes", "baseAddress",
         "resetBytes", "base64Encoded", "base64EncodedString"}),  # `NSObject`: every file's
+    # I8b1 (D-338, the liaison's terms): the shared core's Keychain seam over StarSecureStore's own API only (no Security
+    # name here), refusing the main thread as the lock key does; the store kept only for a store it may use
+    SWIFT_SESSION_FILE: frozenset({"IosSecureStore", "Thread", "isMainThread"}),
+    # D-338: the app hands the Keychain's session entries to IosApp's constructor, once, where its state is made
+    "iosApp/StarApp/StarAppState.swift": frozenset({"keychain"}),
     SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
@@ -1837,6 +1843,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 SWIFT_APP_TYPES = frozenset({
     # D-355: Sign in, drawn and inert (I8b2b)
     "StarSignInPage",
+    # D-338: the session's Keychain seam (I8b1)
+    "StarSessionEntries",
     # D-354: the onboarding pages that send nothing (I8b2a)
     "StarBrandLockup", "StarFormScreen", "StarOnboardingView", "StarWelcomePicture",
     # D-353: the Appearance sheet (I9c2b)
@@ -1934,6 +1942,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarLockLayer": frozenset({"closeKey", "dataKey", "holdsWrappedKey", "isOpen", "keys", "makeKey", "openKey", "openWords",
                                 "randomKey", "replaceKey", "sealWords", "turnOff", "turnOn", "zero",}),  # D-333: the data-key layer
     "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),  # D-332: the provider's contract
+    "StarSessionEntries": frozenset({"allowed", "clearStore", "delete", "entries", "kind", "known", "put", "readWords",
+                                     "stores",}),  # D-338: the session's Keychain seam
     "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "lockOpen", "lockSeal", "madeKey",
                                      "put", "read", "reading", "symmetric", "utf8Words", "writeOptions",}),  # D-330: the offline copy's files
     "StarDemoLine": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
