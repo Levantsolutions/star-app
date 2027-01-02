@@ -209,6 +209,8 @@ fun setupCodeReady(typed: String): Boolean = typed.length in SETUP_CODE_SHORTEST
 
 private const val SETUP_CODE_SHORTEST = 6
 private const val SETUP_CODE_LONGEST = 8
+
+/**
  * Whether a field holds more than blanks (R2's L1 on #297): Android's `isNotBlank()`, so a line break, a tab or any
  * Unicode space alone leaves a sign-in button not ready, exactly as Android's.
  */
