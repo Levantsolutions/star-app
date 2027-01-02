@@ -12,7 +12,8 @@ final class StarOnboardingRenderTests: XCTestCase {
     private var arabic: Bool { (ProcessInfo.processInfo.environment["STAR_EXPECTED_LANGUAGE"] ?? "en") == "ar" }
 
     private func frame(_ screen: Screen, demo: Bool = true) throws -> OnboardingFrame {
-        try XCTUnwrap(OnboardingFrameKt.onboardingFrame(screen: screen, demoEnabled: demo, appVersion: "0.1.0"))
+        try XCTUnwrap(OnboardingFrameKt.onboardingFrame(screen: screen, demoEnabled: demo, appVersion: "0.1.0",
+                                                      signInOffered: false))
     }
 
     private func page(_ shown: OnboardingFrame) -> StarOnboardingView {
@@ -32,7 +33,7 @@ final class StarOnboardingRenderTests: XCTestCase {
         XCTAssertTrue(try frame(ScreenWelcome.shared).offersDemo)
         XCTAssertFalse(try frame(ScreenWelcome.shared, demo: false).offersDemo)
         XCTAssertNil(OnboardingFrameKt.onboardingFrame(screen: ScreenNewPassword(rejected: nil, busy: false, problem: nil),
-                                                       demoEnabled: true, appVersion: "0.1.0"))
+                                                       demoEnabled: true, appVersion: "0.1.0", signInOffered: false))
         var titles: Set<String> = []
         for refusal in refusals {
             let shown: OnboardingFrame = try frame(ScreenRefused(refusal: refusal))
