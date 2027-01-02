@@ -34,7 +34,7 @@ final class StarOnboardingRenderTests: XCTestCase {
         XCTAssertEqual(OnboardingPage.welcome, try frame(ScreenWelcome.shared).page)
         XCTAssertTrue(try frame(ScreenWelcome.shared).offersDemo)
         XCTAssertFalse(try frame(ScreenWelcome.shared, demo: false).offersDemo)
-        XCTAssertEqual(OnboardingPage.newPassword, try frame(ScreenNewPassword(rejected: nil, busy: false, problem: nil)).page)
+        XCTAssertEqual("NEW_PASSWORD", try frame(ScreenNewPassword(rejected: nil, busy: false, problem: nil)).page.name)
         XCTAssertNil(OnboardingFrameKt.onboardingFrame(screen: ScreenStarting.shared, demoEnabled: true, appVersion: "0.1.0",
                                                        signInOffered: false))
         var titles: Set<String> = []
