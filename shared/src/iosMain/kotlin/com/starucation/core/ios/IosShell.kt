@@ -5,6 +5,10 @@ import com.starucation.core.capability.Module
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.state.AnnouncementsFrame
+import com.starucation.core.state.CalendarFrame
+import com.starucation.core.state.CalendarView
+import com.starucation.core.state.calendarFrame
+import com.starucation.core.state.calendarMonthStep
 import com.starucation.core.state.TimetableFrame
 import com.starucation.core.state.TimetablePick
 import com.starucation.core.state.timetableFrame
@@ -138,6 +142,29 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
     /** The timetable again, as Android's screen reads it each time it opens; it returns when the reload has ended. */
     suspend fun refreshTimetable() = model.family.refreshTimetable()
 
+    /**
+     * The calendar from the family state now (Android's CalendarScreen, Calendar.kt:69-132, I10c, D-374): the month
+     * moved to, else the one loaded, else the school's current month; every child or the one chosen on screen
+     * ([chosenChild] null until one is); each time in the school's zone on the app's school clock. [separator] joins
+     * the children's names on a whose line (", " or the Arabic comma, from the strings).
+     */
+    fun calendar(months: List<String>, datePattern: String, chosenChild: String?, separator: String): CalendarFrame {
+        val shown = model.state.value
+        val view = CalendarView(shown.children, chosenChild, shown.schoolTimeZone, model.today, clock, monthNamesOf(months, datePattern), separator)
+        return calendarFrame(model.family.state.value, view)
+    }
+
+    /**
+     * The month [step] months from the one shown (-1 back, 1 on), as Android's arrows move it; another month's items
+     * never show while it loads. The frame's month bar says whether a step is still within the 12 months served.
+     */
+    fun showMonthStep(step: Int) {
+        calendarMonthStep(model.family.state.value, model.today, step)?.let(model.family::showMonth)
+    }
+
+    /** The calendar again, as Android's screen reads it each time it opens; it returns when the reload has ended. */
+    suspend fun refreshCalendar() = model.family.refreshCalendar()
+
     /** More's rows for the [typed] search (its first 60 characters), matched against [names] as Android's More. */
     fun moreRows(typed: String, names: (Module) -> String): List<Module> =
         moreModules(role, model.state.value, BUILT, clampQuery(typed), names)
@@ -152,7 +179,7 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
 
     companion object {
         /** The modules whose screens the iOS app has (D-346's rule): each step adds its own. */
-        val BUILT: Set<Module> = setOf(Module.TODAY, Module.NOTIFICATIONS, Module.ANNOUNCEMENTS, Module.TIMETABLE)
+        val BUILT: Set<Module> = setOf(Module.TODAY, Module.NOTIFICATIONS, Module.ANNOUNCEMENTS, Module.TIMETABLE, Module.CALENDAR)
     }
 }
 
