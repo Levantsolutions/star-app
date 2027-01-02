@@ -23,7 +23,8 @@ struct StarOnboardingView: View {
     let onSubmitPassword: (String) -> Void
     /// Whether the screen is captured, given by a test; nil in the app, which reads it from StarCaptureWatch.
     let givenCapture: Bool?
-    @State private var watchedCapture = false
+    /// The watch's last reading; nil until its first, which counts as captured, so a key or codes wait for it (R2's L1).
+    @State private var watchedCapture: Bool? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
     @Environment(\.starTheme) private var chosenTheme
@@ -56,7 +57,7 @@ struct StarOnboardingView: View {
         let colors: StarColorSet = look.colors
         let isWelcome: Bool = onboard.page == OnboardingPage.welcome
         let ended: Bool = onboard.page == OnboardingPage.challengeEnded
-        let captured: Bool = givenCapture ?? watchedCapture
+        let captured: Bool = givenCapture ?? watchedCapture ?? true
         let ownPage: Bool = onboard.signInParts != nil || onboard.twoStepParts != nil || onboard.setupParts != nil
             || onboard.codesParts != nil || onboard.passwordParts != nil
         VStack(alignment: .leading, spacing: StarSpace.lg) {

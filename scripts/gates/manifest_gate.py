@@ -1923,7 +1923,9 @@ IOS_SECRET_SHOWN = {
 IOS_SECRET_LEAKS = re.compile(r"(?<![\w$])(textSelection|UIPasteboard|ShareLink|contextMenu|draggable|onDrag|CIFilter|"
                               r"CIQRCodeGenerator|accessibilityIdentifier|accessibilityValue|print|debugPrint|NSLog|os_log|"
                               r"Logger|dump)(?![\w$])")
-IOS_CAPTURE_USE = ("let captured: Bool = givenCapture ?? watchedCapture",
+# R2's L1 on #301: fail closed; the watch's state starts unknown, and unknown counts as captured until its first reading
+IOS_CAPTURE_USE = ("@State private var watchedCapture: Bool? = nil",
+                   "let captured: Bool = givenCapture ?? watchedCapture ?? true",
                    ".background(StarCaptureWatch { now in watchedCapture = now })")
 IOS_TWO_STEP_FILE = "iosApp/StarApp/StarTwoStep.swift"
 IOS_TWO_STEP_STATE = ('@State private var code = ""', '@State private var recovery = false')

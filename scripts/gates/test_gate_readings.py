@@ -9127,7 +9127,12 @@ class D357AccountSetupTest(unittest.TestCase):
         self.assertIn("names NotificationCenter", self.cover(planted))
         self.assertTrue(privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarToday.swift",
                                                               "import UIKit\nlet a = UIScreen.capturedDidChangeNotification\n"))
-        for old, new in (("let captured: Bool = givenCapture ?? watchedCapture", "let captured: Bool = false"),
+        for old, new in (("let captured: Bool = givenCapture ?? watchedCapture ?? true", "let captured: Bool = false"),
+                         # R2's L1 on #301: the watch starts open, or an unknown reading counts as not captured
+                         ("@State private var watchedCapture: Bool? = nil", "@State private var watchedCapture: Bool? = false"),
+                         ("@State private var watchedCapture: Bool? = nil", "@State private var watchedCapture = false"),
+                         ("let captured: Bool = givenCapture ?? watchedCapture ?? true",
+                          "let captured: Bool = givenCapture ?? watchedCapture ?? false"),
                          (".background(StarCaptureWatch { now in\n            watchedCapture = now\n        })", "")):
             with self.subTest(new=new):
                 self.assertIn("through the one watch", self.onboarding(self.planted(files, self.PAGES, old, new)))
