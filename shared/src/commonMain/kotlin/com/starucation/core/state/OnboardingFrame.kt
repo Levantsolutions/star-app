@@ -102,9 +102,13 @@ fun onboardingFrame(
 }
 
 /**
- * What a sign-in field sends, cut at Android's caps as typed (D-356: the email or sign-in ID at 254, the password at 256,
- * a two-step code at 64; Onboarding.kt's `take`), so a platform sends no more than Android's field can hold.
+ * Whether a sign-in field is within Android's cap (D-356, the liaison's ruling: the email or sign-in ID at 254, the
+ * password at 256, a two-step code at 64; Onboarding.kt's `take`), counted as Android counts, so a platform whose
+ * fields do not stop the typing holds its button instead, and never sends text the person did not type.
  */
+fun withinCap(typed: String, most: Int): Boolean = typed.length <= most
+
+/** The backstop at send (D-356): never more than the cap, though the button is ready only [withinCap]. */
 fun typedUpTo(typed: String, most: Int): String = typed.take(most)
 
 /** Android's RefusalContent (Onboarding.kt): one title and body per refusal code of contract v1. */

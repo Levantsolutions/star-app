@@ -1473,7 +1473,7 @@ SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry
 
 SWIFT_ALLOWED_API = frozenset({
     # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
-    "OnboardingFrameKt", "TwoStepParts", "busy", "most", "offersSignIn", "trimmingCharacters", "twoStepParts", "typedUpTo", "whitespaces", "wrongCode",
+    "OnboardingFrameKt", "TwoStepParts", "busy", "most", "offersSignIn", "trimmingCharacters", "twoStepParts", "typedUpTo", "whitespaces", "withinCap", "wrongCode",
     # D-355: Sign in, drawn and inert (I8b2b)
     "SignInParts", "againNotice", "element", "errors", "signInParts",
     # D-354: the onboarding pages that send nothing (I8b2a)

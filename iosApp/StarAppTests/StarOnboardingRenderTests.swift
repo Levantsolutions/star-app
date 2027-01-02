@@ -116,6 +116,17 @@ final class StarOnboardingRenderTests: XCTestCase {
         try draw("two_step_wrong", try frame(ScreenTwoStep(attemptsLeft: 2, wrong: true, busy: false, problem: ApiErrorOffline.shared)))
     }
 
+    /// D-356: each cap holds at its length and refuses one more, counted as Android counts (UTF-16), not as Swift's
+    /// characters, so an emoji is two.
+    func testTheCapsAreTheCoresCount() {
+        for most in [254, 256, 64] {
+            XCTAssertTrue(OnboardingFrameKt.withinCap(typed: String(repeating: "a", count: most), most: Int32(most)))
+            XCTAssertFalse(OnboardingFrameKt.withinCap(typed: String(repeating: "a", count: most + 1), most: Int32(most)))
+        }
+        XCTAssertFalse(OnboardingFrameKt.withinCap(typed: "\u{1F600}", most: 1))
+        XCTAssertEqual("ab", OnboardingFrameKt.typedUpTo(typed: "abc", most: 2))
+    }
+
     /// D-356: the wrong code's words count the attempts left, with Western digits, in the run language.
     func testTheWrongCodeCountsTheAttemptsLeft() throws {
         let parts: TwoStepParts = try XCTUnwrap(try frame(ScreenTwoStep(attemptsLeft: 2, wrong: true, busy: false, problem: nil))

@@ -8544,6 +8544,10 @@ class D355SignInTest(unittest.TestCase):
                              "sends the capped email and password"),
             "always ready": ("ready: !given.busy && !entered", "ready: true || !given.busy && !entered",
                              "sends the capped email and password"),
+            "no email cap": ("&& OnboardingFrameKt.withinCap(typed: entered, most: 254)", "", "sends the capped email and password"),
+            "a wider password cap": ("withinCap(typed: word, most: 256)", "withinCap(typed: word, most: 257)",
+                                     "sends the capped email and password"),
+            "no backstop": ("typedUpTo(typed: word, most: 256)", "word", "sends the capped email and password"),
             "a second send": ("    var body: some View {\n", "    var body: some View {\n        let _ = { whenSent(\"a\", \"b\") }\n",
                               "sends the capped email and password"),
         }
@@ -8724,6 +8728,9 @@ class D356WiringTest(unittest.TestCase):
                 ("    var body: some View {\n", "    var body: some View {\n        let _ = UserDefaults.standard\n",
                  "keeps nothing it is typed"),
                 ("typedUpTo(typed: digits, most: 64)", "typedUpTo(typed: digits, most: 640)", "sends the capped code"),
+                ("&& OnboardingFrameKt.withinCap(typed: digits, most: 64)", "", "sends the capped code"),
+                ("withinCap(typed: digits, most: 64)", "withinCap(typed: digits, most: 65)", "sends the capped code"),
+                ("whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 64))", "whenSent(digits)", "sends the capped code"),
                 ("    var body: some View {\n", "    var body: some View {\n        let _ = { whenSent(\"1\") }\n",
                  "sends the capped code")):
             with self.subTest(new=new.strip()[:50]):

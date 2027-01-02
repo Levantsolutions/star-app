@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Sign in (I8b2b, D-355; Android's SignInContent, Onboarding.kt): "sign in again" when the session ended, the email
 /// or sign-in ID and the password with Show and Hide, each error below, and Sign in. The email and the password are
-/// held in this view's memory alone, never kept or restored (D-139), and cut at Android's 254 and 256 characters when
-/// sent (D-356). Sign in is ready while no request runs and both are filled, as Android's.
+/// held in this view's memory alone, never kept or restored (D-139). Sign in is ready while no request runs, both are
+/// filled and each is within Android's cap (254 and 256, D-356): Android stops the typing, iOS holds the button.
 struct StarSignInPage: View {
     let parts: SignInParts
     let shown: StarLanguage?
@@ -39,7 +39,9 @@ struct StarSignInPage: View {
                 StarNotice(words: StarOnboardingView.say(item.element, words, region), tone: StarTone.error)
             }
             StarPrimaryButton(saying: StarWords.phrase(StarWordKey.signInButton, shown: words), amber: false,
-                              ready: !given.busy && !entered.trimmingCharacters(in: .whitespaces).isEmpty && !word.isEmpty) {
+                              ready: !given.busy && !entered.trimmingCharacters(in: .whitespaces).isEmpty && !word.isEmpty
+                                  && OnboardingFrameKt.withinCap(typed: entered, most: 254)
+                                  && OnboardingFrameKt.withinCap(typed: word, most: 256)) {
                 whenSent(OnboardingFrameKt.typedUpTo(typed: entered, most: 254), OnboardingFrameKt.typedUpTo(typed: word, most: 256))
             }
         }

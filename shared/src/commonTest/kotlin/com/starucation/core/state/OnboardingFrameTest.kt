@@ -124,4 +124,17 @@ class OnboardingFrameTest {
         assertTrue(wrong.busy)
         assertNull(assertNotNull(onboardingFrame(Screen.SignIn(), true, "1")).twoStepParts)
     }
+
+    @Test
+    fun eachCapHoldsAtItsLengthAndRefusesOneMore() {
+        for (most in listOf(254, 256, 64)) {
+            assertTrue(withinCap("a".repeat(most), most), "at $most")
+            assertFalse(withinCap("a".repeat(most + 1), most), "over $most")
+            assertEquals(most, typedUpTo("a".repeat(most + 5), most).length)
+            assertEquals("abc", typedUpTo("abc", most))
+        }
+        assertTrue(withinCap("", 64))
+        // counted as Android counts: a character outside the basic plane is two
+        assertFalse(withinCap("\uD83D\uDE00", 1))
+    }
 }

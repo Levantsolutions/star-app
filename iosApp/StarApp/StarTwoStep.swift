@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The two-step page (I8b2b's wiring, D-356; Android's TwoStepContent, Onboarding.kt): the code from the authenticator
 /// app, or a recovery code instead, each in the one-time-code field; the wrong code with the attempts left and a
-/// problem's kind below it; and Continue. The code is held in this view's memory alone, never kept or restored (D-139),
-/// and cut at Android's 64 characters when sent.
+/// problem's kind below it; and Continue. The code is held in this view's memory alone, never kept or restored (D-139);
+/// Continue is ready only within Android's 64 characters (D-356).
 struct StarTwoStepPage: View {
     let parts: TwoStepParts
     let lead: Words
@@ -45,7 +45,8 @@ struct StarTwoStepPage: View {
                 StarNotice(words: StarOnboardingView.say(trouble, words, region), tone: StarTone.error)
             }
             StarPrimaryButton(saying: StarWords.phrase(StarWordKey.twoStepVerify, shown: words), amber: false,
-                              ready: !given.busy && !digits.trimmingCharacters(in: .whitespaces).isEmpty) {
+                              ready: !given.busy && !digits.trimmingCharacters(in: .whitespaces).isEmpty
+                                  && OnboardingFrameKt.withinCap(typed: digits, most: 64)) {
                 whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 64))
             }
             StarQuietButton(saying: StarWords.phrase(recovery ? StarWordKey.twoStepUseAuthenticator : StarWordKey.twoStepUseRecovery,
