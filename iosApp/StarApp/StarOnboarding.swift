@@ -16,6 +16,15 @@ struct StarOnboardingView: View {
     let onSignIn: () -> Void
     let onSubmitSignIn: (String, String) -> Void
     let onSubmitCode: (String) -> Void
+    /// D-357: set-up's key (shown or replaced) and its confirming code, the codes kept, and the new password.
+    let onShowKey: () -> Void
+    let onTurnOn: (String) -> Void
+    let onCodesKept: () -> Void
+    let onSubmitPassword: (String) -> Void
+    /// Whether the screen is captured, given by a test; nil in the app, which reads it from StarCaptureWatch.
+    let givenCapture: Bool?
+    /// The watch's last reading; nil until its first, which counts as captured, so a key or codes wait for it (R2's L1).
+    @State private var watchedCapture: Bool? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
     @Environment(\.starTheme) private var chosenTheme
@@ -23,7 +32,9 @@ struct StarOnboardingView: View {
     /// Explicit, so the shell's file and the tests can build it (memberwise labels are this file's alone, D-341).
     init(showing: OnboardingFrame, shown: StarLanguage?, onDemo: @escaping () -> Void,
          onBackToSignIn: @escaping () -> Void, onBackToWelcome: @escaping () -> Void, onSignIn: @escaping () -> Void,
-         onSubmitSignIn: @escaping (String, String) -> Void, onSubmitCode: @escaping (String) -> Void) {
+         onSubmitSignIn: @escaping (String, String) -> Void, onSubmitCode: @escaping (String) -> Void,
+         onShowKey: @escaping () -> Void, onTurnOn: @escaping (String) -> Void, onCodesKept: @escaping () -> Void,
+         onSubmitPassword: @escaping (String) -> Void, givenCapture: Bool? = nil) {
         self.shownPage = showing
         self.shown = shown
         self.onDemo = onDemo
@@ -32,6 +43,11 @@ struct StarOnboardingView: View {
         self.onSignIn = onSignIn
         self.onSubmitSignIn = onSubmitSignIn
         self.onSubmitCode = onSubmitCode
+        self.onShowKey = onShowKey
+        self.onTurnOn = onTurnOn
+        self.onCodesKept = onCodesKept
+        self.onSubmitPassword = onSubmitPassword
+        self.givenCapture = givenCapture
     }
 
     var body: some View {
@@ -41,6 +57,9 @@ struct StarOnboardingView: View {
         let colors: StarColorSet = look.colors
         let isWelcome: Bool = onboard.page == OnboardingPage.welcome
         let ended: Bool = onboard.page == OnboardingPage.challengeEnded
+        let captured: Bool = givenCapture ?? watchedCapture ?? true
+        let ownPage: Bool = onboard.signInParts != nil || onboard.twoStepParts != nil || onboard.setupParts != nil
+            || onboard.codesParts != nil || onboard.passwordParts != nil
         VStack(alignment: .leading, spacing: StarSpace.lg) {
             if let signing = onboard.signInParts {
                 // D-355: Sign in, its own page inside the same form (Back to Welcome, the title)
@@ -49,6 +68,20 @@ struct StarOnboardingView: View {
             if let coding = onboard.twoStepParts {
                 // D-356: the two-step page, its own page inside the same form (Back starts again at Sign in)
                 StarTwoStepPage(showing: coding, lead: onboard.pageBody, shown: words, onSubmit: onSubmitCode)
+            }
+            if let keying = onboard.setupParts {
+                // D-357: set-up, its key hidden while the screen is captured
+                StarSetUpTwoStepPage(showing: keying, lead: onboard.pageBody, shown: words, captured: captured,
+                                     whenKey: onShowKey, whenSent: onTurnOn)
+            }
+            if let kept = onboard.codesParts {
+                // D-357: the recovery codes, hidden while the screen is captured
+                StarRecoveryCodesPage(showing: kept, lead: onboard.pageBody, shown: words, captured: captured,
+                                      whenKept: onCodesKept)
+            }
+            if let changing = onboard.passwordParts {
+                // D-357: a new password for a temporary one
+                StarNewPasswordPage(showing: changing, lead: onboard.pageBody, shown: words, whenSent: onSubmitPassword)
             }
             if isWelcome {
                 StarBrandLockup()
@@ -60,7 +93,7 @@ struct StarOnboardingView: View {
                 StarPrimaryButton(saying: StarWords.phrase(StarWordKey.startAgainWords, shown: words), amber: false) {
                     onBackToSignIn()
                 }
-            } else if onboard.signInParts == nil && onboard.twoStepParts == nil {
+            } else if !ownPage {
                 StarText(words: StarOnboardingView.say(onboard.pageBody, words, region), which: StarTextRole.bodyLarge,
                          paint: colors.ink, look: look)
                 if onboard.backToSignIn {
@@ -85,7 +118,11 @@ struct StarOnboardingView: View {
         .modifier(StarFormScreen(titled: StarOnboardingView.say(onboard.pageTitle, words, region),
                                  backSaying: StarWords.phrase(StarWordKey.cdBack, shown: words),
                                  whenBack: onboard.backToWelcome ? onBackToWelcome
-                                     : (onboard.twoStepParts == nil ? nil : onBackToSignIn)))
+                                     : (onboard.backStartsAgain ? onBackToSignIn : nil)))
+        // D-357: the capture watch, behind the two pages that show a key or codes
+        .background(StarCaptureWatch { now in
+            watchedCapture = now
+        })
     }
 
     /// A frame's words in the shown language, through the one catalogue reader.

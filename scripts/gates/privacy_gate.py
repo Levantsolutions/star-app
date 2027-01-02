@@ -1475,6 +1475,8 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "CodesParts", "NSCoder", "PasswordParts", "SetupParts", "UIView", "backStartsAgain", "codes", "codesKept", "codesParts", "groupedKey", "override", "passwordParts", "rejected", "required", "setupCodeReady", "setupParts", "signInAgain",
     # D-372: Announcements (I10a), the shared core's frame and the shell's two readings
     "AnnouncementLine", "AnnouncementsFrame", "announcements", "byLine", "cards", "keptIsRefusal", "keptProblem",
     "keptRetries", "keptTime", "pinned", "refreshAnnouncements", "titleText",
@@ -1539,6 +1541,14 @@ SWIFT_WORDS_FILE = "iosApp/StarApp/StarWords.swift"  # D-346: the one catalogue 
 # the SDK's list (S1): passed only in this exact text, the Scene's onChange on the app's phase, in that one file.
 SWIFT_SDK_LABELS = {"iosApp/StarApp/StarApp.swift": frozenset({(".onChange(", "of", ": phase)")})}
 SWIFT_FILE_API = {
+    # D-357 (the liaison's capture ruling): the one capture reader's UIKit names, in StarCapture.swift alone (pinned whole
+    # by manifest_gate's IOS_CAPTURE_SOURCE): the scene's capture state on iOS 17, the window's own screen on iOS 16 with
+    # no UIScreen.main, and the one capture notification the cover window's file also names
+    "iosApp/StarApp/StarCapture.swift": frozenset({
+        "NotificationCenter", "addObserver", "removeObserver", "forName", "object", "queue", "OperationQueue", "main",
+        "windowScene", "isCaptured", "capturedDidChangeNotification", "UIScreen", "sceneCaptureState", "UISceneCaptureState",
+        "UITraitSceneCaptureState", "registerForTraitChanges", "traitCollection", "UITraitCollection",
+        "NSObjectProtocol", "isUserInteractionEnabled", "isAccessibilityElement"}),
     # I6b (D-334): the config run at the process start and at each return to the foreground, by the app's aggregate phase
     # (the iOS 14 Scene onChange, read in Apple's documentation): the core's one IosConfig, in StarApp.swift alone.
     "iosApp/StarApp/StarApp.swift": frozenset({"IosConfig", "refresh", "onChange"}),
@@ -1656,6 +1666,12 @@ SWIFT_EXACT_TEXT_NAMES = {
     ("iosApp/StarApp/ShellView.swift", "chooseSignIn", "chooseSignIn()"),
     ("iosApp/StarApp/ShellView.swift", "signIn", "signIn(id: entered, password: word)"),
     ("iosApp/StarApp/ShellView.swift", "submitCode", "submitCode(code: digits)"),
+    # D-357: set-up's key (shown or replaced) and its code, and the new password
+    ("iosApp/StarApp/ShellView.swift", "setUpTwoStep", "setUpTwoStep(code: nil)"),
+    ("iosApp/StarApp/ShellView.swift", "setUpTwoStep", "setUpTwoStep(code: code)"),
+    ("iosApp/StarApp/ShellView.swift", "submitNewPassword", "submitNewPassword(password: fresh)"),
+    # D-357: the window's own screen on iOS 16, a name StarAppState declares for its own (the screen showing)
+    ("iosApp/StarApp/StarCapture.swift", "screen", "screen.isCaptured ?? false)"),
 }
 SWIFT_TOKEN_FILE = "iosApp/StarApp/StarTokens.swift"
 # D-321's cover, pinned whole in ShellView.swift (manifest_gate.IOS_COVER), draws the wordmark in the system's large
@@ -1852,6 +1868,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarCaptureProbe", "StarCaptureWatch", "StarNewPasswordPage", "StarRecoveryCodesPage", "StarSetUpTwoStepPage",
     # D-372: Announcements (I10a) and the kit's loading block
     "StarAnnouncements", "StarAnnouncementsView", "StarLoadingBlock",
     # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
@@ -1882,6 +1900,11 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "StarSetUpTwoStepPage": frozenset({"body", "captured", "chosenTheme", "code", "lead", "parts", "region", "scheme", "shown", "whenKey", "whenSent",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarRecoveryCodesPage": frozenset({"body", "captured", "chosenTheme", "lead", "parts", "region", "scheme", "shown", "whenKept",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarNewPasswordPage": frozenset({"body", "chosenTheme", "lead", "parts", "region", "scheme", "secret", "shown", "whenSent",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarCaptureWatch": frozenset({"makeUIView", "tell", "updateUIView",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarCaptureProbe": frozenset({"didMoveToWindow", "look", "told", "watching",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarAnnouncementsView": frozenset({"body", "chosenTheme", "region", "scheme", "shell", "shown", "tick",}),  # D-372: Announcements (I10a)
     "StarAnnouncements": frozenset({"card", "keptWords", "listPart",}),  # D-372: Announcements (I10a)
     "StarLoadingBlock": frozenset({"body", "look", "rows",}),  # D-372: the kit's loading block (I10a)
@@ -1890,7 +1913,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarSignInPage": frozenset({"whenSent",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
         "account", "body", "parts", "region", "secret", "shown",}),  # D-355: Sign in, drawn and inert (I8b2b)
     "StarWelcomePicture": frozenset({"across", "body",}),  # D-354: the onboarding pages that send nothing (I8b2a)
-    "StarOnboardingView": frozenset({"onSignIn", "onSubmitCode", "onSubmitSignIn",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "StarOnboardingView": frozenset({"givenCapture", "onCodesKept", "onShowKey", "onSubmitPassword", "onTurnOn", "watchedCapture",  # D-357: set-up, the recovery codes and the new password (I8b2b)
+        "onSignIn", "onSubmitCode", "onSubmitSignIn",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
         "body", "chosenTheme", "onBackToSignIn", "onBackToWelcome", "onDemo", "region", "say", "scheme", "shown", "shownPage",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarFormScreen": frozenset({"backWords", "body", "chosenTheme", "onBack", "region", "scheme", "title",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarBrandLockup": frozenset({"body", "chosenTheme", "region", "scheme",}),  # D-354: the onboarding pages that send nothing (I8b2a)
@@ -2071,7 +2095,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"twoStepBody", "twoStepCodeLabel", "twoStepRecoveryLabel", "twoStepUseAuthenticator", "twoStepUseRecovery", "twoStepVerify",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "StarWordKey": frozenset({"newPasswordBody", "newPasswordLabel", "newPasswordSave", "newPasswordTitle", "passwordRejectedPersonal", "passwordRejectedWeak", "passwordRules", "recoveryCodesBody", "recoveryCodesKept", "recoveryCodesOnce", "recoveryCodesSignInAgain", "recoveryCodesTitle", "setupTwoStepBody", "setupTwoStepKeyHint", "setupTwoStepKeyLabel", "setupTwoStepNewKey", "setupTwoStepShowKey", "setupTwoStepTitle", "setupTwoStepTurnOn",  # D-357: set-up, the recovery codes and the new password (I8b2b)
+        "twoStepBody", "twoStepCodeLabel", "twoStepRecoveryLabel", "twoStepUseAuthenticator", "twoStepUseRecovery", "twoStepVerify",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
         "announcementsNone", "announcementsPinned", "familyPageMissing", "keptNote", "moduleAnnouncements", "moduleScreenPending",  # D-372: Announcements (I10a)
         "poweredBy", "signInAgainBody", "signInAgainTitle", "signInButton", "signInCheckDetails", "signInEmailLabel", "signInHidePassword", "signInPasswordLabel", "signInShowPassword", "signInTitle", "signInWrong",  # D-355: Sign in, drawn and inert (I8b2b)
         "refusalClosedBody", "refusalClosedTitle", "refusalPasswordBody", "refusalPasswordTitle", "refusalPlatformBody", "refusalPlatformTitle", "refusalStudentBody", "refusalStudentTitle", "refusalTwoStepBody", "refusalTwoStepTitle", "refusalUnknownBody", "refusalUnknownTitle", "startAgainWords", "twoStepEnded", "twoStepTitle", "updateRequiredBody", "updateRequiredTitle", "versionLine", "welcomeBody", "welcomeExploreDemo", "welcomeTitle",  # D-354: the onboarding pages that send nothing (I8b2a)
@@ -2099,6 +2124,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "broke", "captured", "changing", "coder", "fresh", "givenCapture", "keyed", "keying", "onCodesKept", "onShowKey", "onSubmitPassword", "onTurnOn", "ownPage", "told", "uiView", "watching", "whenChanged", "whenKept", "whenKey", "whenSent",
     # D-372: Announcements (I10a)
     "loadedAt", "shownTab", "time",
     # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
