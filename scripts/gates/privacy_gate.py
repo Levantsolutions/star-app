@@ -1481,7 +1481,7 @@ SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry
 
 SWIFT_ALLOWED_API = frozenset({
     # D-373: the timetable (I10b), the shared core's frame, the shell's two readings and Kotlin's Int as Swift sees it
-    "Int32", "KeptReading", "asRefusal", "keptReading", "loadedTime", "mayRetry", "problemWords", "TimetableChildChip", "TimetableDayChip", "TimetableFrame", "TimetableFrameKt", "TimetableLessonLine",
+    "Int32", "asRefusal", "keptReading", "loadedTime", "mayRetry", "problemWords", "TimetableChildChip", "TimetableDayChip", "TimetableFrame", "TimetableFrameKt", "TimetableLessonLine",
     "TimetableSlot", "childChips", "childId", "chosenChild", "chosenDay", "classText", "dayChips", "endText", "isBreak",
     "barModules", "isPicked", "isoDay", "labelText", "nameIndex", "nameText", "noLessons", "periodHeading", "periodId", "published",
     "periodSlots", "refreshTimetable", "startText", "termText", "timetable",
