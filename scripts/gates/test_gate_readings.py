@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(28, len(app))  # D-372: Announcements and the kit's loading block; D-355: Sign in; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(29, len(app))  # D-372: Announcements and the kit's loading block; D-355: Sign in; D-338: Platform/SessionEntries; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api, exact = set(), set()
         for r, s in app:
@@ -5371,7 +5371,8 @@ class D324SecureStoreTest(unittest.TestCase):
         others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/")
                          and not r.endswith(("StarSecureStoreTests.swift", "StarEncryptedFilesTests.swift", "StarLockKeysTests.swift",
                                              "StarLanguageKeepTests.swift",  # D-351: the chosen language's entry
-                                             "StarAppearanceKeepTests.swift")))  # D-353: the appearance's entries
+                                             "StarAppearanceKeepTests.swift",  # D-353: the appearance's entries
+                                             "StarSessionEntriesTests.swift")))  # D-338: the session's Keychain seam
         self.assertNotIn("StarSecureStore", others)
 
 
@@ -7645,6 +7646,166 @@ class D339RequestHoldTest(unittest.TestCase):
             self.assertIn(f"fun {name}()", tests)
 
 
+class D338SessionStoreTest(unittest.TestCase):
+    """I8b1 (D-338, the liaison's terms): the one session store on iOS. Each plant asserts its own rule's message."""
+
+    STORE = manifest_gate.IOS_SESSION_STORE_FILE
+    RUN = manifest_gate.IOS_SESSIONS_FILE
+    APP = manifest_gate.IOS_APP_FILE
+    GRAPH = manifest_gate.IOS_GRAPH_FILE
+    SWIFT = manifest_gate.IOS_SESSION_SWIFT
+    STATE = manifest_gate.IOS_SESSION_HANDOVER
+    TEST = "shared/src/iosTest/kotlin/com/starucation/core/ios/IosSessionStoreTest.kt"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if (common.rel(p).startswith("shared/src/ios") and common.rel(p).endswith(".kt"))
+                or (common.rel(p).startswith("iosApp/") and common.rel(p).endswith(".swift"))}
+
+    def found(self, files):
+        return "\n".join(manifest_gate.ios_session_store_problems(files))
+
+    def planted(self, name, old, new, rule):
+        with self.subTest(name=name, old=old, new=new):
+            files = self.files()
+            if old is None:
+                files[name] = files[name] + "\n" + new + "\n"
+            else:
+                self.assertEqual(1, files[name].count(old), old)
+                files[name] = files[name].replace(old, new)
+            self.assertIn(rule, self.found(files))
+
+    def test_the_real_files_pass(self):
+        self.assertEqual([], manifest_gate.ios_session_store_problems(self.files()))
+
+    def test_the_sessions_entry_goes_through_its_one_read_and_one_write(self):
+        rule = "the sessions entry is read at keptSessions and written at writeSessions alone"
+        for old, new in ((None, "internal fun leak(s: IosSecureStore) = s.readWords(SESSIONS)"),
+                         (None, "internal fun leak(s: IosSecureStore) = s.put(SESSIONS, \"x\")"),
+                         ("keptSessions()?.let(text::fromStore)", "keptSessions()"),
+                         ("= store.put(SESSIONS, stored.text)", "= store.put(SESSIONS, stored.text.reversed())"),
+                         ("val stored = text.forStore(s, savedText(s))", "val stored = StoredSession(savedText(s), false)"),
+                         # with the entry's count kept: a clear that reads the session, or writes over it, in the clear
+                         ("                session.delete(SESSIONS)\n", "                session.readWords(SESSIONS)\n"),
+                         ("                session.delete(SESSIONS)\n", "                session.put(SESSIONS, \"\")\n")):
+            self.planted(self.STORE, old, new, rule)
+
+    def test_the_save_and_the_wipe_keep_their_order(self):
+        rule = "the save and the wipe keep Android's order"
+        self.planted(self.STORE, "store.delete(SESSIONS)\n        store.delete(SESSION_KEY)",
+                     "store.delete(SESSION_KEY)\n        store.delete(SESSIONS)", rule)
+        self.planted(self.STORE, "if (store.put(SESSION_KEY, Refusals.tokenKey(s.token))) writeSessions(store, stored)",
+                     "writeSessions(store, stored)\n        store.put(SESSION_KEY, Refusals.tokenKey(s.token))", rule)
+        self.planted(self.STORE, "                forgetLock()\n", "                files()\n", rule)
+        self.planted(self.STORE, "            session.clearStore()\n        } finally {", "            forgetLock()\n        } finally {", rule)
+        self.planted(self.GRAPH, "offline = { offlineFiles?.clear() }", "offline = {}", "wiped in one order")
+        self.planted(self.GRAPH, "override suspend fun awaitSignOutsSettled() = sessions.signOuts.awaitSettled()",
+                     "override suspend fun awaitSignOutsSettled() = Unit", "wiped in one order")
+        self.planted(self.GRAPH, "        sessions.signOutCall { signOutSteps.onPlatform(s.token, s.me.role) }\n", "", "wiped in one order")
+        self.planted(self.APP, "        .also { it.retryPendingSignOut() }\n", "", "names retryPendingSignOut 0 time(s)")
+        self.planted(self.APP, None, "internal fun again(g: IosAppGraph) = g.retryPendingSignOut()", "names retryPendingSignOut 2 time(s)")
+        self.planted(self.RUN, None, "internal fun early(g: IosAppGraph) = g.retryPendingSignOut()", "names retryPendingSignOut 1 time(s)")
+
+    def test_the_entries_the_run_and_the_lock_stay_where_they_are(self):
+        self.planted(self.GRAPH, None, "internal fun early() = secureStore(\"session\").readWords(\"sessions\")",
+                     "names the session's entries")
+        self.planted(self.APP, None, "internal fun early() = IosSecureStore.KeepsNothing.readWords(\"session-key\")",
+                     "names the session's entries")
+        self.planted(self.GRAPH, None, "internal fun early() = secureStore(\"session\").readWords(IosSessionStore.SESSION_KEY)",
+                     "names the session's entries")
+        self.planted(self.GRAPH, None, "private val second = SessionSaves(platformLock())", "makes SessionSaves 1 time(s)")
+        self.planted(self.APP, "IosSessions.runFor(keychain))", "IosSessionRun(keychain))", "makes IosSessionRun 1 time(s)")
+        self.planted(self.GRAPH, None, "private val second = LockRun()", "makes LockRun 1 time(s)")
+        self.planted(self.RUN, "IosSessionRun({ IosSecureStore.KeepsNothing })",
+                     "IosSessionRun({ IosSecureStore.KeepsNothing }).also { IosSessionRun(it.stores) }",
+                     "makes IosSessionRun 3 time(s)")
+        self.planted(self.TEST, None, "private val leaks = IosSessions.runFor(MemorySecureStores()::store)",
+                     "names IosSessions 1 time(s)")
+        self.planted(self.APP, None, "internal fun again() = IosSessions.runFor { IosSecureStore.KeepsNothing }",
+                     "names IosSessions 2 time(s)")
+        self.planted(self.GRAPH, "    override val host: ApiHost = ApiHost.production",
+                     "    override val sessionLock: SessionLock = SessionLock.None\n    override val host: ApiHost = ApiHost.production",
+                     "overrides the session lock")
+        self.planted(self.GRAPH, "private val sessions: IosSessionRun = IosSessionRun.keepsNothing(),",
+                     "private val sessions: IosSessionRun = IosSessions.runFor { IosSecureStore.KeepsNothing },",
+                     "the graph's session is its run's")
+
+    def test_the_seams_entries_and_main_thread_refusals_are_pinned(self):
+        # R3's L1 on #296: its three survivors, a doubled pin and a pin moved into a comment
+        rule = "the seam keeps its own store's listed entries alone, and refuses the main thread"
+        guard = "        guard !Thread.isMainThread, let listed = StarStoreEntry(rawValue: entry) else {\n"
+        for old, new in (("        default:\n            return []\n", "        default:\n            return StarStoreEntry.allCases\n"),
+                         (guard, "        guard let listed = StarStoreEntry(rawValue: entry) else {\n"),
+                         ("return StarSecureStore(store: kind).clear()", "return StarSecureStore(store: StarStoreName.lock).clear()"),
+                         ("            return [StarStoreEntry.pendingSignOut]\n",
+                          "            return [StarStoreEntry.pendingSignOut, StarStoreEntry.owner]\n"),
+                         ("        guard let kind, !Thread.isMainThread else {\n", "        guard let kind else {\n"),
+                         (guard, "        // " + guard.strip() + "\n        guard let listed = StarStoreEntry(rawValue: entry) else {\n")):
+            self.planted(self.SWIFT, old, new, rule)
+        files = self.files()
+        text = files[self.SWIFT]
+        known = text[text.index("    private func known("):text.index("    func readWords(entry:")]
+        files[self.SWIFT] = text.replace(known, known + known.replace("known(", "knownAgain("), 1)
+        self.assertIn(rule, self.found(files), "a doubled pin")
+        files = self.files()
+        text = files[self.SWIFT]
+        clear = text[text.index("    func clearStore() -> Bool {"):text.rindex("}")]
+        files[self.SWIFT] = text.replace(clear, clear + "\n" + clear, 1)
+        self.assertIn(rule, self.found(files), "the clear pin doubled")
+        files = self.files()
+        text = files[self.SWIFT]
+        entries = text[text.index("    static func entries("):text.index("    /// The store for one name")]
+        files[self.SWIFT] = text.replace(entries, entries + entries, 1)
+        self.assertIn(rule, self.found(files), "the entries pin doubled")
+        for old, new in (("        allowed = StarSessionEntries.entries(named)\n",
+                          "        allowed = StarSessionEntries.entries(named)\n        _ = StarSecureStore(store: StarStoreName.lock).clear()\n"),
+                         ("        return StarSecureStore(store: kind).delete(listed)", "        return StarSecureStore(store: StarStoreName.lock).delete(listed)"),
+                         ("        allowed = StarSessionEntries.entries(named)\n",
+                          "        allowed = StarSessionEntries.entries(named) + StarStoreEntry.allCases\n"),
+                         # outside the pinned lines, so each clause alone must find it: another store opened, a whole list
+                         ("        StarSessionEntries(store: store)\n",
+                          "        _ = StarSecureStore(store: StarStoreName.lock).clear()\n        return StarSessionEntries(store: store)\n"),
+                         ("        StarSessionEntries(store: store)\n",
+                          "        _ = StarStoreName.allCases\n        return StarSessionEntries(store: store)\n"),
+                         # R3's low on #296 at 2f0bdafd: init opens the store named, and none without listed entries
+                         ("        kind = allowed.isEmpty ? nil : named\n", "        kind = allowed.isEmpty ? nil : StarStoreName.offline\n"),
+                         ("        kind = allowed.isEmpty ? nil : named\n", "        kind = named\n")):
+            self.planted(self.SWIFT, old, new, rule)
+
+    def test_the_swift_seam_and_its_one_handover(self):
+        self.planted(self.SWIFT, "import StarCore\n", "import StarCore\nimport Security\n", "calls StarSecureStore's own API alone")
+        self.planted(self.SWIFT, "return StarSecureStore(store: kind).clear()",
+                     "return SecItemDelete([kSecClass: kSecClassGenericPassword] as CFDictionary) == 0", "calls StarSecureStore's own API alone")
+        self.planted(self.STATE, "keychain: StarSessionEntries.stores)", "keychain: { _ in IosSecureStore.KeepsNothing.shared })",
+                     "handed to IosApp once")
+        self.planted("iosApp/StarApp/ShellView.swift", None, "let other = IosApp(demoText: nil, appVersion: \"0\", demoStore: "
+                     "MemoryDemoProgressStore(), keychain: StarSessionEntries.stores)", "handed to IosApp once")
+        self.planted("iosApp/StarApp/ShellView.swift", None, "let early = StarSessionEntries.stores(\"session\")", "names StarSessionEntries")
+
+    def test_the_tests_hold_the_terms(self):
+        tests = common.read_text(common.ROOT / self.TEST)
+        for name in ("aSessionIsSavedInAndroidsShapeWithItsKeyAndReadBack", "lockInfoIsWrittenOnlyForASealedSession",
+                     "aSaveRunsInAndroidsOrder", "anEndAtAnyStepNeverLeavesASessionBesideTheWrongKeyOrWithoutOne",
+                     "aSaveAfterAWipeWritesNothing", "aReadThatSpansAWipeIsNotCountedLive",
+                     "aClearEndsOnlyItsOwnTokenAndLeavesANewerSession", "theWipeRunsEveryStepInOrderWhenOneFails",
+                     "aSealedDamagedOrUnansweredSessionIsNoSessionAtAStart", "aSessionSavedWithoutItsKeyGetsOneAtItsFirstRead",
+                     "signOutKeepsThePendingTokenWipesAndSendsNothing", "pendingSignOutsAreKeptOnceAndDropped",
+                     "twoWindowsOfOneRunShareOneStoreOneLockAndOneGeneration", "aRunIsMadeOnceAndATestsOwnSharesNothing"):
+            self.assertIn(f"fun {name}()", tests)
+        signing_out = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/IosSignOutTest.kt")
+        for name in ("aSignOutOverTheHeldTransportSendsNothingAndKeepsItsToken",
+                     "aConfirmedSignOutUnregistersTheDeviceEndsTheSessionsAndDropsItsToken",
+                     "thePendingSignOutsAreRetriedOnceForTheRunAndHeldTheyStayPending"):
+            self.assertIn(f"fun {name}()", signing_out)
+        swift = common.read_text(common.ROOT / "iosApp/StarAppTests/StarSessionEntriesTests.swift")
+        for name in ("testAnEntryRoundTripsAndIsOverwritten", "testAMissingEntryReadsAsNone", "testADeleteAndAClearLeaveNothing",
+                     "testAStoreOrEntryItMayNotKeepReadsAsNoneAndWritesNothing", "testTheMainThreadReadsNoneAndWritesNothing"):
+            self.assertIn(f"func {name}()", swift)
+        self.assertIn("XCTAssertTrue(StarSecureStore(store: .session).clear())", swift)
+        for soft in ("XCTSkip", "XCTExpectFailure"):
+            self.assertNotIn(soft, swift)
+
+
 class D335LockSeamCallsTest(unittest.TestCase):
     """D-335 (R3's L4 on #283, moved from I5f2b's list): turnOn and openKey are named in shared/'s main Kotlin at the
     seam's declaration alone until I5f2b pins their call sites. Each plant asserts the rule's own message."""
@@ -8014,7 +8175,7 @@ class D349OneTryTest(unittest.TestCase):
     # screens write nothing to a file, the Keychain or the defaults.
     def test_marking_read_stays_in_memory(self):
         state = common.read_text(common.ROOT / "iosApp/StarApp/StarAppState.swift")
-        self.assertIn("demoStore: MemoryDemoProgressStore())", state)
+        self.assertIn("demoStore: MemoryDemoProgressStore(), keychain: StarSessionEntries.stores)", state)  # D-338
         graph = common.read_text(common.ROOT / "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt")
         store = graph[graph.index("class MemoryDemoProgressStore"):]
         store = store[:store.index("\n}\n")]
