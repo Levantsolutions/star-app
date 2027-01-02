@@ -7611,6 +7611,152 @@ class D339RequestHoldTest(unittest.TestCase):
             self.assertIn(f"fun {name}()", tests)
 
 
+class D400SessionLockTest(unittest.TestCase):
+    """I5f2b1 (D-400, the liaison's rulings and R3's design review): the app lock's SessionLock on iOS. Each plant
+    asserts its own rule's message; the planted conditions are also the mutants the liaison asked for (1 to 5 and 7)."""
+
+    LOCK = manifest_gate.IOS_SESSION_LOCK_FILE
+    STORE = manifest_gate.IOS_SESSION_STORE_FILE
+    RUN = manifest_gate.IOS_SESSIONS_FILE
+    GRAPH = manifest_gate.IOS_GRAPH_FILE
+    OFFLINE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosOfflineStore.kt"
+    REQUESTS = manifest_gate.IOS_REQUESTS_FILE
+    FILES_SWIFT = "iosApp/StarApp/Platform/EncryptedFiles.swift"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if (common.rel(p).startswith("shared/src/ios") and common.rel(p).endswith(".kt"))
+                or (common.rel(p).startswith("iosApp/") and common.rel(p).endswith(".swift"))}
+
+    def all_problems(self, files):
+        kotlin = {n: t for n, t in files.items() if n.startswith("shared/src/") and "Main/" in n}
+        return "\n".join(manifest_gate.ios_session_lock_problems(files) + manifest_gate.ios_session_store_problems(files)
+                         + manifest_gate.ios_lock_call_site_problems(kotlin))
+
+    def planted(self, name, old, new, rule, files=None):
+        with self.subTest(name=name, old=old, new=new):
+            files = dict(files or self.files())
+            if old is None:
+                files[name] = files[name] + "\n" + new + "\n"
+            else:
+                self.assertEqual(1, files[name].count(old), old)
+                files[name] = files[name].replace(old, new)
+            self.assertIn(rule, self.all_problems(files))
+
+    def test_the_real_files_pass(self):
+        self.assertEqual("", self.all_problems(self.files()))
+        self.assertEqual([], manifest_gate.lock_parity_problems(self.parity()))
+
+    def test_each_condition_keeps_its_lines(self):
+        rule = "the app lock keeps D-333's conditions as written"
+        for name, old, new in (
+                # (1) the seal: a stable unsupported only, the open key's seal, one hold, nothing written on a failure
+                (self.LOCK, "layer != null && choice.lockOn(role) && keyMade != false", "layer != null && choice.lockOn(role)"),
+                (self.LOCK, "val sealed = if (layer.isOpen()) layer.sealWords(entry, text) else null",
+                 "val sealed = layer.sealWords(entry, text)"),
+                (self.LOCK, "return@withLock fresh?.let { StoredSession(it, sealed = true) }",
+                 "return@withLock StoredSession(fresh ?: text, sealed = fresh != null)"),
+                (self.LOCK, "        if (wasActive) clearOfflineCopy()\n", "\n"),
+                # (2) the copy; R3's extra mutant: copyFromStore gives the raw value while active
+                (self.LOCK, "if (layer != null && layer.holdsWrappedKey()) layer.sealWords(entry, value) else value",
+                 "layer?.sealWords(entry, value) ?: value"),
+                (self.LOCK, "            layer?.holdsWrappedKey() == true -> null\n", "            layer?.holdsWrappedKey() == true -> raw\n"),
+                (self.OFFLINE, "entries.found(COPY + name)?.let { seal.copyFromStore(COPY + name, it) }", "entries.found(COPY + name)"),
+                (self.OFFLINE, "val kept = seal.copyToStore(COPY + name, value)", "val kept = value"),
+                # (3) the locked session
+                (self.STORE, "if (!seal.isSealed(raw) || seal.keyOpen()) return@withLock null", "if (!seal.isSealed(raw)) return@withLock null"),
+                (self.STORE, "info?.getOrNull(1)?.toLongOrNull() ?: 0L", "info?.getOrNull(1)?.toLongOrNull() ?: Long.MAX_VALUE"),
+                # (4) the forget paths: another token's session left
+                (self.STORE, "        if (stored != null && stored != own) {\n            own?.let(saves::endKey)\n            return\n        }\n",
+                 "        if (stored != null && stored != own) return\n"),
+                (self.LOCK, "        clearOfflineCopy()\n        turnOffLayer()\n        noteSessionEnd(", "        turnOffLayer()\n        noteSessionEnd("),
+                # (5) the sealed start; R3's extra mutant: no answer taken for none kept
+                (self.LOCK, "= if (isSealed(raw)) layer?.openWords(entry, raw) else raw", "= layer?.openWords(entry, raw) ?: raw"),
+                (self.STORE, "EntryOutcome.UNREADABLE -> throw Unavailable()", "EntryOutcome.UNREADABLE -> null"),
+                (self.LOCK, "if (sealedNow != wanted) reseal() else if (!wanted) turnOffLayer()", "if (sealedNow != wanted) reseal()"),
+                # M2: sealsSession and its flag
+                (self.LOCK, "override fun sealsSession(): Boolean = savedSealed && layer?.holdsWrappedKey() == true",
+                 "override fun sealsSession(): Boolean = layer?.holdsWrappedKey() == true"),
+                (self.LOCK, "    override fun gone() {\n        savedSealed = false\n", "    override fun gone() {\n"),
+                (self.STORE, "        text.noteStored(keptSealed())\n", "\n"),
+                (self.LOCK, 'const val SEALED = "L1:"', 'const val SEALED = "L2:"')):
+            self.planted(name, old, new, rule)
+
+    def test_a_failed_turn_on_or_seal_writes_nothing(self):
+        # H1: a failed turnOn falls through to the clear path
+        self.planted(self.LOCK, "if (!layer.turnOn()) return@withLock null", "if (!layer.turnOn()) return@withLock StoredSession(text, sealed = false)",
+                     "names turnOn")
+        # M1: a failed seal still deletes, or writes the clear text
+        rule = "the save and the wipe keep Android's order"
+        self.planted(self.STORE, "val stored = text.forStore(SESSIONS, s, savedText(s)) ?: return@save",
+                     "val stored = text.forStore(SESSIONS, s, savedText(s)) ?: StoredSession(savedText(s), sealed = false)", rule)
+        self.planted(self.STORE, "        val stored = text.forStore(SESSIONS, s, savedText(s)) ?: return@save\n",
+                     "        val found = text.forStore(SESSIONS, s, savedText(s))\n        session.delete(SESSIONS)\n"
+                     "        val stored = found ?: return@save\n", rule)
+        # M2: the flag set before the write landed
+        self.planted(self.STORE, "&& writeSessions(store, stored)) text.noteStored(stored.sealed)",
+                     ") text.noteStored(stored.sealed).also { writeSessions(store, stored) }", rule)
+
+    def test_the_seam_calls_stay_where_they_are(self):
+        self.planted(self.LOCK, None, "internal fun twice(layer: LockLayerSeam) = layer.turnOff()", "names turnOff 2 time(s)")
+        self.planted(self.GRAPH, None, "internal fun early(layer: LockLayerSeam) = layer.turnOn()", "names turnOn 1 time(s)")
+        self.planted(self.GRAPH, None, "internal fun early(layer: LockLayerSeam) = layer.openKey()", "names openKey 1 time(s)")
+        self.planted(self.GRAPH, None, "private val second = IosSessionLock(null, LockChoice.Held, platformLock(), SessionSaves(platformLock()), null)",
+                     "makes IosSessionLock 1 time(s)")
+        self.planted(self.OFFLINE, None, "internal object Other : AppServices { override val sessionLock: SessionLock = SessionLock.None }",
+                     "overrides the session lock")
+        self.planted(self.RUN, "internal val store: IosSessionStore = IosSessionStore(stores, saves, lockRun.lock, host, text ?: lock)",
+                     "internal val store: IosSessionStore = IosSessionStore(stores, saves, lockRun.lock, host, text ?: SessionText.Clear)",
+                     "the session's text is the lock's")
+        self.planted(self.GRAPH, "seal = sessions.lock)", "seal = CopySeal.Clear)", "the graph's session is its run's")
+
+    def test_the_choice_is_held_until_i5f3_and_tied_to_the_request_switch(self):
+        self.planted(self.LOCK, "override fun lockOn(role: Role): Boolean = false", "override fun lockOn(role: Role): Boolean = role != Role.GUARDIAN",
+                     "LockChoice.Held is off for every role")
+        self.planted(self.RUN, "choice: LockChoice = LockChoice.Held,", "choice: LockChoice = AlwaysOn,", "the process's lock choice is LockChoice.Held")
+        rule = "requests stay held until I5f3's RoleLockChoice is the process's lock choice"
+        on = self.files()
+        on[self.REQUESTS] = on[self.REQUESTS].replace("const val IOS_REQUESTS_ALLOWED = false", "const val IOS_REQUESTS_ALLOWED = true")
+        self.assertIn(rule, self.all_problems(on), "Held, with requests on")
+        off = dict(on)
+        off[self.LOCK] = off[self.LOCK] + "\nobject Off : LockChoice { override fun lockOn(role: Role): Boolean = false }\n"
+        off[self.RUN] = off[self.RUN].replace("choice: LockChoice = LockChoice.Held,", "choice: LockChoice = Off,")
+        self.assertIn(rule, self.all_problems(off), "a second always-off object, with requests on")
+        role = dict(on)
+        role[self.LOCK] = role[self.LOCK] + "\nobject RoleLockChoice : LockChoice { override fun lockOn(role: Role): Boolean = true }\n"
+        role[self.RUN] = role[self.RUN].replace("choice: LockChoice = LockChoice.Held,", "choice: LockChoice = RoleLockChoice,")
+        self.assertIn(rule, self.all_problems(role), "RoleLockChoice without openKey's prompt")
+        self.assertNotIn(rule, self.all_problems(self.files()), "requests held: Held is the choice")
+
+    def test_a_sealed_value_is_l1_in_swift_too(self):
+        self.planted(self.FILES_SWIFT, 'return "L1:" + sealed.base64EncodedString()', 'return "L2:" + sealed.base64EncodedString()',
+                     'a sealed value is "L1:" in Swift')
+        self.planted(self.FILES_SWIFT, 'components(separatedBy: "L1:")', 'components(separatedBy: "L2:")', 'a sealed value is "L1:" in Swift')
+
+    def parity(self):
+        return {p: common.read_text(common.ROOT / p) for p in manifest_gate.LOCK_PARITY_FILES}
+
+    def test_the_two_tables_are_the_same_and_every_harness_runs_every_row(self):
+        common_table, android_table = manifest_gate.LOCK_PARITY_TABLES
+        ios_harness, android_harness = manifest_gate.LOCK_PARITY_HARNESSES
+        for name, old, new, rule in (
+                (android_table, 'LockRow("1-save-lock-off", familyClear)', 'LockRow("1-save-lock-off", nothingKept)', "is not the same text"),
+                (common_table, "// LOCK PARITY TABLE END", "// the end", "holds the lock parity table once"),
+                (common_table, '    LockRow("2-save-lock-on-new-key", sealedOpen) { it.save(Who.STAFF); null },\n', "", "is not the same text"),
+                (ios_harness, '"19-seals-at-a-start-with-a-sealed-store",\n', "\n", "runs every row of the lock parity table"),
+                (android_harness, '"1-save-lock-off", ', "", "runs every row of the lock parity table"),
+                (android_harness, 'assertEquals(LOCK_PARITY.size, ran, "every row ran")', "", "runs every row of the lock parity table")):
+            with self.subTest(name=name, old=old):
+                files = self.parity()
+                self.assertEqual(1, files[name].count(old), old)
+                files[name] = files[name].replace(old, new)
+                self.assertIn(rule, "\n".join(manifest_gate.lock_parity_problems(files)))
+        files = self.parity()
+        for table in manifest_gate.LOCK_PARITY_TABLES:
+            files[table] = files[table].replace('LockRow("2-save-lock-on-new-key"', 'LockRow("1-save-lock-off"')
+        self.assertIn("has an id of its own", "\n".join(manifest_gate.lock_parity_problems(files)))
+
+
 class D338SessionStoreTest(unittest.TestCase):
     """I8b1 (D-338, the liaison's terms): the one session store on iOS. Each plant asserts its own rule's message."""
 
@@ -7647,11 +7793,11 @@ class D338SessionStoreTest(unittest.TestCase):
         rule = "the sessions entry is read at keptSessions and written at writeSessions alone"
         for old, new in ((None, "internal fun leak(s: IosSecureStore) = s.readWords(SESSIONS)"),
                          (None, "internal fun leak(s: IosSecureStore) = s.put(SESSIONS, \"x\")"),
-                         ("keptSessions()?.let(text::fromStore)", "keptSessions()"),
+                         ("keptWords()?.let { text.fromStore(SESSIONS, it) }", "keptWords()"),
                          ("= store.put(SESSIONS, stored.text)", "= store.put(SESSIONS, stored.text.reversed())"),
-                         ("val stored = text.forStore(s, savedText(s))", "val stored = StoredSession(savedText(s), false)"),
+                         ("val stored = text.forStore(SESSIONS, s, savedText(s)) ?: return@save", "val stored = StoredSession(savedText(s), false)"),
                          # with the entry's count kept: a clear that reads the session, or writes over it, in the clear
-                         ("                session.delete(SESSIONS)\n", "                session.readWords(SESSIONS)\n"),
+                         ("                session.delete(SESSIONS)\n", "                session.readKept(SESSIONS)\n"),
                          ("                session.delete(SESSIONS)\n", "                session.put(SESSIONS, \"\")\n")):
             self.planted(self.STORE, old, new, rule)
 
@@ -7659,7 +7805,7 @@ class D338SessionStoreTest(unittest.TestCase):
         rule = "the save and the wipe keep Android's order"
         self.planted(self.STORE, "store.delete(SESSIONS)\n        store.delete(SESSION_KEY)",
                      "store.delete(SESSION_KEY)\n        store.delete(SESSIONS)", rule)
-        self.planted(self.STORE, "if (store.put(SESSION_KEY, Refusals.tokenKey(s.token))) writeSessions(store, stored)",
+        self.planted(self.STORE, "if (store.put(SESSION_KEY, Refusals.tokenKey(s.token)) && writeSessions(store, stored)) text.noteStored(stored.sealed)",
                      "writeSessions(store, stored)\n        store.put(SESSION_KEY, Refusals.tokenKey(s.token))", rule)
         self.planted(self.STORE, "                forgetLock()\n", "                files()\n", rule)
         self.planted(self.STORE, "            session.clearStore()\n        } finally {", "            forgetLock()\n        } finally {", rule)
@@ -7709,7 +7855,7 @@ class D338SessionStoreTest(unittest.TestCase):
             self.planted(self.SWIFT, old, new, rule)
         files = self.files()
         text = files[self.SWIFT]
-        known = text[text.index("    private func known("):text.index("    func readWords(entry:")]
+        known = text[text.index("    private func known("):text.index("    func readKept(entry:")]
         files[self.SWIFT] = text.replace(known, known + known.replace("known(", "knownAgain("), 1)
         self.assertIn(rule, self.found(files), "a doubled pin")
         files = self.files()
@@ -7787,7 +7933,7 @@ class D335LockSeamCallsTest(unittest.TestCase):
 
     def test_the_real_files_pass(self):
         self.assertEqual([], manifest_gate.ios_lock_call_site_problems(self.kotlin()))
-        self.assertEqual(("turnOn", "openKey"), manifest_gate.IOS_LOCK_SEAM_GUARDED)
+        self.assertEqual(("turnOn", "openKey", "turnOff"), manifest_gate.IOS_LOCK_SEAM_GUARDED)  # D-400 adds turnOff
 
     def test_a_call_or_reference_outside_the_declaration_is_found(self):
         early = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosEarly.kt"
@@ -7896,11 +8042,11 @@ class D333LockLayerTest(unittest.TestCase):
     def test_the_lock_key_is_made_at_one_kotlin_call_site(self):
         rule = "the lock key is made at prepareLockKey alone, on the background dispatcher, under the account lock"
         self.planted(manifest_gate.ios_lock_call_site_problems, self.kotlin(), self.GRAPH, rule, (
-            ("lockScope.launch { accountLock.withLock { layer.makeKey() } }", "layer.makeKey().let { null }"),
+            ("lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } }", "layer.makeKey().let { null }"),
 
-            ("lockScope.launch { accountLock.withLock { layer.makeKey() } }", "lockScope.launch { layer.makeKey() }"),
-            ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }",
-             "fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }\n"
+            ("lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } }", "lockScope.launch { sessions.lock.noteKeyMade(layer.makeKey()) }"),
+            ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } } }",
+             "fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } } }\n"
              "    fun prepareAndWait() = kotlinx.coroutines.runBlocking { prepareLockKey()?.join() }"),
             ("CoroutineScope(SupervisorJob() + lockRun.background)", "CoroutineScope(SupervisorJob() + Dispatchers.Default)"),
             ("private val accountLock: PlatformLock = lockRun.lock", "private val accountLock: PlatformLock = platformLock()")))
@@ -7916,7 +8062,7 @@ class D333LockLayerTest(unittest.TestCase):
         kotlin[other] = kotlin[other] + "\ninternal fun early(layer: LockLayerSeam) = (layer::makeKey)()\n"
         self.assertIn(f"{other}: names makeKey 1 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
         kotlin = self.kotlin()
-        kotlin[self.GRAPH] = kotlin[self.GRAPH].replace("layer.makeKey() } } }", "(layer::makeKey)() } } }", 1)
+        kotlin[self.GRAPH] = kotlin[self.GRAPH].replace("layer.makeKey()) } } }", "(layer::makeKey)()) } } }", 1)
         self.assertEqual([], [p for p in manifest_gate.ios_lock_call_site_problems(kotlin) if "names makeKey" in p])
         self.assertIn(rule, "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
         kotlin = self.kotlin()

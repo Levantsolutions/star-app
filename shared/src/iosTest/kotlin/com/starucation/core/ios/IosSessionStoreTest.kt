@@ -34,8 +34,8 @@ class IosSessionStoreTest {
 
     /** Seals by marking the text, as I5f2b's will, and opens only while [open]. */
     private class MarkingText(var open: Boolean = true) : SessionText {
-        override fun forStore(s: SchoolSession, text: String) = StoredSession("sealed:$text", sealed = true)
-        override fun fromStore(raw: String): String? = if (open) raw.removePrefix("sealed:") else null
+        override fun forStore(entry: String, s: SchoolSession, text: String) = StoredSession("sealed:$text", sealed = true)
+        override fun fromStore(entry: String, raw: String): String? = if (open) raw.removePrefix("sealed:") else null
     }
 
     @Test
@@ -108,8 +108,8 @@ class IosSessionStoreTest {
         var store: IosSessionStore? = null
         var wipeOnOpen = false
         val text = object : SessionText {
-            override fun forStore(s: SchoolSession, text: String) = StoredSession(text, sealed = false)
-            override fun fromStore(raw: String): String? {
+            override fun forStore(entry: String, s: SchoolSession, text: String) = StoredSession(text, sealed = false)
+            override fun fromStore(entry: String, raw: String): String? {
                 if (wipeOnOpen) {
                     wipeOnOpen = false
                     store?.wipe(forgetLock = {}, offline = {}, files = {})
@@ -174,8 +174,10 @@ class IosSessionStoreTest {
         assertNull(run().store.saved(), "damaged")
         assertTrue(run().store.save(a))
         session.answers = false
-        assertNull(run().store.saved(), "a Keychain that does not answer")
+        // D-400 (ruling d): a Keychain that does not answer is never taken for signed out; the start asks to sign in again
+        assertFailsWith<IosSessionStore.Unavailable>("a Keychain that does not answer") { run().store.saved() }
         session.answers = true
+        assertNotNull(session.kept["sessions"], "nothing is wiped on no answer")
         val expired = demoSession("e", expiresAtMillis = 1L)
         assertTrue(run().store.save(expired))
         assertEquals(expired, run().store.saved(), "as Android's: the start ends an expired session")
