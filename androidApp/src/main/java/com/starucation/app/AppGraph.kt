@@ -95,6 +95,9 @@ class AppGraph internal constructor(
     /** Held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock = java.util.concurrent.locks.ReentrantLock()
 
+    /** For tests: whether a thread waits for the account lock (D-403, R3's L1), so a race test sees the lock itself. */
+    internal val accountLockQueuedForTest: (Thread) -> Boolean = accountLock::hasQueuedThread
+
     /** Session saves and the wipes that end a session, under [accountLock]: nothing wiped is saved again (D-152). */
     private val saves = SessionSaves(accountLock)
 
@@ -318,8 +321,15 @@ class AppGraph internal constructor(
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         // Only while the store still holds it (review F5): a whole-store wipe inside this read is never written back.
-        if (session != null) accountLock.withLock { if (claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession) }
-        sessionLock.savedSealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true
+        // The sealed flag is read and set with the store under the account lock, as every save sets it (D-403): a save
+        // that lands while this start reads is never undone by what the read saw before it. A read that throws (a busy
+        // Keystore) answers sealed, the protective answer at each of the model's callers (R3's M1 on D-403): the session
+        // was just read, so it is written, and a session in the clear has the layer off; none kept stays not sealed.
+        accountLock.withLock {
+            if (session != null && claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession)
+            sessionLock.savedSealed =
+                runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) == true }.getOrDefault(true)
+        }
         return session
     }
 
@@ -352,6 +362,9 @@ class AppGraph internal constructor(
                 // any step leaves the earlier session with its key, a key alone (no session), nothing, or the new session
                 // with its key; never a session beside the wrong key, nor one without its key.
                 sessionStore.delete(SESSIONS)
+                // No session is kept now: a write below that fails leaves none sealed, so a lock never drops the only copy
+                // of this session from memory (E2, R3's M2 on D-403); the flag is set again once the write lands.
+                sessionLock.savedSealed = false
                 sessionStore.delete(AppLockStores.SESSION_KEY)
                 // The earlier token's session is gone: its windows are told now, even if a write below fails.
                 if (earlierKey != null && earlierKey != key) sessionLock.noteSessionEnd(earlierKey, SessionEnd.Cause.ENDED)

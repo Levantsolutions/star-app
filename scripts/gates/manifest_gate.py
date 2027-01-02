@@ -1079,6 +1079,8 @@ def main() -> None:
                                            if name.startswith("iosApp/") and name.endswith(".swift")})
     problems += ios_record_problems({name: read_text(path) for name, path in files.items() if name in IOS_RECORD_FILES})
     problems += lock_parity_problems({name: read_text(path) for name, path in files.items() if name in LOCK_PARITY_FILES})
+    problems += android_sealed_problems({name: read_text(path) for name, path in files.items()
+                                         if name.startswith("androidApp/src/main/") and name.endswith(".kt")})
     problems += android_lock_active_problems({name: read_text(path) for name, path in files.items()
                                               if name == ANDROID_LOCK_LAYER_FILE})
     problems += ios_session_lock_problems({name: read_text(path) for name, path in files.items()
@@ -2704,6 +2706,46 @@ def android_lock_active_problems(files: dict) -> list:
             or len(re.findall(r"\bknownNow\b", flat)) != ANDROID_LOCK_KNOWN_NOW_NAMES:
         return [f"{ANDROID_LOCK_LAYER_FILE}: the lock flag is kept only through the generation compare, moved by every "
                 f"turn-on and turn-off after its write or delete (D-402)"]
+    return []
+
+
+# D-403 (R3's L1 and L2 on D-402): the graph's sealed flag (E2) is read and set with the store under the account lock at
+# a start, as every save sets it; only the start and the save set it from the store, AppLockStores only clears it; and a
+# start's read that throws (R3's M1) or a lock store that cannot be read answers sealed, the protective answer at each of the model's callers (D-324, as iOS).
+ANDROID_GRAPH_FILE = "androidApp/src/main/java/com/starucation/app/AppGraph.kt"
+ANDROID_LOCK_STORES_FILE = "androidApp/src/main/java/com/starucation/app/AppLockStores.kt"
+ANDROID_SEALED_PINS = {
+    ANDROID_GRAPH_FILE: (
+        "accountLock.withLock { if (session != null && claimable(session.token)) sessionLock.resealIfNeeded(session, "
+        "::saveSession) sessionLock.savedSealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) "
+        "== true }.getOrDefault(true) } return session }",
+        "sessionStore.write(SESSIONS, stored) sessionLock.savedSealed = sessionLock.lock.isSealed(stored)",
+        # R3's M2: none kept once the save's delete ran, until its write lands
+        "sessionStore.delete(SESSIONS) sessionLock.savedSealed = false sessionStore.delete(AppLockStores.SESSION_KEY)",
+    ),
+    ANDROID_LOCK_STORES_FILE: (
+        "override fun sealsSession(): Boolean = savedSealed && runCatching { lock.active() }.getOrDefault(true)",
+    ),
+}
+ANDROID_GRAPH_SEALED_SETS = 3  # the start's, under the account lock; the save's clear after its delete; its set after its write
+ANDROID_LOCK_SEAM = "accountLockQueuedForTest"  # a test seam (R3's L1): named by its declaration alone in androidApp's main code
+
+
+def android_sealed_problems(files: dict) -> list:
+    """The graph's sealed flag on Android (D-403). [files]: path to text for androidApp's main Kotlin."""
+    if any(files.get(name) is None for name in ANDROID_SEALED_PINS):
+        return []
+    seam = sum(len(re.findall(rf"\b{ANDROID_LOCK_SEAM}\b", " ".join(code_only(text or "").split())))
+               for name, text in files.items() if name.startswith("androidApp/src/main/"))
+    flat = {name: " ".join(code_only(files[name]).split()) for name in ANDROID_SEALED_PINS}
+    sets = re.compile(r"\bsavedSealed\s*=(?!=)")
+    graph_sets = len(sets.findall(flat[ANDROID_GRAPH_FILE]))
+    stores_sets = len(sets.findall(flat[ANDROID_LOCK_STORES_FILE]))
+    stores_clears = len(re.findall(r"\bsavedSealed\s*=\s*false\b", flat[ANDROID_LOCK_STORES_FILE]))
+    if any(flat[name].count(pin) != 1 for name, pins in ANDROID_SEALED_PINS.items() for pin in pins) \
+            or graph_sets != ANDROID_GRAPH_SEALED_SETS or stores_sets != stores_clears or seam != 1:
+        return [f"{ANDROID_GRAPH_FILE}: the sealed flag is set from the store only by a save and, under the account lock, "
+                f"by the start, and an unreadable lock store answers sealed (D-403)"]
     return []
 
 

@@ -152,7 +152,9 @@ class AppLockStores internal constructor(
 
     // Read on the main thread at a lock: true only when a sealed session was really saved and the layer is on, so a
     // session that could not be written (a refused store, D-139) keeps the screen-only lock instead of being lost (E2).
-    override fun sealsSession(): Boolean = savedSealed && runCatching { lock.active() }.getOrDefault(false)
+    // A lock store that cannot be read answers sealed (D-403), as iOS's does (D-324): each caller then takes the
+    // protective path (the locked start, the session dropped from memory at a lock, a read under a closed key dropped).
+    override fun sealsSession(): Boolean = savedSealed && runCatching { lock.active() }.getOrDefault(true)
 
     override fun sessionLive(token: String): Boolean = saves.live(token)
 

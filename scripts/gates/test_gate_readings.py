@@ -7647,6 +7647,66 @@ class D339RequestHoldTest(unittest.TestCase):
             self.assertIn(f"fun {name}()", tests)
 
 
+class D403SealedFlagTest(unittest.TestCase):
+    """D-403: the graph's sealed flag on Android. Each plant is one of the two faults R3 found, or a neighbour."""
+
+    GRAPH = manifest_gate.ANDROID_GRAPH_FILE
+    STORES = manifest_gate.ANDROID_LOCK_STORES_FILE
+    RULE = "the sealed flag is set from the store only by a save"
+
+    def files(self):
+        return {name: common.read_text(common.ROOT / name) for name in (self.GRAPH, self.STORES)}
+
+    def problems(self, files):
+        return "\n".join(manifest_gate.android_sealed_problems(files))
+
+    def test_the_real_files_pass(self):
+        self.assertEqual("", self.problems(self.files()))
+
+    def test_each_fault_is_found(self):
+        for name, *plant in (
+                # L1: the start's flag read and set outside the account lock, as before D-403
+                (self.GRAPH,
+                 "        accountLock.withLock {\n            if (session != null && claimable(session.token)) "
+                 "sessionLock.resealIfNeeded(session, ::saveSession)\n            sessionLock.savedSealed =\n",
+                 "        if (session != null) accountLock.withLock { if (claimable(session.token)) "
+                 "sessionLock.resealIfNeeded(session, ::saveSession) }\n        run {\n            sessionLock.savedSealed =\n"),
+                # the save's flag set before its write landed, moved there
+                (self.GRAPH, "                sessionStore.write(SESSIONS, stored)\n",
+                 "                sessionLock.savedSealed = sessionLock.lock.isSealed(stored)\n                sessionStore.write(SESSIONS, stored)\n",
+                 "                sessionLock.savedSealed = sessionLock.lock.isSealed(stored)\n            } catch",
+                 "            } catch"),
+                # the save's flag gone
+                (self.GRAPH, "                sessionLock.savedSealed = sessionLock.lock.isSealed(stored)\n            } catch",
+                 "            } catch"),
+                # a third setter in the graph
+                (self.GRAPH, "    override fun saveSession(s: SchoolSession) {\n",
+                 "    fun sealNow() { sessionLock.savedSealed = true }\n\n    override fun saveSession(s: SchoolSession) {\n"),
+                # R3's M1: the start's flag read that throws answers "not sealed", as before the fix
+                (self.GRAPH, "isSealed) == true }.getOrDefault(true)", "isSealed) }.getOrNull() == true"),
+                # L2: an unreadable lock store answers "not sealed", as before D-403
+                (self.STORES, ".getOrDefault(true)", ".getOrDefault(false)"),
+                # R3's M2: the save's clear after its delete dropped
+                (self.GRAPH, "                sessionLock.savedSealed = false\n                sessionStore.delete(AppLockStores.SESSION_KEY)\n",
+                 "                sessionStore.delete(AppLockStores.SESSION_KEY)\n"),
+                # the test seam reached from main code
+                (self.STORES, "    override fun sessionLive(token: String)",
+                 "    fun queued(graph: AppGraph) = graph.accountLockQueuedForTest(Thread.currentThread())\n\n"
+                 "    override fun sessionLive(token: String)"),
+                # a second copy of sealsSession's line: each pin is found exactly once
+                (self.STORES, "    override fun sessionLive(token: String)",
+                 "    private val spare = object { override fun sealsSession(): Boolean = savedSealed && runCatching { lock.active() }"
+                 ".getOrDefault(true) }\n\n    override fun sessionLive(token: String)"),
+                # AppLockStores setting the flag true
+                (self.STORES, "        if (!on) savedSealed = false\n", "        savedSealed = !on\n")):
+            with self.subTest(old=plant[0]):
+                files = self.files()
+                for one, other in zip(plant[::2], plant[1::2]):
+                    self.assertEqual(1, files[name].count(one), one)
+                    files[name] = files[name].replace(one, other)
+                self.assertIn(self.RULE, self.problems(files))
+
+
 class D402LockActiveTest(unittest.TestCase):
     """D-402: Android's lock flag, read without the layer's lock, is kept only through the generation compare. Each plant
     is a mutant the liaison asked for (the flag cached without the compare) or one of its neighbours."""
