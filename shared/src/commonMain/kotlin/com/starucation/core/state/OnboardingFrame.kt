@@ -52,6 +52,19 @@ class PasswordParts(val rejected: Words?, val problem: Words?, val busy: Boolean
 class OnboardingBack(val toSignIn: Boolean, val toWelcome: Boolean)
 
 /**
+ * Each page's own parts, each on its page alone (detekt's LongParameterList, D-357): Sign in's (D-355), the two-step
+ * page's (D-356), and set-up's, the codes' and the new password's (D-357). The frame reads them as
+ * [OnboardingFrame.signInParts] and the rest, as before.
+ */
+class OnboardingParts(
+    val signIn: SignInParts? = null,
+    val twoStep: TwoStepParts? = null,
+    val setup: SetupParts? = null,
+    val codes: CodesParts? = null,
+    val password: PasswordParts? = null,
+)
+
+/**
  * What one onboarding page shows, in Android's words and order (Onboarding.kt): its title, its body (a notice on the
  * challenge-ended page), whether the demo is offered (Welcome), the app's version (Welcome), and whether it offers
  * "Back to sign in" (the challenge-ended page, and the two refusals a person can act on) and Back to Welcome. Each
@@ -66,14 +79,8 @@ class OnboardingFrame(
     val version: Words?,
     /** "Back to sign in" and Back to Welcome, read through [backToSignIn] and [backToWelcome]. */
     val back: OnboardingBack,
-    /** Sign in's own parts (D-355), on that page alone. */
-    val signInParts: SignInParts? = null,
-    /** The two-step page's own parts (D-356), on that page alone. */
-    val twoStepParts: TwoStepParts? = null,
-    /** D-357's pages' own parts, each on its page alone. */
-    val setupParts: SetupParts? = null,
-    val codesParts: CodesParts? = null,
-    val passwordParts: PasswordParts? = null,
+    /** The page's own parts, each on its page alone, read through [signInParts] and the rest. */
+    val parts: OnboardingParts = OnboardingParts(),
     /** Back starts again at Sign in (the two-step, set-up and new password pages, as Android's `startAgain`). */
     val backStartsAgain: Boolean = false,
     /**
@@ -84,6 +91,17 @@ class OnboardingFrame(
 ) {
     val backToSignIn: Boolean get() = back.toSignIn
     val backToWelcome: Boolean get() = back.toWelcome
+
+    /** Sign in's own parts (D-355), on that page alone. */
+    val signInParts: SignInParts? get() = parts.signIn
+
+    /** The two-step page's own parts (D-356), on that page alone. */
+    val twoStepParts: TwoStepParts? get() = parts.twoStep
+
+    /** D-357's pages' own parts, each on its page alone. */
+    val setupParts: SetupParts? get() = parts.setup
+    val codesParts: CodesParts? get() = parts.codes
+    val passwordParts: PasswordParts? get() = parts.password
 }
 
 /**
@@ -115,48 +133,58 @@ fun onboardingFrame(
     is Screen.SignIn -> OnboardingFrame(
         OnboardingPage.SIGN_IN, Words(if (screen.again) "sign_in_again_title" else "sign_in_title"), Words(""),
         offersDemo = false, version = null, back = OnboardingBack(toSignIn = false, toWelcome = true),
-        signInParts = SignInParts(
-            againNotice = if (screen.again) Words("sign_in_again_body") else null,
-            errors = listOfNotNull(
-                if (screen.wrong) Words("sign_in_wrong") else null,
-                if (screen.checkDetails) Words("sign_in_check_details") else null,
-                screen.problem?.let { problemWords(it) },
+        parts = OnboardingParts(
+            signIn = SignInParts(
+                againNotice = if (screen.again) Words("sign_in_again_body") else null,
+                errors = listOfNotNull(
+                    if (screen.wrong) Words("sign_in_wrong") else null,
+                    if (screen.checkDetails) Words("sign_in_check_details") else null,
+                    screen.problem?.let { problemWords(it) },
+                ),
+                busy = screen.busy,
             ),
-            busy = screen.busy,
         ),
     )
     is Screen.TwoStep -> OnboardingFrame(
         // Back starts again at Sign in (Android's TwoStepContent onBack = startAgain), drawn by the page's own Back
         OnboardingPage.TWO_STEP, Words("two_step_title"), Words("two_step_body"), offersDemo = false, version = null,
         back = OnboardingBack(toSignIn = false, toWelcome = false), backStartsAgain = true,
-        twoStepParts = TwoStepParts(
-            wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
-            problem = screen.problem?.let { problemWords(it) },
-            busy = screen.busy,
+        parts = OnboardingParts(
+            twoStep = TwoStepParts(
+                wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
+                problem = screen.problem?.let { problemWords(it) },
+                busy = screen.busy,
+            ),
         ),
     )
     is Screen.SetUpTwoStep -> OnboardingFrame(
         OnboardingPage.SET_UP_TWO_STEP, Words("setup_two_step_title"), Words("setup_two_step_body"), offersDemo = false,
         version = null, back = OnboardingBack(toSignIn = false, toWelcome = false), backStartsAgain = true,
-        setupParts = SetupParts(
-            groupedKey = screen.key?.let { groupedKey(it.manualKey) },
-            wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
-            problem = screen.problem?.let { problemWords(it) },
-            busy = screen.busy,
+        parts = OnboardingParts(
+            setup = SetupParts(
+                groupedKey = screen.key?.let { groupedKey(it.manualKey) },
+                wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
+                problem = screen.problem?.let { problemWords(it) },
+                busy = screen.busy,
+            ),
         ),
     )
     is Screen.RecoveryCodes -> OnboardingFrame(
         OnboardingPage.RECOVERY_CODES, Words("recovery_codes_title"), Words("recovery_codes_body"), offersDemo = false,
         version = null, back = OnboardingBack(toSignIn = false, toWelcome = false),
-        codesParts = CodesParts(screen.codes, signInAgain = screen.then == SignInFlow.AfterCodes.SIGN_IN_AGAIN),
+        parts = OnboardingParts(
+            codes = CodesParts(screen.codes, signInAgain = screen.then == SignInFlow.AfterCodes.SIGN_IN_AGAIN),
+        ),
     )
     is Screen.NewPassword -> OnboardingFrame(
         OnboardingPage.NEW_PASSWORD, Words("new_password_title"), Words("new_password_body"), offersDemo = false,
         version = null, back = OnboardingBack(toSignIn = false, toWelcome = false), backStartsAgain = true,
-        passwordParts = PasswordParts(
-            rejected = screen.rejected?.let { Words(passwordRuleKey(it)) },
-            problem = screen.problem?.let { problemWords(it) },
-            busy = screen.busy,
+        parts = OnboardingParts(
+            password = PasswordParts(
+                rejected = screen.rejected?.let { Words(passwordRuleKey(it)) },
+                problem = screen.problem?.let { problemWords(it) },
+                busy = screen.busy,
+            ),
         ),
     )
     Screen.UpdateRequired -> OnboardingFrame(
