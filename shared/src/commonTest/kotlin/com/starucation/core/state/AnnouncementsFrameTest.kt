@@ -93,6 +93,22 @@ class AnnouncementsFrameTest {
     }
 
     @Test
+    fun aNameCannotBreakOutOfItsIsolate() {
+        // R1's L1 on #298: a closing isolate then an override in a class or an author's name would end the isolate
+        // early and reverse the rest of the line, the date included. Each name is one isolate with no raw control.
+        val frame = announcementsFrame(
+            kept(listOf(note("a1", className = "Year\u2069\u202E 4", author = "Ms\u2069\u202E Teacher")), null), "UTC", months, clock,
+        )
+        val line = frame.cards.single().byLine
+        assertEquals("1 Dec 2026 · \u2068Year 4\u2069 · \u2068Ms Teacher\u2069", line)
+        assertEquals(2, line.count { it == '\u2068' }, "one isolate opened per name")
+        assertEquals(2, line.count { it == '\u2069' }, "one isolate closed per name")
+        assertFalse(line.any { it.code in 0x202A..0x202E || it.code in 0x2066..0x2067 }, "no raw control is left")
+        assertEquals("\u2068ab\u2069", isolate("a\u2066\u2067\u2068\u2069\u202A\u202B\u202C\u202D\u202Eb"))
+        assertEquals("\u2068Ms Teacher\u2069", isolate("Ms Teacher"), "plain text is isolated as before")
+    }
+
+    @Test
     fun anEmptyListSaysSo() {
         val frame = announcementsFrame(kept(emptyList(), null), "UTC", months, clock)
         assertTrue(frame.isEmpty)

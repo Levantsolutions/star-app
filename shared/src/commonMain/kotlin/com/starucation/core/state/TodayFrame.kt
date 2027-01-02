@@ -10,6 +10,7 @@ import com.starucation.core.format.MonthNames
 import com.starucation.core.format.NumberSymbols
 import com.starucation.core.format.formatCalendarDate
 import com.starucation.core.format.formatMoney
+import com.starucation.core.format.stripBidiControls
 import com.starucation.core.model.Role
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.nav.RoleNavigation
@@ -155,8 +156,12 @@ fun greetingName(name: String?): String {
     return if (titled) parts.take(2).joinToString(" ") else parts.firstOrNull().orEmpty()
 }
 
-/** First-strong isolation, as Android's `isolate`: a name or title in the other direction never reorders the line. */
-fun isolate(text: String): String = "\u2068" + text + "\u2069"
+/**
+ * First-strong isolation, as Android's `isolate`: a name or title in the other direction never reorders the line. The
+ * text's own bidi controls are taken out first (R1's L1 on #298, D-372), so a name holding a closing isolate and an
+ * override cannot end the isolate early and reverse the rest of the line.
+ */
+fun isolate(text: String): String = "\u2068" + stripBidiControls(text) + "\u2069"
 
 /** Left to right whatever the line's direction, as Android's `leftToRight`: an amount's digits and code stay in order. */
 fun leftToRight(text: String): String = "\u2066" + text + "\u2069"
