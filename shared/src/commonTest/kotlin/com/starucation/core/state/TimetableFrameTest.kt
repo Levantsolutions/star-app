@@ -124,6 +124,9 @@ class TimetableFrameTest {
         assertEquals(TodayPhase.READY, none.listPhase)
         assertFalse(none.published)
         assertNull(none.termText)
+        // R1's L2 on #300: an unpublished timetable that carries a term's name shows none
+        val named = timetableFrame(FamilyState(timetable = Load.Ready(Timetable(published = false, termName = "Term 2"), 0L)), pick(), months, "UTC")
+        assertNull(named.termText, "not published: no term's name")
         assertTrue(none.dayChips.isEmpty() && none.periodSlots.isEmpty() && none.childChips.isEmpty())
         assertFalse(none.noLessons)
     }
@@ -155,7 +158,11 @@ class TimetableFrameTest {
         assertEquals("19:30", timetableFrame(kept, pick(), months, "Asia/Qatar").keptTime)
         assertNull(timetableFrame(kept, pick(), months, "Not/AZone").keptTime, "a refused zone: no loaded-at time (L3)")
         assertEquals("problem_offline", timetableFrame(kept, pick(), months, "Not/AZone").keptProblem?.stringName)
-        assertNull(timetableFrame(FamilyState(timetable = Load.Ready(timetable(), at)), pick(), months, "UTC").keptProblem)
+        val fresh = timetableFrame(FamilyState(timetable = Load.Ready(timetable(), at)), pick(), months, "UTC")
+        assertNull(fresh.keptProblem)
+        // R1's L2 on #300: a fresh list has no loaded-at time either, whatever the zone
+        assertNull(fresh.keptTime, "no problem: no kept note's time")
+        assertNull(timetableFrame(FamilyState(timetable = Load.Ready(timetable(), at)), pick(), months, "Asia/Qatar").keptTime)
     }
 
     @Test
