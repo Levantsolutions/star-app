@@ -50,6 +50,14 @@ struct ShellView: View {
                 core.model.signIn(id: entered, password: word)
             }, onSubmitCode: { digits in
                 core.model.submitCode(code: digits)
+            }, onShowKey: {
+                core.model.setUpTwoStep(code: nil)
+            }, onTurnOn: { code in
+                core.model.setUpTwoStep(code: code)
+            }, onCodesKept: {
+                core.model.codesKept()
+            }, onSubmitPassword: { fresh in
+                core.model.submitNewPassword(password: fresh)
             })
         } else {
             ShellWordmark(colors: colors, wordmark: wordmark, amount: amount, sample: sample)

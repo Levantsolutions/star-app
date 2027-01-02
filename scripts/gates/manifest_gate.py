@@ -1079,6 +1079,8 @@ def main() -> None:
                                            if name.startswith("iosApp/") and name.endswith(".swift")})
     problems += ios_record_problems({name: read_text(path) for name, path in files.items() if name in IOS_RECORD_FILES})
     problems += lock_parity_problems({name: read_text(path) for name, path in files.items() if name in LOCK_PARITY_FILES})
+    problems += android_lock_active_problems({name: read_text(path) for name, path in files.items()
+                                              if name == ANDROID_LOCK_LAYER_FILE})
     problems += ios_session_lock_problems({name: read_text(path) for name, path in files.items()
                                            if (name.startswith("shared/src/ios") and name.endswith(".kt"))
                                            or (name.startswith("iosApp/") and name.endswith(".swift"))})
@@ -1247,6 +1249,28 @@ IOS_COVER_WINDOW_NAMES = re.compile(
     r"addObserver|willDeactivateNotification|didActivateNotification|didDisconnectNotification|StarCoverWindow)(?![\w$])")
 IOS_COVER_WINDOW_TEST_HELD = frozenset({"UIWindow", "UIWindowScene", "UIHostingController", "windowLevel",
                                         "rootViewController", "isHidden"})
+# D-357 (the liaison's capture ruling): the one capture reader, pinned whole as written (comments blanked, whitespace
+# collapsed): UIKit alone, the scene's capture state on iOS 17 and later and the window's own screen on iOS 16 (no
+# UIScreen.main), the iOS 16 change heard through one capture notification; so it alone, besides the cover window's
+# file, may name NotificationCenter and addObserver
+IOS_CAPTURE_FILE = "iosApp/StarApp/StarCapture.swift"
+IOS_CAPTURE_SOURCE = (
+    'import SwiftUI import UIKit struct StarCaptureWatch: UIViewRepresentable { let tell: (Bool) -> Void '
+    'init(whenChanged: @escaping (Bool) -> Void) { self.tell = whenChanged } func makeUIView(context: '
+    'Context) -> StarCaptureProbe { StarCaptureProbe(told: tell) } func updateUIView(_ uiView: '
+    'StarCaptureProbe, context: Context) {} } final class StarCaptureProbe: UIView { let told: (Bool) -> '
+    'Void var watching: NSObjectProtocol? init(told: @escaping (Bool) -> Void) { self.told = told '
+    'super.init(frame: CGRect()) isUserInteractionEnabled = false isAccessibilityElement = false if '
+    '#available(iOS 17.0, *) { registerForTraitChanges([UITraitSceneCaptureState.self]) { [weak self] (_: '
+    'StarCaptureProbe, _: UITraitCollection) in self?.look() } } else { watching = '
+    'NotificationCenter.default.addObserver(forName: UIScreen.capturedDidChangeNotification, object: nil, '
+    'queue: OperationQueue.main) { [weak self] _ in self?.look() } } } required init?(coder: NSCoder) { '
+    'nil } deinit { if let watching { NotificationCenter.default.removeObserver(watching) } } override '
+    'func didMoveToWindow() { look() } func look() { if #available(iOS 17.0, *) { '
+    'told(traitCollection.sceneCaptureState == UISceneCaptureState.active) } else { '
+    'told(window?.windowScene?.screen.isCaptured ?? false) } } }'
+)
+IOS_CAPTURE_PINNED = "".join(IOS_CAPTURE_SOURCE)
 IOS_COVER_WINDOW_KEY = re.compile(r"(?<![\w$])(makeKeyAndVisible|makeKey|becomeKey|UIApplication|connectedScenes|"
                                   r"windows|keyWindow|isKeyWindow)(?![\w$])")
 IOS_COVER_WINDOW_LEVEL = "window.windowLevel = UIWindow.Level.alert + 1"
@@ -1293,11 +1317,16 @@ def ios_cover_window_problems(files: dict) -> list:
                   min(len(collapsed), len(IOS_COVER_WINDOW_SOURCE)))
         out.append(f"{IOS_COVER_WINDOW_FILE}: must hold, as pinned, the whole cover window; it differs at: "
                    f"{collapsed[max(0, at - 30):at + 40]!r} (D-327)")
+    capture = swift.get(IOS_CAPTURE_FILE)
+    if capture is not None and " ".join(swift_code_text(capture).replace("`", "").split()) != IOS_CAPTURE_PINNED:
+        out.append(f"{IOS_CAPTURE_FILE}: must hold, as pinned, the whole capture reader (D-357)")
     for name, text in sorted(swift.items()):
         if name == IOS_COVER_WINDOW_FILE:
             continue
         other = swift_code_text(text).replace("`", "")
         flat = " ".join(other.split())
+        if name == IOS_CAPTURE_FILE and flat == IOS_CAPTURE_PINNED:
+            continue  # D-357: the pinned capture reader's one notification
         if name == IOS_APP:
             if not IOS_COVER_WINDOW_INIT.search(flat) or flat.count("install") != 1 or flat.count("StarCoverWindow") != 1:
                 out.append(f"{IOS_APP}: the scene's init() alone calls StarCoverWindow.install(), once, after the launch "
@@ -1874,6 +1903,44 @@ IOS_SIGN_IN_READY = ("StarPrimaryButton(saying: StarWords.phrase(StarWordKey.sig
 # it; no app Swift builds a frame or chooses the offer itself
 IOS_WELCOME_SIGN_IN = "if onboard.offersSignIn { StarWelcomeSignIn(shown: words, onSignIn: onSignIn) }"
 IOS_FRAME_MADE = re.compile(r"(?<![\w$])(OnboardingFrame\s*\(|OnboardingFrameKt\s*\.\s*onboardingFrame|signInOffered)")
+# D-357: set-up, the recovery codes and the new password: each page's @State values, its one button as pinned (the caps
+# within, a backstop at send) and its closures' calls, counted; and the two pages that show a secret hold it in plain
+# text only inside their pinned captured branch, with no selection, copy, share, drag, QR code, log or identifier
+IOS_ACCOUNT_PAGES = {
+    "iosApp/StarApp/StarSetUpTwoStep.swift": (
+        ('@State private var code = ""',),
+        "StarPrimaryButton(saying: StarWords.phrase(keyed ? StarWordKey.setupTwoStepTurnOn : StarWordKey.setupTwoStepShowKey, "
+        "shown: words), amber: false, ready: !given.busy && (!keyed || OnboardingFrameKt.setupCodeReady(typed: digits))) "
+        "{ if keyed { whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 8)) } else { whenKey() } }",
+        {"whenSent(": 1, "whenKey(": 2}),
+    "iosApp/StarApp/StarRecoveryCodes.swift": (
+        (),
+        "StarPrimaryButton(saying: StarWords.phrase(StarWordKey.recoveryCodesKept, shown: words), amber: false) { whenKept() }",
+        {"whenKept(": 1}),
+    "iosApp/StarApp/StarNewPassword.swift": (
+        ('@State private var secret = ""',),
+        "StarPrimaryButton(saying: StarWords.phrase(StarWordKey.newPasswordSave, shown: words), amber: false, "
+        "ready: !given.busy && !word.isEmpty && OnboardingFrameKt.withinCap(typed: word, most: 256)) { "
+        "whenSent(OnboardingFrameKt.typedUpTo(typed: word, most: 256)) }",
+        {"whenSent(": 1}),
+}
+IOS_SECRET_SHOWN = {
+    "iosApp/StarApp/StarSetUpTwoStep.swift": "if captured { Spacer() .frame(height: 32) .accessibilityHidden(true) } else "
+                                             "{ StarText(words: key, which: StarTextRole.headlineSmall, paint: colors.ink, "
+                                             "look: look) .environment(\\.layoutDirection, .leftToRight) }",
+    "iosApp/StarApp/StarRecoveryCodes.swift": "if captured { Spacer() .frame(height: 32) .accessibilityHidden(true) } else "
+                                              "{ VStack(alignment: .leading, spacing: StarSpace.xs) { ForEach(Array("
+                                              "given.codes.enumerated()), id: \\.offset) { item in StarText(words: "
+                                              "item.element, which: StarTextRole.titleMedium, paint: colors.ink, look: look) } } "
+                                              ".environment(\\.layoutDirection, .leftToRight) }",
+}
+IOS_SECRET_LEAKS = re.compile(r"(?<![\w$])(textSelection|UIPasteboard|ShareLink|contextMenu|draggable|onDrag|CIFilter|"
+                              r"CIQRCodeGenerator|accessibilityIdentifier|accessibilityValue|print|debugPrint|NSLog|os_log|"
+                              r"Logger|dump)(?![\w$])")
+# R2's L1 on #301: fail closed; the watch's state starts unknown, and unknown counts as captured until its first reading
+IOS_CAPTURE_USE = ("@State private var watchedCapture: Bool? = nil",
+                   "let captured: Bool = givenCapture ?? watchedCapture ?? true",
+                   ".background(StarCaptureWatch { now in watchedCapture = now })")
 IOS_TWO_STEP_FILE = "iosApp/StarApp/StarTwoStep.swift"
 IOS_TWO_STEP_STATE = ('@State private var code = ""', '@State private var recovery = false')
 IOS_TWO_STEP_READY = ("StarPrimaryButton(saying: StarWords.phrase(StarWordKey.twoStepVerify, shown: words), amber: false, "
@@ -1882,15 +1949,20 @@ IOS_TWO_STEP_READY = ("StarPrimaryButton(saying: StarWords.phrase(StarWordKey.tw
                       "whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 64)) }")
 IOS_SIGN_IN_STORES = re.compile(r"(?<![\w.])(StarSecureStore|StarStoreName|StarStoreEntry|UserDefaults|AppStorage|SceneStorage|"
                                 r"SecItem\w*|FileManager|NSKeyedArchiver|UIPasteboard)\b")
-# D-356: the three model calls the root may make, each once, as pinned; setUpTwoStep and submitNewPassword wait for D-357
+# D-356: the model calls the root may make, each once, as pinned (D-357 adds set-up's two and the new password's)
 IOS_ONBOARDING_ROOT_SENDS = ("core.model.chooseSignIn()", "core.model.signIn(id: entered, password: word)",
-                             "core.model.submitCode(code: digits)")
+                             "core.model.submitCode(code: digits)",
+                             # D-357: set-up's key (shown or replaced) and its code, and the new password
+                             "core.model.setUpTwoStep(code: nil)", "core.model.setUpTwoStep(code: code)",
+                             "core.model.submitNewPassword(password: fresh)")
 IOS_ONBOARDING_ROOT = (
     "} else if let showing = held.app.onboarding() { let core: IosApp = held.app "
     "StarOnboardingView(showing: showing, shown: talk.picked, onDemo: { core.model.openDemo(schoolId: nil) }, "
     "onBackToSignIn: { core.model.startAgain() }, onBackToWelcome: { core.model.backToWelcome() }, onSignIn: { "
     "core.model.chooseSignIn() }, onSubmitSignIn: { entered, word in core.model.signIn(id: entered, password: word) }, "
-    "onSubmitCode: { digits in core.model.submitCode(code: digits) }) } else {"
+    "onSubmitCode: { digits in core.model.submitCode(code: digits) }, onShowKey: { core.model.setUpTwoStep(code: nil) "
+    "}, onTurnOn: { code in core.model.setUpTwoStep(code: code) }, onCodesKept: { core.model.codesKept() }, "
+    "onSubmitPassword: { fresh in core.model.submitNewPassword(password: fresh) }) } else {"
 )
 
 
@@ -1958,6 +2030,36 @@ def ios_onboarding_problems(files: dict) -> list:
         if code.count(IOS_SIGN_IN_READY) != 1 or code.count("StarPrimaryButton") != 1 or code.count("whenSent(") != 1:
             out.append(f"{IOS_SIGN_IN_FILE}: Sign in's one button sends the capped email and password through its closure "
                        f"alone, as pinned (D-356)")
+    for page, (kept, button, calls) in IOS_ACCOUNT_PAGES.items():
+        text = files.get(page)
+        if text is None:
+            out.append(f"{page}: missing; the page is drawn there (D-357)")
+            continue
+        code = _swift_collapsed(text)
+        states = re.findall(r"@\w*State\b[^\n]*|@Binding\b[^\n]*|@\w*Storage\b[^\n]*|@StateObject\b[^\n]*", text)
+        if sorted(x.strip() for x in states) != sorted(kept):
+            out.append(f"{page}: the page holds what is typed in its pinned @State values alone (D-357)")
+        for m in IOS_SIGN_IN_STORES.finditer(code):
+            out.append(f"{page}: names {m.group(1)}; the page keeps nothing (D-357)")
+        if code.count(button) != 1 or code.count("StarPrimaryButton") != 1 or any(
+                code.count(call) != count for call, count in calls.items()):
+            out.append(f"{page}: the page's one button and its closures' calls are as pinned (D-357)")
+        if page in IOS_SECRET_SHOWN:
+            if code.count(IOS_SECRET_SHOWN[page]) != 1:
+                out.append(f"{page}: the secret shows as plain text only while the screen is not captured, as pinned (D-357)")
+            for m in IOS_SECRET_LEAKS.finditer(code):
+                out.append(f"{page}: names {m.group(1)}; a secret is never selected, copied, shared, drawn as a code, logged "
+                           f"or named (D-357)")
+    pages_code = _swift_collapsed(files.get("iosApp/StarApp/StarOnboarding.swift") or "")
+    if any(pages_code.count(use) != 1 for use in IOS_CAPTURE_USE) or pages_code.count("StarCaptureWatch") != 1:
+        out.append("iosApp/StarApp/StarOnboarding.swift: the pages read the screen's capture through the one watch, as pinned (D-357)")
+    for name, text in sorted(files.items()):
+        if text is not None and name.startswith("iosApp/StarApp/") and name.endswith(".swift") and name not in (
+                IOS_CAPTURE_FILE, "iosApp/StarApp/StarOnboarding.swift") and re.search(
+                r"(?<![\w$])(StarCaptureWatch|StarCaptureProbe|sceneCaptureState|isCaptured|capturedDidChangeNotification)"
+                r"(?![\w$])", _swift_collapsed(text)):
+            out.append(f"{name}: reads the screen's capture; the one watch in StarCapture.swift, used by the onboarding "
+                       f"pages, alone does (D-357)")
     two = files.get(IOS_TWO_STEP_FILE)
     if two is None:
         out.append(f"{IOS_TWO_STEP_FILE}: missing; the two-step page is drawn there (D-356)")
@@ -2573,6 +2675,36 @@ def lock_parity_problems(files: dict) -> list:
                 or "assertEquals(LOCK_PARITY.size, ran" not in text:
             out.append(f"{name}: runs every row of the lock parity table, listed by id, and counts them (D-400)")
     return out
+
+
+# D-402: Android's lock layer caches whether a wrapped data key is kept; active() is read without the layer's lock (the
+# main thread at a lock, AppLockStores.sealsSession), so a first read that raced a turn-on or turn-off is kept only through
+# the generation compare. Each line is pinned as exact text, and activeKnown is named nowhere else.
+ANDROID_LOCK_LAYER_FILE = "androidApp/src/main/java/com/starucation/app/platform/LockLayer.kt"
+ANDROID_LOCK_ACTIVE_PINS = (
+    "fun active(): Boolean { val seen = activeKnown.get() seen.active?.let { return it } val stored = "
+    "entries.read(WRAPPED) != null if (activeKnown.compareAndSet(seen, Known(seen.generation, stored))) return stored "
+    "return activeKnown.get().active ?: stored } private fun knownNow(active: Boolean) = "
+    "activeKnown.updateAndGet { Known(it.generation + 1, active) } ",
+    "stored = true } finally { if (!stored) key.fill(0) } knownNow(true) replaceKey(key) return true }",
+    "fun turnOff() { close() entries.delete(WRAPPED) knownNow(false) keys.delete() }",
+)
+ANDROID_LOCK_ACTIVE_NAMES = 5
+ANDROID_LOCK_KNOWN_NOW_NAMES = 3  # its declaration, turnOn's and turnOff's
+
+
+def android_lock_active_problems(files: dict) -> list:
+    """Android's cached lock flag (D-402). [files]: path to text for androidApp's LockLayer.kt."""
+    text = files.get(ANDROID_LOCK_LAYER_FILE)
+    if text is None:
+        return []
+    flat = " ".join(code_only(text).split())
+    if any(flat.count(pin) != 1 for pin in ANDROID_LOCK_ACTIVE_PINS) \
+            or len(re.findall(r"\bactiveKnown\b", flat)) != ANDROID_LOCK_ACTIVE_NAMES \
+            or len(re.findall(r"\bknownNow\b", flat)) != ANDROID_LOCK_KNOWN_NOW_NAMES:
+        return [f"{ANDROID_LOCK_LAYER_FILE}: the lock flag is kept only through the generation compare, moved by every "
+                f"turn-on and turn-off after its write or delete (D-402)"]
+    return []
 
 
 if __name__ == "__main__":
