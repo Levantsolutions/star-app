@@ -4,7 +4,9 @@ import com.starucation.core.capability.KillSwitches
 import com.starucation.core.capability.Module
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.nav.BottomItem
+import com.starucation.core.state.AnnouncementsFrame
 import com.starucation.core.state.ScreenKind
+import com.starucation.core.state.announcementsFrame
 import com.starucation.core.state.ShellModel
 import com.starucation.core.state.clampQuery
 import com.starucation.core.state.NotificationsFrame
@@ -24,13 +26,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 
 /**
  * The demo's shell on iOS (I9b2b, D-348): one [ShellModel] on the Demo screen's source, on the main thread, as
  * Android's DemoShell holds one (MainActivity.kt:556-575). Swift reads Today as a [TodayFrame] and the bar's items,
  * and drives the model (a child chosen, a refresh) through [model]. [close] ends its work when the shell goes.
  */
-class IosShell internal constructor(source: SchoolDataSource, private val role: Role, clock: SchoolClock) {
+class IosShell internal constructor(source: SchoolDataSource, private val role: Role, private val clock: SchoolClock) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /**
@@ -101,6 +104,16 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
     /** The next page, when there is one. */
     fun loadMoreNotifications() = model.loadMoreNotifications()
 
+    /**
+     * The announcements from the family state now (Android's AnnouncementsScreen, Family.kt:207-232, I10a, D-372): each
+     * date in the school's zone on the app's school clock, with the month names and date pattern of the shown language.
+     */
+    fun announcements(months: List<String>, datePattern: String): AnnouncementsFrame =
+        announcementsFrame(model.family.state.value, model.state.value.schoolTimeZone, monthNamesOf(months, datePattern), clock)
+
+    /** The announcements again, as Android's screen does each time it opens; it returns when the reload has ended. */
+    suspend fun refreshAnnouncements() = model.family.refreshAnnouncements()
+
     /** More's rows for the [typed] search (its first 60 characters), matched against [names] as Android's More. */
     fun moreRows(typed: String, names: (Module) -> String): List<Module> =
         moreModules(role, model.state.value, BUILT, clampQuery(typed), names)
@@ -108,14 +121,14 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
     /** The school's name for the top bar, once the shell has read the person. */
     fun schoolName(): String = model.state.value.me?.schoolName.orEmpty()
 
-    /** Each change of the shell's state, on the main thread, until the returned [Watch] is cancelled. */
-    fun watchChanges(onEach: () -> Unit): Watch = watch(model.state) { onEach() }
+    /** Each change of the shell's state or its family part (D-372), on the main thread, until [Watch] is cancelled. */
+    fun watchChanges(onEach: () -> Unit): Watch = watch(combine(model.state, model.family.state) { shell, family -> shell to family }) { onEach() }
 
     fun close() = scope.cancel()
 
     companion object {
         /** The modules whose screens the iOS app has (D-346's rule): each step adds its own. */
-        val BUILT: Set<Module> = setOf(Module.TODAY, Module.NOTIFICATIONS)
+        val BUILT: Set<Module> = setOf(Module.TODAY, Module.NOTIFICATIONS, Module.ANNOUNCEMENTS)
     }
 }
 
