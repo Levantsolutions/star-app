@@ -53,7 +53,7 @@ final class StarTimetableRenderTests: XCTestCase {
             XCTAssertEqual([1, 2, 3, 4, 5], frame.dayChips.map { $0.isoDay }, "\(persona): the demo's school days")
             XCTAssertFalse(frame.noLessons, "\(persona): Tuesday has lessons")
             XCTAssertFalse(frame.periodSlots.isEmpty, persona)
-            XCTAssertNil(frame.keptProblem, persona)
+            XCTAssertNil(frame.keptReading, persona)
             let shown = core.demoSchoolNow().flatMap { StarLanguage.school($0.languageTag) }
             var looks: [Data] = []
             for isDark in [false, true] {

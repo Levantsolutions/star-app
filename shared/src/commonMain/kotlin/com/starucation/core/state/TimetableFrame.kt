@@ -38,10 +38,8 @@ class TimetableSlot(
 class TimetableFrame(
     val listPhase: TodayPhase,
     private val trouble: LoadTrouble?,
-    val keptProblem: Words?,
-    val keptTime: String?,
-    val keptRetries: Boolean,
-    val keptIsRefusal: Boolean,
+    /** The kept note, grouped (detekt's few inputs, as OnboardingParts): null while the timetable is fresh. */
+    val keptReading: KeptReading?,
     val published: Boolean,
     val termText: String?,
     val childChips: List<TimetableChildChip>,
@@ -78,8 +76,6 @@ class TimetablePick(
 /** Builds the screen from [family] for [pick], with [months] and [zone] for the kept note's time (as I10a's). */
 fun timetableFrame(family: FamilyState, pick: TimetablePick, months: MonthNames, zone: String?): TimetableFrame {
     val load = family.timetable
-    val kept = (load as? Load.Ready)?.takeIf { it.problem != null }
-    val keptError = kept?.problem
     val t = (load as? Load.Ready)?.value
     val body = t?.let { timetableBody(it, pick) }
     return TimetableFrame(
@@ -89,10 +85,7 @@ fun timetableFrame(family: FamilyState, pick: TimetablePick, months: MonthNames,
             else -> TodayPhase.LOADING
         },
         trouble = (load as? Load.Failed)?.error?.let { LoadTrouble(familyProblemWords(it), isRefusal(it), isRetryable(it)) },
-        keptProblem = keptError?.let(::problemWords),
-        keptTime = kept?.let { keptTimeOf(it.refreshedAtMillis, months, zone) },
-        keptRetries = keptError?.let(::isRetryable) ?: false,
-        keptIsRefusal = keptError?.let(::isRefusal) ?: false,
+        keptReading = keptReadingOf(load, months, zone),
         published = t?.published ?: false,
         termText = t?.takeIf { it.published }?.termName?.let(::stripBidiControls),
         childChips = body?.children.orEmpty(),
@@ -100,6 +93,20 @@ fun timetableFrame(family: FamilyState, pick: TimetablePick, months: MonthNames,
         periodSlots = body?.periodSlots.orEmpty(),
         noLessons = body?.noLessons ?: false,
     )
+}
+
+/**
+ * I10a's kept note (Android's keptNote, LoadProblem.kt:63-75): why the last refresh failed while the data stays on
+ * screen ([problemWords]), when the data on screen was loaded in the school's zone ([loadedTime]; null for a zone D-371
+ * refuses, R3's L3 on #293), whether trying again can help, and whether it reads as a refusal.
+ */
+class KeptReading(val problemWords: Words, val loadedTime: String?, val mayRetry: Boolean, val asRefusal: Boolean)
+
+/** [load]'s kept note: only for data on screen after a refresh failed; null while it is fresh or not loaded. */
+fun keptReadingOf(load: Load<*>, months: MonthNames, zone: String?): KeptReading? {
+    val ready = load as? Load.Ready<*> ?: return null
+    val error = ready.problem ?: return null
+    return KeptReading(problemWords(error), keptTimeOf(ready.refreshedAtMillis, months, zone), isRetryable(error), isRefusal(error))
 }
 
 private class TimetableBody(

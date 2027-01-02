@@ -32,10 +32,10 @@ struct StarTimetableView: View {
                 StarText(words: StarWords.phrase(StarWordKey.moduleTimetable, shown: words),
                          which: StarTextRole.headlineSmall, paint: colors.ink, look: look)
                     .accessibilityAddTraits(.isHeader)
-                if let reason = week.keptProblem {
-                    let retry: (() async -> Void)? = week.keptRetries ? { _ = try? await here.refreshTimetable() } : nil
-                    StarErrorState(saying: StarAnnouncements.keptWords(say(reason), week.keptTime, words),
-                                   asInfo: week.keptIsRefusal,
+                if let kept = week.keptReading {
+                    let retry: (() async -> Void)? = kept.mayRetry ? { _ = try? await here.refreshTimetable() } : nil
+                    StarErrorState(saying: StarAnnouncements.keptWords(say(kept.problemWords), kept.loadedTime, words),
+                                   asInfo: kept.asRefusal,
                                    retryLabel: StarWords.phrase(StarWordKey.attendanceTryAgain, shown: words),
                                    friendly: family, onRetry: retry)
                 }

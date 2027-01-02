@@ -155,14 +155,14 @@ class TimetableFrameTest {
         assertTrue(failed(ApiError.Offline).problemRetries)
         val at = 1_799_166_600_000L
         val kept = FamilyState(timetable = Load.Ready(timetable(), at, ApiError.Offline))
-        assertEquals("19:30", timetableFrame(kept, pick(), months, "Asia/Qatar").keptTime)
-        assertNull(timetableFrame(kept, pick(), months, "Not/AZone").keptTime, "a refused zone: no loaded-at time (L3)")
-        assertEquals("problem_offline", timetableFrame(kept, pick(), months, "Not/AZone").keptProblem?.stringName)
+        assertEquals("19:30", timetableFrame(kept, pick(), months, "Asia/Qatar").keptReading?.loadedTime)
+        assertNull(timetableFrame(kept, pick(), months, "Not/AZone").keptReading?.loadedTime, "a refused zone: no loaded-at time (L3)")
+        assertEquals("problem_offline", timetableFrame(kept, pick(), months, "Not/AZone").keptReading?.problemWords?.stringName)
         val fresh = timetableFrame(FamilyState(timetable = Load.Ready(timetable(), at)), pick(), months, "UTC")
-        assertNull(fresh.keptProblem)
+        assertNull(fresh.keptReading, "a fresh list has no kept note")
         // R1's L2 on #300: a fresh list has no loaded-at time either, whatever the zone
-        assertNull(fresh.keptTime, "no problem: no kept note's time")
-        assertNull(timetableFrame(FamilyState(timetable = Load.Ready(timetable(), at)), pick(), months, "Asia/Qatar").keptTime)
+        assertNull(fresh.keptReading?.loadedTime, "no problem: no kept note's time")
+        assertNull(timetableFrame(FamilyState(timetable = Load.Ready(timetable(), at)), pick(), months, "Asia/Qatar").keptReading?.loadedTime)
     }
 
     @Test
