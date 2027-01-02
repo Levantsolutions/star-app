@@ -7,17 +7,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * I10b (D-373): the JVM's answers for tags with no region, which Foundation may read through other likely subtags;
- * iOS's are SchoolWeekIosTest's. Recorded per D-350, not picked around (the liaison's ruling 1 on I10b).
+ * I10b (D-373, G13 attempt 2 on #300): the app's week rule held to java.util.Locale on the JVM: which tags give a
+ * language, the region it reads, and the CLDR 49 table against JDK 21's WeekFields for every ISO region.
  */
 class SchoolWeekJvmTest {
-    @Test
-    fun bareTagsReadAsTheJdkReadsThem() {
-        assertEquals(7, schoolWeekStart("en"))
-        assertEquals(7, schoolWeekStart("ar"))
-        assertEquals(7, schoolWeekStart("xx"))
-    }
-
     @Test
     fun theUsableRuleIsForLanguageTagsOverManyTags() {
         val random = Random(2027)
@@ -31,22 +24,25 @@ class SchoolWeekJvmTest {
     }
 
     /**
-     * R1's M1 on #300: on a Monday phone (fr-FR), a tag with no language takes the phone's Monday, where reading it
-     * unguarded (the root locale) would give Sunday; the test JVM's own default (en-US) and the root both read Sunday,
-     * so only a Monday default tells the fallback apart. Restored after; Gradle runs a module's tests one at a time in
-     * one fork (no parallel setting in the build), so no other test sees the change.
+     * R1's M1 on #300, under G13 attempt 2: no phone data is read, so the phone's default locale changes no answer. On
+     * the test JVM's own default (en-US) and on a Monday phone (fr-FR), no tag, a tag with no language and a tag with no
+     * region read Monday, and a tag with a region reads its own week. Restored after; Gradle runs a module's tests one
+     * at a time in one fork (no parallel setting in the build), so no other test sees the change. Before: each tag
+     * with no language took the phone's week.
      */
     @Test
-    fun aTagWithNoLanguageTakesAMondayPhonesWeek() {
+    fun thePhonesLocaleChangesNoAnswer() {
         val before = Locale.getDefault()
         try {
-            Locale.setDefault(Locale.forLanguageTag("fr-FR"))
-            assertEquals(1, schoolWeekStart(null), "no tag: the phone's Monday")
-            for (tag in listOf("", "x", "12", "en_US", "-", "-en", "en US", "und", "und-US", "x-foo", "i-enochian", "i-\u212Alingon")) {
-                assertEquals(7, WeekFields.of(Locale.forLanguageTag(tag)).firstDayOfWeek.value, "[$tag] read unguarded is Sunday")
-                assertEquals(1, schoolWeekStart(tag), "[$tag] takes the phone's Monday")
+            for (phone in listOf("en-US", "fr-FR")) {
+                Locale.setDefault(Locale.forLanguageTag(phone))
+                assertEquals(1, schoolWeekStart(null), "no tag on $phone")
+                for (tag in listOf("", "x", "12", "en_US", "-", "-en", "en US", "und", "und-US", "x-foo", "i-enochian", "i-\u212Alingon", "en", "ar")) {
+                    assertEquals(1, schoolWeekStart(tag), "[$tag] on $phone")
+                }
+                assertEquals(7, schoolWeekStart("en-US"), "a tag with a region is its own on $phone")
+                assertEquals(6, schoolWeekStart("ar-QA"), "a tag with a region is its own on $phone")
             }
-            assertEquals(7, schoolWeekStart("en-US"), "a tag with a language is still its own")
         } finally {
             Locale.setDefault(before)
         }
@@ -90,13 +86,5 @@ class SchoolWeekJvmTest {
         }
         assertEquals(listOf("AE", "IS"), differ)
         assertEquals(249, Locale.getISOCountries().size)
-    }
-
-    @Test
-    fun theSeamIsWeekFieldsOfForLanguageTag() {
-        for (tag in listOf("en-US", "en-GB", "ar-QA", "ar", "xx", "en-u-fw-mon", "en-USA", "i-klingon")) {
-            assertEquals(WeekFields.of(Locale.forLanguageTag(tag)).firstDayOfWeek.value, schoolWeekStart(tag), "[$tag]")
-        }
-        assertEquals(WeekFields.of(Locale.getDefault()).firstDayOfWeek.value, schoolWeekStart(null))
     }
 }

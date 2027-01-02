@@ -7,8 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * I10b (D-373): the shared seam is Android's Timetable rule exactly (the liaison's ruling 1): weekStartOf, unchanged,
- * and schoolWeekStart agree on every vector, each malformed tag and no tag.
+ * I10b (D-373): Android's Timetable reads the app's one week rule: weekStartOf is schoolWeekStart (G13 attempt 2 on
+ * #300, the CLDR 49 table), on every vector, each malformed tag and no tag, whatever the phone's default locale.
  */
 class SchoolWeekParityTest {
     @Test

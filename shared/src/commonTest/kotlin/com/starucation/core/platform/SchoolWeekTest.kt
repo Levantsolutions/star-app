@@ -112,14 +112,29 @@ class SchoolWeekTest {
         assertEquals(7, schoolWeekStart("en-US-u-fw-mon"))
     }
 
+    /**
+     * G13 attempt 2 on #300 (the liaison's ruling 2): no tag and a tag no language can be read from read Monday,
+     * CLDR's "001", on every phone. Before: the phone's week (schoolWeekStart(null)), by each platform's CLDR copy.
+     */
     @Test
-    fun aTagWithNoLanguageTakesThePhonesWeekAsNoTagDoes() {
-        // The liaison's ruling 1 on I10b: the fallback is Android's rule (forLanguageTag gives no language), not
-        // Foundation's reading, which takes almost any text as a locale.
-        val phone = schoolWeekStart(null)
+    fun aTagWithNoLanguageReadsMondayAsNoTagDoes() {
+        assertEquals(MONDAY, schoolWeekStart(null), "no tag: Monday")
         for (tag in listOf("", "x", "12", "en_US", "-", "-en", "en US", " en", "und", "und-US", "x-foo", "i-enochian", "abcdefghi")) {
             assertFalse(weekTagUsable(tag), "[$tag] gives no language")
-            assertEquals(phone, schoolWeekStart(tag), "[$tag] takes the phone's week")
+            assertEquals(MONDAY, schoolWeekStart(tag), "[$tag] reads Monday")
+        }
+    }
+
+    /**
+     * G13 attempt 2 on #300 (the liaison's ruling 2): a tag with no region reads Monday, CLDR's "001", on every phone,
+     * as the platform's ten school locales each carry a region. Before: the JDK read en, ar and xx as Sunday
+     * (SchoolWeekJvmTest.bareTagsReadAsTheJdkReadsThem) and Foundation read en Sunday, ar Saturday and xx Monday
+     * (SchoolWeekIosTest, removed).
+     */
+    @Test
+    fun aTagWithNoRegionReadsMonday() {
+        for (tag in listOf("en", "ar", "xx", "fr", "de", "ja", "he", "i-klingon", "zh-Hant", "zh-min-nan", "sgn-BE-FR")) {
+            assertEquals(MONDAY, schoolWeekStart(tag), "[$tag] has no region: Monday")
         }
     }
 
