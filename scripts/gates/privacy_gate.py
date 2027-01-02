@@ -2731,6 +2731,7 @@ SYSTEM_ZONE_HOMES = {
 # a default gone, the gate is the one iOS-side guard, so the three uses that read the device's zone in the iOS clock
 # are pinned as exact whole lines, each once, in its comment-stripped code (a whole line, so nothing can follow the
 # reading on it, such as `.run { zoneOf("UTC")!! }`); the count still holds the file and any other one.
+COMMON_CLOCK_HOME = "shared/src/commonMain/kotlin/com/starucation/core/platform/SchoolClock.kt"
 IOS_CLOCK_HOME = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClock.ios.kt"
 IOS_CLOCK_ZONE_PINS = (
     "SchoolZone.Phone -> NSTimeZone.localTimeZone",
@@ -2750,6 +2751,63 @@ IOS_CLOCK_ZONE_OF = (
     "foundationAccepts(read.id, tz.name, NSTimeZone.knownTimeZoneNames.mapNotNull { it as? String }) } "
     "SchoolZone.Refused -> null }"
 )
+
+
+# R3 on 294e4031 (G13's third and last attempt on M1's class, the liaison's ruling): a member `readSchoolZone` that
+# shadows the rule inside the clock, or `nowZoneOf(zone ?: "UTC")` in today's line, still passed the pins above, so
+# the iOS clock is pinned whole, as D-324 and D-332 pin the store and key files and D-325 the config store: its code,
+# comments blanked, strings kept and backticks unwrapped, with every run of blanks one space, must equal this text
+# exactly (equality, not containment, so no token can be added, moved or changed anywhere, a string literal included).
+# An edit to the clock renews this pin in the same PR, reviewed, as for the key and store files. A missing or renamed
+# clock fails closed. The pins above stay for their sharper messages.
+IOS_CLOCK_SOURCE = (
+    'package com.starucation.core.platform import com.starucation.core.format.epochDayToDate import '
+    'com.starucation.core.format.toEpochDay import com.starucation.core.model.CalendarDate import '
+    'kotlin.math.floor import platform.Foundation.NSDate import platform.Foundation.NSTimeZone import '
+    'platform.Foundation.dateWithTimeIntervalSince1970 import platform.Foundation.knownTimeZoneNames import '
+    'platform.Foundation.localTimeZone import platform.Foundation.timeIntervalSince1970 import '
+    'platform.Foundation.timeZoneWithName private class FoundationSchoolClock(private val now: () -> Long) : '
+    'SchoolClock { override fun nowMillis(): Long = now() override fun today(zone: String?): CalendarDate = '
+    'epochDayToDate(localMillis(nowZoneOf(zone)).floorDiv(MILLIS_PER_DAY)) override fun timeOfDay(zone: String?): '
+    'String { val minute = localMillis(nowZoneOf(zone)).mod(MILLIS_PER_DAY) / MILLIS_PER_MINUTE return '
+    'clockText(minute / MINUTES_PER_HOUR, minute % MINUTES_PER_HOUR) } override fun hourOfDay(): Int = '
+    '(localMillis(NSTimeZone.localTimeZone).mod(MILLIS_PER_DAY) / MILLIS_PER_HOUR).toInt() override fun '
+    'instantOf(zone: String?, day: CalendarDate, clock: String): String { val tz = nowZoneOf(zone) val local = '
+    'day.toEpochDay() * SECONDS_PER_DAY + clockMinutes(clock) * SECONDS_PER_MINUTE val before = offsetSeconds(tz, '
+    'local - SECONDS_PER_DAY) val after = offsetSeconds(tz, local + SECONDS_PER_DAY) val offset = if '
+    '(offsetSeconds(tz, local - before) != before && offsetSeconds(tz, local - after) == after) after else before '
+    'return isoUtcSeconds((local - offset) * MILLIS_PER_SECOND) } override fun momentOf(iso: String, zone: '
+    'String?): SchoolMoment? { val local = wallMillis(zoneOf(zone) ?: return null, parseIsoInstantMillis(iso) ?: '
+    'return null) val minute = local.mod(MILLIS_PER_DAY) / MILLIS_PER_MINUTE return '
+    'SchoolMoment(epochDayToDate(local.floorDiv(MILLIS_PER_DAY)), clockText(minute / MINUTES_PER_HOUR, minute % '
+    'MINUTES_PER_HOUR)) } private fun localMillis(tz: NSTimeZone): Long = wallMillis(tz, now()) private fun '
+    'nowZoneOf(zone: String?): NSTimeZone = zoneOf(zone) ?: NSTimeZone.localTimeZone private fun zoneOf(zone: '
+    'String?): NSTimeZone? = when (val read = readSchoolZone(zone)) { SchoolZone.Phone -> '
+    'NSTimeZone.localTimeZone is SchoolZone.Named -> NSTimeZone.timeZoneWithName(read.id)?.takeIf { tz -> '
+    'foundationAccepts(read.id, tz.name, NSTimeZone.knownTimeZoneNames.mapNotNull { it as? String }) } '
+    'SchoolZone.Refused -> null } } private fun wallMillis(tz: NSTimeZone, millis: Long): Long = millis + '
+    'offsetSeconds(tz, millis.floorDiv(MILLIS_PER_SECOND)) * MILLIS_PER_SECOND private fun offsetSeconds(tz: '
+    'NSTimeZone, epochSecond: Long): Long = '
+    'tz.secondsFromGMTForDate(NSDate.dateWithTimeIntervalSince1970(epochSecond.toDouble())).toLong() actual fun '
+    'schoolClockAt(nowMillis: () -> Long): SchoolClock = FoundationSchoolClock(nowMillis) actual fun '
+    'systemNowMillis(): Long = floor(NSDate().timeIntervalSince1970 * MILLIS_PER_SECOND).toLong() private const '
+    'val MILLIS_PER_SECOND = 1_000L private const val MILLIS_PER_MINUTE = 60_000L private const val '
+    'MILLIS_PER_HOUR = 3_600_000L private const val MILLIS_PER_DAY = 86_400_000L private const val '
+    'SECONDS_PER_MINUTE = 60L private const val SECONDS_PER_DAY = 86_400L private const val MINUTES_PER_HOUR = '
+    '60L'
+)
+
+
+def ios_clock_source_problems(r: str, code: str) -> list:
+    """The iOS clock [r], as pinned, the whole file ([code]: comments blanked, strings kept, backticks unwrapped)."""
+    if r != IOS_CLOCK_HOME:
+        return []
+    flat = _kotlin_flat(code)
+    if flat == IOS_CLOCK_SOURCE:
+        return []
+    at = next((k for k, (x, y) in enumerate(zip(flat, IOS_CLOCK_SOURCE)) if x != y), min(len(flat), len(IOS_CLOCK_SOURCE)))
+    return [f"{r}: the iOS clock must be, as pinned, the whole file; it differs at: {flat[max(0, at - 30):at + 40]!r} (D-371; "
+            f"an edit to the clock renews its pin in the same PR)"]
 
 
 def ios_clock_zone_pin_problems(r: str, plain: str) -> list:
@@ -2881,6 +2939,12 @@ def main() -> None:
             plugin_ids += found
             problems += [f"{rel(kts)}: {p}" for p in plugin_problems if f"{rel(kts)}: {p}" not in problems]
     problems += library_file_problems([rel(p) for p in tracked_files()])
+    # D-371: the iOS clock is pinned whole, so a tree with the shared clock (the expect SchoolClock), iOS Kotlin and no
+    # iOS clock at its path (missing or renamed) fails closed rather than passing a pin that reads nothing.
+    tracked_paths = {rel(p) for p in tracked_files()}
+    if (COMMON_CLOCK_HOME in tracked_paths and any(t.startswith("shared/src/iosMain/") for t in tracked_paths)
+            and IOS_CLOCK_HOME not in tracked_paths):
+        problems.append(f"{IOS_CLOCK_HOME}: missing or moved; the iOS clock is pinned whole there (D-371, fail closed)")
     for plugin in dict.fromkeys(plugin_ids):
         if plugin not in approved:
             problems.append(f"build plugin not approved: {plugin} (add it to config/approved-dependencies.txt with a decision record)")
@@ -2967,6 +3031,7 @@ def main() -> None:
                 problems += zone_lookup_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += named_zone_problems(r, plain, shipped_source(r, modules))
                 problems += ios_clock_zone_pin_problems(r, plain)
+                problems += ios_clock_source_problems(r, unwrap_names(code_only(source))[0])
                 if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":

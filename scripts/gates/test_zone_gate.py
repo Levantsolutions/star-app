@@ -158,6 +158,63 @@ class D371ZoneLookupTest(unittest.TestCase):
         self.assertTrue(pins(text.replace(phone, 'SchoolZone.Phone -> zoneOf("UTC") // ' + phone)))
         self.assertEqual([], privacy_gate.ios_clock_zone_pin_problems(ANDROID, plain(common.read_text(common.ROOT / ANDROID))))
 
+    def test_the_ios_clock_is_pinned_whole(self):
+        # R3 on 294e4031 and the liaison's ruling (G13's last attempt on M1's class): the clock's whole text, by equality.
+        kept = lambda text: privacy_gate.unwrap_names(privacy_gate.code_only(text))[0]
+        whole = lambda text: privacy_gate.ios_clock_source_problems(IOS, kept(text))
+        text = common.read_text(common.ROOT / IOS)
+        self.assertEqual([], whole(text))
+        phone = "SchoolZone.Phone -> NSTimeZone.localTimeZone"
+        head = "private fun zoneOf(zone: String?): NSTimeZone? = when (val read = readSchoolZone(zone)) {"
+        swapped = text.replace(phone, 'SchoolZone.Phone -> zoneOf("UTC")')
+        cls = "private class FoundationSchoolClock(private val now: () -> Long) : SchoolClock {"
+        self.assertEqual(1, text.count(cls))
+        message = "the iOS clock must be, as pinned, the whole file"
+        for name, planted in (
+                ("(a) a duplicate branch above the pinned one", text.replace(head, head + '\n        SchoolZone.Phone -> zoneOf("UTC")')),
+                ("(b) an upstream swap", text.replace("readSchoolZone(zone))", 'readSchoolZone(zone ?: "UTC"))')),
+                ("(c) the pinned line kept in a raw string", swapped + '\nprivate val keep = """\n        ' + phone + '\n"""\n'),
+                ("(d) a member readSchoolZone shadowing the rule", text.replace(cls, cls + '\n    private fun readSchoolZone(zone: String?): SchoolZone = '
+                                                                                   'com.starucation.core.platform.readSchoolZone(zone ?: "UTC")')),
+                ("(e) today's zone swapped upstream", text.replace("localMillis(nowZoneOf(zone)).floorDiv", 'localMillis(nowZoneOf(zone ?: "UTC")).floorDiv')),
+                ("a string literal added (the clock holds none)", text.replace("clockText(minute / MINUTES_PER_HOUR", 'clockText("x".length.toLong() * 0 + minute / MINUTES_PER_HOUR', 1)),
+                ("one token added", text.replace("private const val MINUTES_PER_HOUR = 60L", "private const val MINUTES_PER_HOUR = +60L")),
+                ("one token added at the end", text + "\nprivate val extra = 0\n")):
+            with self.subTest(name=name):
+                self.assertNotEqual(text, planted)
+                found = whole(planted)
+                self.assertTrue(found and message in found[0], found)
+        # A blank line or a comment is no change: the pin reads the code with comments blanked and blanks collapsed.
+        for name, same in (("a blank line", text.replace(cls, "\n\n" + cls)), ("a comment", text.replace(cls, "// a note\n/* and another */ " + cls))):
+            with self.subTest(control=name):
+                self.assertNotEqual(text, same)
+                self.assertEqual([], whole(same))
+        # With the shared clock tracked, the file missing or renamed fails closed, through main; a tree with no iOS
+        # Kotlin, or with iOS Kotlin and no shared clock (D-316's planted trees), is not asked for it.
+        shared_clock = "shared/src/commonMain/kotlin/com/starucation/core/platform/SchoolClock.kt"
+        settings = {"settings.gradle.kts": 'include(":shared")\n', shared_clock: "package com.starucation.core.platform\n\nval y = 1\n"}
+        renamed = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolClockIos.kt"
+        for name, files in (("renamed", {**settings, renamed: text}),
+                            ("missing", {**settings, "shared/src/iosMain/kotlin/com/starucation/core/ios/Probe.kt": "package com.starucation.core.ios\n\nval x = 1\n"})):
+            with self.subTest(name=name):
+                status, out = run_main(privacy_gate, files)
+                self.assertNotEqual(0, status, out)
+                self.assertIn(f"{IOS}: missing or moved; the iOS clock is pinned whole there", out)
+        status, out = run_main(privacy_gate, {**settings, "shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt": "package com.starucation.core.state\n\nval x = 1\n"})
+        self.assertNotIn("missing or moved; the iOS clock", out)
+        status, out = run_main(privacy_gate, {"settings.gradle.kts": 'include(":shared")\n',
+                                              "shared/src/iosMain/kotlin/com/starucation/core/X.kt": "package com.starucation.core\n\nval x = 1\n"})
+        self.assertNotIn("missing or moved; the iOS clock", out)
+        # Through main, the real clock (with its comments) passes the pin, and so does a comment-only edit.
+        for name, same in (("as it is", text), ("a comment added", text.replace(cls, "// a note\n" + cls))):
+            with self.subTest(main=name):
+                status, out = run_main(privacy_gate, {**settings, IOS: same})
+                self.assertNotIn(message, out)
+        # And through main, a changed clock fails with the pin's message.
+        status, out = run_main(privacy_gate, {**settings, IOS: text.replace(cls, cls + "\n    private val extra = 0")})
+        self.assertNotEqual(0, status, out)
+        self.assertIn(message, out)
+
     def test_main_reads_the_ios_clocks_pins_with_strings_blanked(self):
         # The pins run in main on the strings-blanked code: the real clock passes, and R3's (c) fails.
         settings = {"settings.gradle.kts": 'include(":shared")\n'}
