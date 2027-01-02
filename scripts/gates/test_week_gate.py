@@ -1,0 +1,88 @@
+"""D-373 (I10b): Foundation's calendar and locale, for the school's first weekday, are read in SchoolWeek.ios.kt alone."""
+import unittest
+
+import common
+import privacy_gate
+from test_gate_readings import run_main
+
+HOME = privacy_gate.IOS_WEEK_FILE
+SETTINGS = {"settings.gradle.kts": 'include(":shared")\n'}
+
+
+def code(text: str) -> str:
+    return privacy_gate.unwrap_names(privacy_gate.code_only(text))[0]
+
+
+class D373WeekNamesTest(unittest.TestCase):
+    def home_text(self) -> str:
+        return common.read_text(common.ROOT / HOME)
+
+    def test_the_home_passes_with_its_exact_count(self):
+        text = code(self.home_text())
+        self.assertEqual(12, len(privacy_gate.WEEK_NAMES.findall(text)))
+        self.assertEqual({HOME: 12}, privacy_gate.WEEK_NAMES_HOMES)
+        self.assertEqual([], privacy_gate.week_name_problems(HOME, text, True))
+
+    def test_a_week_name_anywhere_else_fails(self):
+        for where in ("shared/src/iosMain/kotlin/com/starucation/core/ios/Probe.kt",
+                      "shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt",
+                      "shared/src/androidMain/kotlin/com/starucation/core/platform/Probe.kt",
+                      "androidApp/src/main/java/com/starucation/app/Probe.kt"):
+            for planted in ("val c = NSCalendar.currentCalendar", "val l = NSLocale.currentLocale",
+                            "val d = calendar.firstWeekday", "val x = NSLocale(localeIdentifier = tag)",
+                            "val s = \"firstWeekday\"", "val a = NSLocaleIdentifier", "val g = NSCalendarIdentifierGregorian"):
+                with self.subTest(where=where, planted=planted):
+                    found = privacy_gate.week_name_problems(where, code(f"package p\n\n{planted}\n"), True)
+                    self.assertTrue(found)
+                    self.assertTrue(all(f.startswith(f"{where}:3:") and "outside the week seam" in f for f in found), found)
+
+    def test_a_comment_or_a_longer_name_passes_and_a_test_is_not_asked(self):
+        for text in ("// NSCalendar and firstWeekday are SchoolWeek.ios.kt's\nval weekStart = 1\n",
+                     "/* currentLocale */ val myFirstWeekdayCount = 1\nval calendarIdentifiers = 2\n"):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.week_name_problems("shared/src/iosMain/kotlin/X.kt", code(text), True))
+        self.assertEqual([], privacy_gate.week_name_problems("shared/src/iosTest/kotlin/X.kt", code("val c = NSCalendar"), False))
+
+    def test_one_more_or_one_fewer_in_the_home_fails(self):
+        text = self.home_text()
+        more = text.replace("return isoWeekdayOfFoundation(calendar.firstWeekday.toInt())",
+                            "val again = calendar.firstWeekday\n    return isoWeekdayOfFoundation(calendar.firstWeekday.toInt())")
+        self.assertNotEqual(text, more)
+        found = privacy_gate.week_name_problems(HOME, code(more), True)
+        self.assertTrue(found and all("(13 here, 12 allowed)" in f for f in found), found)
+        fewer = text.replace("?: NSLocale.currentLocale", "?: phone()")
+        self.assertNotEqual(text, fewer)
+        self.assertEqual([f"{HOME}: Foundation's calendar and locale names are missing or moved (10 of 12); the week "
+                          f"seam reads them here alone (D-373)"], privacy_gate.week_name_problems(HOME, code(fewer), True))
+
+    def test_the_imports_pass_in_the_home_alone(self):
+        imports = "import platform.Foundation.NSCalendar\nimport platform.Foundation.NSLocale\nimport platform.Foundation.currentLocale\n"
+        plain = privacy_gate.unwrap_names(privacy_gate.code_only("package com.starucation.core.platform\n\n" + imports))[1]
+        self.assertEqual([], privacy_gate.kotlin_platform_problems(HOME, plain))
+        other = "shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt"
+        found = privacy_gate.kotlin_platform_problems(other, plain)
+        self.assertEqual(3, len(found), found)
+        self.assertTrue(all("platform API outside the closed list" in f for f in found))
+        self.assertFalse({"Foundation.NSCalendar", "Foundation.NSLocale", "Foundation.currentLocale",
+                          "Foundation.NSCalendarIdentifierGregorian"} & privacy_gate.IOS_PLATFORM_NAMES)
+
+    def test_through_main_the_tree_passes_and_a_plant_fails(self):
+        home = {**SETTINGS, HOME: self.home_text()}
+        status, out = run_main(privacy_gate, home)
+        self.assertNotIn("(D-373)", out)
+        planted = {**home, "shared/src/iosMain/kotlin/com/starucation/core/ios/Probe.kt":
+                   "package com.starucation.core.ios\n\nval start = platform.Foundation.NSCalendar.currentCalendar.firstWeekday\n"}
+        status, out = run_main(privacy_gate, planted)
+        self.assertNotEqual(0, status, out)
+        self.assertIn("outside the week seam", out)
+        self.assertIn("platform.Foundation.NSCalendar (D-316)", out)
+        # main reads the names with strings kept, so a name held in a string fails closed there too
+        named = {**home, "shared/src/commonMain/kotlin/com/starucation/core/state/Probe.kt":
+                 'package com.starucation.core.state\n\nval key = "firstWeekday"\n'}
+        status, out = run_main(privacy_gate, named)
+        self.assertNotEqual(0, status, out)
+        self.assertIn("Probe.kt:3: Foundation's calendar or locale (firstWeekday) outside the week seam", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

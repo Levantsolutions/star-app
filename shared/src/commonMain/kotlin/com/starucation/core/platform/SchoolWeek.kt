@@ -22,7 +22,7 @@ fun weekTagUsable(tag: String?): Boolean {
 }
 
 /** Foundation's `firstWeekday` (Sunday 1 to Saturday 7) as ISO (Monday 1 to Sunday 7). */
-fun isoWeekdayOfFoundation(firstWeekday: Int): Int = (firstWeekday + 5) % 7 + 1
+fun isoWeekdayOfFoundation(foundationDay: Int): Int = (foundationDay + 5) % 7 + 1
 
 /** The irregular grandfathered tags java.time gives a language (i-enochian has none, so it is not here). */
 private val IRREGULAR_WITH_LANGUAGE = setOf(

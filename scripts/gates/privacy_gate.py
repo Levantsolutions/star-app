@@ -1134,7 +1134,12 @@ IOS_DEMO_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/DemoBundle.k
 # keeps public config only (no school or personal data), as Android's does. Its one home is IOS_CONFIG_HOME, once, and
 # every path it builds starts from that root (IOS_CONFIG_PATH_BASES), so it writes nowhere else.
 IOS_CONFIG_STORE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigStore.kt"
-IOS_PLATFORM_FILE_NAMES = {IOS_DEMO_FILE: frozenset({
+# I10b (D-373, the liaison's ruling 1): Foundation's calendar and locale, for the school's first weekday, in
+# SchoolWeek.ios.kt alone; WEEK_NAMES below holds their members there too.
+IOS_WEEK_FILE = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolWeek.ios.kt"
+IOS_PLATFORM_FILE_NAMES = {IOS_WEEK_FILE: frozenset({
+    "Foundation.NSCalendar", "Foundation.NSCalendarIdentifierGregorian", "Foundation.NSLocale", "Foundation.currentLocale"}),
+    IOS_DEMO_FILE: frozenset({
     "Foundation.NSBundle", "Foundation.NSString", "Foundation.NSUTF8StringEncoding", "Foundation.stringWithContentsOfFile"}),
     IOS_CONFIG_STORE_FILE: frozenset({"Foundation.NSHomeDirectory", "Foundation.NSURL", "Foundation.NSURLIsExcludedFromBackupKey",
                                       "Foundation.NSNumber", "posix.open", "posix.O_WRONLY", "posix.fsync", "posix.close"})}
@@ -2925,6 +2930,32 @@ def named_zone_problems(r: str, plain: str, shipped: bool) -> list:
     return _closed_homes(r, plain, NAMED_ZONE, {NAMED_ZONE_HOME: 1}, "a school zone named outside the rule (Named)")
 
 
+# I10b (D-373, the liaison's ruling 1): every name of Foundation's calendar and locale the week seam reads (the types, the
+# Gregorian identifier, the phone's locale, a locale from a tag, the first weekday), members and initialiser labels
+# included, which no import shows, is in SchoolWeek.ios.kt alone, exactly as many times as it is written there (read with
+# comments out and strings kept, so a string that names one fails closed).
+WEEK_NAMES = re.compile(r"(?<![\w$])(?:NSCalendar\w*|NSLocale\w*|currentLocale|autoupdatingCurrentLocale|systemLocale|"
+                        r"firstWeekday|localeIdentifier|localeWithLocaleIdentifier|calendarIdentifier)(?![\w$])")
+WEEK_NAMES_HOMES = {IOS_WEEK_FILE: 12}
+
+
+def week_name_problems(r: str, code: str, shipped: bool) -> list:
+    """[r]'s names of Foundation's calendar and locale ([code]: comments out, strings kept): only in SchoolWeek.ios.kt,
+    exactly WEEK_NAMES_HOMES' count there (D-373)."""
+    if not shipped:
+        return []
+    found = list(WEEK_NAMES.finditer(code))
+    allowed = WEEK_NAMES_HOMES.get(r, 0)
+    if len(found) == allowed:
+        return []
+    if len(found) < allowed:
+        return [f"{r}: Foundation's calendar and locale names are missing or moved ({len(found)} of {allowed}); the "
+                f"week seam reads them here alone (D-373)"]
+    count = f" ({len(found)} here, {allowed} allowed)" if allowed else ""
+    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: Foundation's calendar or locale ({m.group(0)}) outside the "
+            f"week seam{count}: the school's week is read by schoolWeekStart (D-373)" for m in found]
+
+
 def swift_zone_problems(r: str, code: str, shipped: bool) -> list:
     """The app's Swift [r] ([code]: comments and strings' text blanked) looks up no zone by its text (D-371)."""
     if not shipped:
@@ -3079,6 +3110,7 @@ def main() -> None:
                 problems += test_clock_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += zone_lookup_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += named_zone_problems(r, plain, shipped_source(r, modules))
+                problems += week_name_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += ios_clock_zone_pin_problems(r, plain)
                 problems += ios_clock_source_problems(r, unwrap_names(code_only(source))[0])
                 if CONFINED_MAIN_SET.match(r):
