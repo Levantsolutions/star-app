@@ -1,8 +1,10 @@
 package com.starucation.core.ios
 
 import com.starucation.core.host.ApiHost
+import com.starucation.core.model.Role
 import com.starucation.core.platform.PlatformLock
 import com.starucation.core.session.PendingSignOuts
+import com.starucation.core.session.LockedSession
 import com.starucation.core.session.Refusals
 import com.starucation.core.session.SchoolSession
 import com.starucation.core.session.SessionSaves
@@ -19,16 +21,34 @@ class StoredSession(val text: String, val sealed: Boolean)
  * so I5f2b seals and opens it here without changing the store. Until then the text is kept as it is ([Clear]).
  */
 interface SessionText {
-    /** [text] as it is to be kept for [s]. */
-    fun forStore(s: SchoolSession, text: String): StoredSession
+    /** [text] as it is to be kept in [entry] for [s], or null when nothing may be written now (a seal that failed, M1). */
+    fun forStore(entry: String, s: SchoolSession, text: String): StoredSession?
 
     /** The kept value's text, or null when it does not open now (sealed while locked): then there is no session. */
-    fun fromStore(raw: String): String?
+    fun fromStore(entry: String, raw: String): String?
 
-    /** No app lock yet (I5f2b): the text is kept as it is, and read as it is. */
+    /** Whether a kept value is sealed under the app lock. */
+    fun isSealed(raw: String): Boolean = false
+
+    /** Whether the app lock's key is open now. */
+    fun keyOpen(): Boolean = true
+
+    /** A session was written, sealed or not, or found at a start ([sealed]): Android's savedSealed (E2, M2). */
+    fun noteStored(sealed: Boolean) = Unit
+
+    /** At a start's read of [s]: [sealedNow] whether its kept value is sealed; [reseal] saves it again (D-142). */
+    fun started(s: SchoolSession, sealedNow: Boolean, reseal: () -> Unit) = Unit
+
+    /** The token key a first read wrote beside a session that had none (D-230 re-check HIGH 1 (i)). */
+    fun learnt(key: String) = Unit
+
+    /** The saved session went (a 401, an expiry). */
+    fun gone() = Unit
+
+    /** No app lock: the text is kept as it is, and read as it is. */
     object Clear : SessionText {
-        override fun forStore(s: SchoolSession, text: String): StoredSession = StoredSession(text, sealed = false)
-        override fun fromStore(raw: String): String? = raw
+        override fun forStore(entry: String, s: SchoolSession, text: String): StoredSession = StoredSession(text, sealed = false)
+        override fun fromStore(entry: String, raw: String): String? = raw
     }
 }
 
@@ -50,31 +70,56 @@ internal class IosSessionStore(
     private val pending: IosSecureStore get() = stores(PENDING_STORE)
 
     /** The one read of the `sessions` entry, as kept; every use of it opens it through the seam ([text]). */
-    private fun keptSessions(): String? = session.readWords(SESSIONS)
+    private fun keptSessions(): EntryRead = session.readKept(SESSIONS)
+
+    /** The kept value, or null when none is kept; a Keychain that does not answer is never taken for none (D-400, d). */
+    private fun keptWords(): String? = keptSessions().let { read ->
+        when (read.outcome) {
+            EntryOutcome.PRESENT -> read.entryText ?: throw Unavailable()
+            EntryOutcome.MISSING -> null
+            EntryOutcome.UNREADABLE -> throw Unavailable()
+        }
+    }
 
     /** The saved session's text through the seam; null when none is kept or it does not open now. */
-    private fun readSessions(): String? = keptSessions()?.let(text::fromStore)
+    private fun readSessions(): String? = keptWords()?.let { text.fromStore(SESSIONS, it) }
 
     /** The one write of the `sessions` entry: through the seam. */
     private fun writeSessions(store: IosSecureStore, stored: StoredSession): Boolean = store.put(SESSIONS, stored.text)
 
+    /** A Keychain that did not answer: a start asks to sign in again, and nothing is wiped (D-400, d). */
+    class Unavailable : IllegalStateException("the Keychain did not answer")
+
     private fun opened(): SchoolSession? = readSessions()?.let { runCatching { parseSavedSession(it, host) }.getOrNull() }
 
     /**
-     * The saved session, or null: none kept, a store that does not answer, a value that does not open now (sealed) or
-     * is not of the saved shape. As Android's, an expired one is returned (the start ends it), and its token is counted
-     * in this generation, unless a whole-store wipe ran while it was read (D-230 re-check HIGH 2). A session saved before
-     * its key was kept beside it gets one now, under the lock, while the store still holds it.
+     * The saved session, or null: none kept, a value that does not open now (sealed) or is not of the saved shape. A
+     * Keychain that does not answer throws [Unavailable], and the start asks to sign in again (D-400, d). As Android's,
+     * an expired one is returned (the start ends it), and its token is counted in this generation, unless a whole-store
+     * wipe ran while it was read (D-230 re-check HIGH 2). A session saved before its key was kept beside it gets one now,
+     * under the lock, while the store still holds it (its key learnt, as Android's learntKey); a session whose seal no
+     * longer matches the lock is saved again (the reseal, D-142), and the seam learns whether the kept one is sealed.
      */
     fun saved(): SchoolSession? {
         val wipesAt = saves.wipes
         val found = opened() ?: return null
         saves.noteRead(found.token, wipesAt)
         lock.withLock {
-            if (claimable(found.token) && session.readWords(SESSION_KEY) == null) session.put(SESSION_KEY, Refusals.tokenKey(found.token))
+            if (claimable(found.token) && session.readWords(SESSION_KEY) == null) {
+                val key = Refusals.tokenKey(found.token)
+                text.learnt(key)
+                session.put(SESSION_KEY, key)
+            }
         }
+        lock.withLock {
+            if (claimable(found.token)) text.started(found, keptSealed()) { save(found) }
+        }
+        text.noteStored(keptSealed())
         return found
     }
+
+    /** Whether the kept value is sealed; false when none is kept or the Keychain does not answer. */
+    private fun keptSealed(): Boolean = keptSessions().let { it.outcome == EntryOutcome.PRESENT && it.entryText?.let(text::isSealed) == true }
 
     /**
      * Saves [s] under the account lock, only while its session was not wiped (D-152), in Android's order: `lock-info`
@@ -83,12 +128,13 @@ internal class IosSessionStore(
      * alone, nothing, or the new session with its key; never a session beside the wrong key, nor one without its key.
      */
     fun save(s: SchoolSession): Boolean = saves.save(s.token) {
-        val stored = text.forStore(s, savedText(s))
+        // A seal that failed writes nothing and deletes nothing: the earlier session and its key stay (M1 of D-400).
+        val stored = text.forStore(SESSIONS, s, savedText(s)) ?: return@save
         val store = session
         if (stored.sealed) store.put(LOCK_INFO, "${s.me.role.wire}|${s.expiresAtMillis}") else store.delete(LOCK_INFO)
         store.delete(SESSIONS)
         store.delete(SESSION_KEY)
-        if (store.put(SESSION_KEY, Refusals.tokenKey(s.token))) writeSessions(store, stored)
+        if (store.put(SESSION_KEY, Refusals.tokenKey(s.token)) && writeSessions(store, stored)) text.noteStored(stored.sealed)
     }
 
     /**
@@ -100,6 +146,69 @@ internal class IosSessionStore(
             if (savedIsFor(token)) {
                 session.delete(SESSIONS)
                 session.delete(SESSION_KEY)
+                // No session to lock: the data key leaves memory with it (E2).
+                text.gone()
+            }
+        }
+    }
+
+    /**
+     * The locked session (D-142), under the account lock: a sealed session while the key is closed gives its role and
+     * expiry from lock-info (no readable expiry is 0, so the person signs in again) and its token's one-way key; none
+     * otherwise, a Keychain that does not answer included (the start's read then asks to sign in again).
+     */
+    fun lockedSession(seal: SessionText): LockedSession? = lock.withLock {
+        val raw = keptSessions().takeIf { it.outcome == EntryOutcome.PRESENT }?.entryText ?: return@withLock null
+        if (!seal.isSealed(raw) || seal.keyOpen()) return@withLock null
+        val info = session.readWords(LOCK_INFO)?.split('|')
+        val role = info?.getOrNull(0)?.let { w -> Role.entries.firstOrNull { it.wire == w } }
+        LockedSession(role, info?.getOrNull(1)?.toLongOrNull() ?: 0L, session.readWords(SESSION_KEY))
+    }
+
+    /**
+     * A locked session forgotten (the key gone), Android's forgetLockedSession: only while the store holds the lock's own
+     * session ([onlyFor], or the key a read [learnt]) or one with no key beside it; a newer session saved since is left,
+     * and only the lock's own token ends. Its entries go under the wipe, then [after] (the copy, the layer, the tell).
+     */
+    fun forgetSession(onlyFor: String?, learnt: String?, after: () -> Unit) = lock.withLock {
+        forgetStored(onlyFor, learnt, session.readWords(SESSION_KEY), after)
+    }
+
+    private fun forgetStored(onlyFor: String?, learnt: String?, stored: String?, after: () -> Unit) {
+        val own = onlyFor ?: learnt
+        if (stored != null && stored != own) {
+            own?.let(saves::endKey)
+            return
+        }
+        saves.wipe {
+            session.delete(SESSIONS)
+            session.delete(SESSION_KEY)
+            session.delete(LOCK_INFO)
+            after()
+        }
+    }
+
+    /**
+     * The key gone, or "Sign in again instead" (D-153), Android's forgetLockedAccount: as [forgetSession] with this
+     * read's key as its own, then the whole session store and the offline copy with its owner; each step tried when one
+     * before it fails. Pending sign-outs stay.
+     */
+    fun forgetAccount(onlyFor: String?, learnt: String?, session: () -> Unit, offline: () -> Unit) = lock.withLock {
+        val stored = this.session.readWords(SESSION_KEY)
+        val own = onlyFor ?: learnt
+        if (stored != null && stored != own) {
+            own?.let(saves::endKey)
+            return@withLock
+        }
+        saves.wipe {
+            try {
+                forgetStored(stored, learnt, stored, session)
+            } finally {
+                try {
+                    this.session.clearStore()
+                } finally {
+                    offline()
+                }
             }
         }
     }
@@ -150,8 +259,8 @@ internal class IosSessionStore(
     private fun holds(token: String): Boolean {
         val key = session.readWords(SESSION_KEY)
         if (key != null) return key == Refusals.tokenKey(token)
-        val raw = keptSessions() ?: return false
-        val open = text.fromStore(raw) ?: return true
+        val raw = keptSessions().takeIf { it.outcome == EntryOutcome.PRESENT }?.entryText ?: return false
+        val open = text.fromStore(SESSIONS, raw) ?: return true
         return runCatching { parseSavedSession(open, host)?.token }.getOrNull() == token
     }
 
@@ -159,8 +268,8 @@ internal class IosSessionStore(
     private fun savedIsFor(token: String): Boolean {
         val key = session.readWords(SESSION_KEY)
         if (key != null) return key == Refusals.tokenKey(token)
-        val raw = keptSessions() ?: return true
-        val open = text.fromStore(raw) ?: return true
+        val raw = keptSessions().takeIf { it.outcome == EntryOutcome.PRESENT }?.entryText ?: return true
+        val open = text.fromStore(SESSIONS, raw) ?: return true
         return runCatching { parseSavedSession(open, host)?.token }.getOrNull()?.let { it == token } ?: true
     }
 

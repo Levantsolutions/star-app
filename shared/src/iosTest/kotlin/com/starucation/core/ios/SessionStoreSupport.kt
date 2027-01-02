@@ -26,7 +26,11 @@ internal class MemorySecureStore : IosSecureStore {
         calls += name
     }
 
-    override fun readWords(entry: String): String? = if (answers) kept[entry] else null
+    override fun readKept(entry: String): EntryRead = when {
+        !answers -> EntryRead(EntryOutcome.UNREADABLE, null)
+        entry in kept -> EntryRead(EntryOutcome.PRESENT, kept.getValue(entry))
+        else -> EntryRead(EntryOutcome.MISSING, null)
+    }
 
     override fun put(entry: String, words: String): Boolean {
         call("put $entry")

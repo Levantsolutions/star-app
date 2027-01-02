@@ -1,18 +1,25 @@
 package com.starucation.core.ios
 
+import com.starucation.core.api.ContractV1
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
+import com.starucation.core.net.HttpRequest
+import com.starucation.core.net.HttpResponse
+import com.starucation.core.net.HttpTransport
+import com.starucation.core.net.NetworkUnavailable
 import com.starucation.core.session.Refusals
 import com.starucation.core.session.SchoolSession
 import com.starucation.core.session.SessionLock
 import com.starucation.core.session.parseSavedSession
 import com.starucation.core.state.MINIMAL_DEMO
 import com.starucation.core.state.RoutedTransport
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -29,13 +36,13 @@ class IosSessionStoreTest {
     private fun run(text: SessionText = SessionText.Clear, files: EncryptedEntries? = null) =
         IosSessionRun(stores::store, files, text = text)
 
-    private fun graph(run: IosSessionRun, transport: RoutedTransport = RoutedTransport()) =
+    private fun graph(run: IosSessionRun, transport: HttpTransport = RoutedTransport()) =
         IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0", transport = { transport }, sessions = run)
 
     /** Seals by marking the text, as I5f2b's will, and opens only while [open]. */
     private class MarkingText(var open: Boolean = true) : SessionText {
-        override fun forStore(s: SchoolSession, text: String) = StoredSession("sealed:$text", sealed = true)
-        override fun fromStore(raw: String): String? = if (open) raw.removePrefix("sealed:") else null
+        override fun forStore(entry: String, s: SchoolSession, text: String) = StoredSession("sealed:$text", sealed = true)
+        override fun fromStore(entry: String, raw: String): String? = if (open) raw.removePrefix("sealed:") else null
     }
 
     @Test
@@ -108,8 +115,8 @@ class IosSessionStoreTest {
         var store: IosSessionStore? = null
         var wipeOnOpen = false
         val text = object : SessionText {
-            override fun forStore(s: SchoolSession, text: String) = StoredSession(text, sealed = false)
-            override fun fromStore(raw: String): String? {
+            override fun forStore(entry: String, s: SchoolSession, text: String) = StoredSession(text, sealed = false)
+            override fun fromStore(entry: String, raw: String): String? {
                 if (wipeOnOpen) {
                     wipeOnOpen = false
                     store?.wipe(forgetLock = {}, offline = {}, files = {})
@@ -174,12 +181,25 @@ class IosSessionStoreTest {
         assertNull(run().store.saved(), "damaged")
         assertTrue(run().store.save(a))
         session.answers = false
-        assertNull(run().store.saved(), "a Keychain that does not answer")
+        // D-400 (ruling d): a Keychain that does not answer is never taken for signed out; the start asks to sign in again
+        assertFailsWith<IosSessionStore.Unavailable>("a Keychain that does not answer") { run().store.saved() }
         session.answers = true
+        assertNotNull(session.kept["sessions"], "nothing is wiped on no answer")
         val expired = demoSession("e", expiresAtMillis = 1L)
         assertTrue(run().store.save(expired))
         assertEquals(expired, run().store.saved(), "as Android's: the start ends an expired session")
-        assertSame(SessionLock.None, graph(run()).sessionLock, "the lock stays None until I5f2b")
+        // D-400: the graph's lock is the process's one, held off (LockChoice.Held) until I5f3: nothing sealed, none locked
+        val held = run()
+        val lock = graph(held).sessionLock
+        assertNotSame(SessionLock.None, lock)
+        // L4: the graph's lock is this run's IosSessionLock, not a stub: a close through the graph is counted by the run's
+        // lock (the graph holds a delegating object, prepareLock wired to prepareLockKey, so the count is checked, not the type)
+        val closed = held.lock.closes
+        lock.closeLock()
+        assertEquals(closed + 1, held.lock.closes)
+        assertEquals(held.lock.closes, lock.closes)
+        assertFalse(lock.sealsSession())
+        assertNull(lock.lockedSession())
     }
 
     @Test
@@ -192,12 +212,23 @@ class IosSessionStoreTest {
 
     @Test
     fun signOutKeepsThePendingTokenWipesAndSendsNothing() {
+        // L5 of R3's review: the app's transport is the held one, so an offline answer below is the switch, never a
+        // switched-on transport that found no network
+        assertSame<Any>(HeldTransport, StarCoreBridge.transport(), "the app's transport is held (D-339)")
         val a = demoSession("a")
-        val transport = RoutedTransport()
+        // The app's own transport, recorded (the #296 race, D-400): the checks follow the platform's part settling
+        val transport = AppTransportRecord()
         val files = RecordingEntries()
         val g = graph(run(files = files), transport)
         g.saveSession(a)
         g.signOut(a)
+        runBlocking { g.awaitSignOutsSettled() }
+        // A guardian's: the device's unregistering (a DELETE, tried again twice when offline: MobileApi's maxRetries),
+        // then the sessions' end (a POST, never repeated)
+        val device = ContractV1.DEVICE_DELETE.path
+        val end = ContractV1.SIGN_OUT.path
+        assertEquals(listOf(device, device, device, end), transport.attempts.map { it.first.substringAfter(ApiHost.production.origin) })
+        assertTrue(transport.attempts.all { it.second is NetworkUnavailable }, "each refused by the held switch (D-339)")
         assertNull(session.kept["sessions"])
         assertEquals(1, files.clears, "the offline copy goes with the account")
         assertEquals(listOf(a.token), run().store.pendingTokens(), "kept for the platform's part (D-030)")
@@ -229,6 +260,7 @@ class IosSessionStoreTest {
         first.saveSession(a)
         assertEquals(a, second.savedSession())
         second.signOut(a)
+        runBlocking { second.awaitSignOutsSettled() }
         assertNull(first.savedSession())
         first.saveSession(a)
         assertNull(session.kept["sessions"], "one generation: the other window's sign-out ends this window's saves")
@@ -265,5 +297,21 @@ class IosSessionStoreTest {
         g.saveSession(demoSession("a"))
         assertNull(g.savedSession())
         assertNotNull(g.secureStore("session"))
+    }
+}
+
+/**
+ * The app's own transport, StarCoreBridge.transport() (HeldTransport while IOS_REQUESTS_ALLOWED is false, D-339),
+ * recorded: every attempt with what it threw, and in [sent] only a request an answer came back for, so a request sent.
+ */
+private class AppTransportRecord : HttpTransport {
+    private val app = StarCoreBridge.transport()
+    val attempts = mutableListOf<Pair<String, Throwable?>>()
+    val sent = mutableListOf<String>()
+
+    override suspend fun execute(request: HttpRequest): HttpResponse {
+        val answer = runCatching { app.execute(request) }
+        attempts += request.url to answer.exceptionOrNull()
+        return answer.getOrThrow().also { sent += request.url }
     }
 }
