@@ -14,9 +14,9 @@ import kotlin.test.assertEquals
 
 /**
  * I10b (D-373, the liaison's ruling 2): each demo school's capability answer gives its locale tag, the platform's own
- * demo file's, so the demo timetable's week starts as that school's (Android's weekStartOf, unchanged): Sunday at the
- * Vancouver school (en-CA), Monday at the Paris one (en-IE), Saturday at the Qatar one (en-AE). Before, the demo gave
- * none and the week followed the phone.
+ * demo file's, so the demo timetable's week starts as that school's by the app's CLDR 49 table: Sunday at the Vancouver
+ * school (en-CA), Monday at the Paris one (en-IE) and Monday at the Qatar one (en-AE: CLDR 49 puts the Emirates on
+ * Monday; G13 attempt 2 on #300, before Saturday by JDK 21). Before the demo gave a tag, the week followed the phone.
  */
 class DemoWeekStartTest {
     private val data: DemoDataset by lazy {
@@ -36,7 +36,7 @@ class DemoWeekStartTest {
 
     @Test
     fun eachDemoSchoolsWeekStartsAsItsCountrysDoes() {
-        val expected = mapOf("river-guardian" to ("en-CA" to 7), "lycee-guardian" to ("en-IE" to 1), "arabic-guardian" to ("en-AE" to 6))
+        val expected = mapOf("river-guardian" to ("en-CA" to 7), "lycee-guardian" to ("en-IE" to 1), "arabic-guardian" to ("en-AE" to 1))
         for ((persona, want) in expected) {
             val tag = localeOf(persona)
             assertEquals(want.first, tag, persona)

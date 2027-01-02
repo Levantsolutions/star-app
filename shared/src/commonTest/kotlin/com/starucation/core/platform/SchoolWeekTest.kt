@@ -50,8 +50,17 @@ class SchoolWeekTest {
     @Test
     fun egyptStartsOnSaturday() = weekOf(mapOf("ar-EG" to 6))
 
+    /**
+     * G13 attempt 2 on #300: the Emirates start on Monday in CLDR 49.0 (ICU4J 79.1, region AE), where JDK 21 read
+     * Saturday (and iOS 18.5's Foundation read not Saturday, run 53272194326; its exact value not read). Before: ar-AE 6,
+     * en-AE 6. After: 1 and 1, by the pinned table, not by the run.
+     */
     @Test
-    fun theEmiratesStartOnSaturday() = weekOf(mapOf("ar-AE" to 6, "en-AE" to 6))
+    fun theEmiratesStartOnMonday() = weekOf(mapOf("ar-AE" to 1, "en-AE" to 1))
+
+    /** G13 attempt 2 on #300: Iceland starts on Sunday in CLDR 49.0 (ICU4J 79.1, region IS), where JDK 21 reads Monday. */
+    @Test
+    fun icelandStartsOnSunday() = weekOf(mapOf("is-IS" to 7, "en-IS" to 7))
 
     /**
      * The liaison's ruling 4 on G13 attempt 2: the table is pinned here, entry by entry, on the JVM and the simulator
