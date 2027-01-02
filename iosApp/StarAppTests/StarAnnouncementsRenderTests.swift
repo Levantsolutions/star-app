@@ -36,6 +36,7 @@ final class StarAnnouncementsRenderTests: XCTestCase {
     func testDrawTheAnnouncements() async throws {
         let language = arabic ? "ar" : "en"
         var drawn: [Bool: [Data]] = [:]
+        var looks: [String: [Data]] = [:]
         for persona in ["river-guardian", "arabic-guardian"] {
             let core = try makeApp()
             defer { core.close() }
@@ -60,7 +61,9 @@ final class StarAnnouncementsRenderTests: XCTestCase {
                 // The cards drew under the title (points 140 to 700 of 1400): a screen of its title alone is flat canvas there.
                 XCTAssertTrue(try StarScreenPicture.drewSomething(image, top: 0.1, bottom: 0.5),
                               "\(persona): the cards drew nothing, dark \(isDark)")
-                drawn[isDark, default: []].append(try XCTUnwrap(image.pngData()))
+                let picture: Data = try XCTUnwrap(image.pngData())
+                drawn[isDark, default: []].append(picture)
+                looks[persona, default: []].append(picture)
                 let attachment = XCTAttachment(image: image)
                 attachment.name = "announcements_\(persona)_\(isDark ? "dark" : "light")_\(language)"
                 attachment.lifetime = .keepAlways
@@ -70,6 +73,11 @@ final class StarAnnouncementsRenderTests: XCTestCase {
         // The two schools' lists are different words in different directions: a blank drawing would make them one.
         for (isDark, pictures) in drawn {
             XCTAssertEqual(2, Set(pictures).count, "the two schools drew the same announcements, dark \(isDark)")
+        }
+        // Light and dark are two looks of one screen: the same picture in both would mean the scheme did not reach it.
+        for (persona, pair) in looks {
+            XCTAssertEqual(2, pair.count, persona)
+            XCTAssertNotEqual(pair[0], pair[1], "\(persona): light and dark drew the same announcements")
         }
     }
 
