@@ -68,8 +68,12 @@ class IosApp(
 
     fun screenKind(): ScreenKind = model.screen.value.kind()
 
-    /** The onboarding page showing, or null on any other screen (I8b2a, D-354): the pages that send nothing. */
-    fun onboarding(): OnboardingFrame? = onboardingFrame(model.screen.value, model.demoEnabled, appVersion)
+    /**
+     * The onboarding page showing, or null on any other screen (I8b2a, D-354; D-356): Welcome offers Sign in only while
+     * requests may be sent.
+     */
+    fun onboarding(): OnboardingFrame? =
+        onboardingFrame(model.screen.value, model.demoEnabled, appVersion, signInOffered = requestsAllowed())
 
     /**
      * The demo's shell for the Demo screen now, or null on any other screen (I9b2b, D-348): a new one for each role

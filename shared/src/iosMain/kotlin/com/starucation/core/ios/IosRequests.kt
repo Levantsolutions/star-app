@@ -13,6 +13,12 @@ import com.starucation.core.net.NetworkUnavailable
 const val IOS_REQUESTS_ALLOWED = false
 
 /**
+ * The switch as the app may read it (D-356): whether Welcome offers Sign in. The constant never leaves this file, and
+ * this is its one reader besides [StarCoreBridge.transport].
+ */
+fun requestsAllowed(): Boolean = IOS_REQUESTS_ALLOWED
+
+/**
  * The transport while requests are held (D-339): it opens nothing and sends nothing, and answers every request as no
  * network, which MobileApi maps to ApiError.Offline. No screen reaches a send while the switch is off, so this is a
  * backstop nobody sees.

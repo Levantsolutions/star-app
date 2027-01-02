@@ -12,18 +12,26 @@ struct StarOnboardingView: View {
     let onDemo: () -> Void
     let onBackToSignIn: () -> Void
     let onBackToWelcome: () -> Void
+    /// D-356: Welcome's Sign in (only while requests may be sent), Sign in's submit and the two-step code's.
+    let onSignIn: () -> Void
+    let onSubmitSignIn: (String, String) -> Void
+    let onSubmitCode: (String) -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
     @Environment(\.starTheme) private var chosenTheme
 
     /// Explicit, so the shell's file and the tests can build it (memberwise labels are this file's alone, D-341).
     init(showing: OnboardingFrame, shown: StarLanguage?, onDemo: @escaping () -> Void,
-         onBackToSignIn: @escaping () -> Void, onBackToWelcome: @escaping () -> Void) {
+         onBackToSignIn: @escaping () -> Void, onBackToWelcome: @escaping () -> Void, onSignIn: @escaping () -> Void,
+         onSubmitSignIn: @escaping (String, String) -> Void, onSubmitCode: @escaping (String) -> Void) {
         self.shownPage = showing
         self.shown = shown
         self.onDemo = onDemo
         self.onBackToSignIn = onBackToSignIn
         self.onBackToWelcome = onBackToWelcome
+        self.onSignIn = onSignIn
+        self.onSubmitSignIn = onSubmitSignIn
+        self.onSubmitCode = onSubmitCode
     }
 
     var body: some View {
@@ -36,7 +44,11 @@ struct StarOnboardingView: View {
         VStack(alignment: .leading, spacing: StarSpace.lg) {
             if let signing = onboard.signInParts {
                 // D-355: Sign in, its own page inside the same form (Back to Welcome, the title)
-                StarSignInPage(showing: signing, shown: words)
+                StarSignInPage(showing: signing, shown: words, onSubmit: onSubmitSignIn)
+            }
+            if let coding = onboard.twoStepParts {
+                // D-356: the two-step page, its own page inside the same form (Back starts again at Sign in)
+                StarTwoStepPage(showing: coding, lead: onboard.pageBody, shown: words, onSubmit: onSubmitCode)
             }
             if isWelcome {
                 StarBrandLockup()
@@ -48,7 +60,7 @@ struct StarOnboardingView: View {
                 StarPrimaryButton(saying: StarWords.phrase(StarWordKey.startAgainWords, shown: words), amber: false) {
                     onBackToSignIn()
                 }
-            } else if onboard.signInParts == nil {
+            } else if onboard.signInParts == nil && onboard.twoStepParts == nil {
                 StarText(words: StarOnboardingView.say(onboard.pageBody, words, region), which: StarTextRole.bodyLarge,
                          paint: colors.ink, look: look)
                 if onboard.backToSignIn {
@@ -56,6 +68,9 @@ struct StarOnboardingView: View {
                         onBackToSignIn()
                     }
                 }
+            }
+            if onboard.offersSignIn {
+                StarWelcomeSignIn(shown: words, onSignIn: onSignIn)
             }
             if onboard.offersDemo {
                 StarSecondaryButton(saying: StarWords.phrase(StarWordKey.welcomeExploreDemo, shown: words)) {
@@ -69,7 +84,8 @@ struct StarOnboardingView: View {
         }
         .modifier(StarFormScreen(titled: StarOnboardingView.say(onboard.pageTitle, words, region),
                                  backSaying: StarWords.phrase(StarWordKey.cdBack, shown: words),
-                                 whenBack: onboard.backToWelcome ? onBackToWelcome : nil))
+                                 whenBack: onboard.backToWelcome ? onBackToWelcome
+                                     : (onboard.twoStepParts == nil ? nil : onBackToSignIn)))
     }
 
     /// A frame's words in the shown language, through the one catalogue reader.
