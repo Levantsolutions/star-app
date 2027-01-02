@@ -318,8 +318,12 @@ class AppGraph internal constructor(
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         // Only while the store still holds it (review F5): a whole-store wipe inside this read is never written back.
-        if (session != null) accountLock.withLock { if (claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession) }
-        sessionLock.savedSealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true
+        // The sealed flag is read and set with the store under the account lock, as every save sets it (D-403): a save
+        // that lands while this start reads is never undone by what the read saw before it.
+        accountLock.withLock {
+            if (session != null && claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession)
+            sessionLock.savedSealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true
+        }
         return session
     }
 
