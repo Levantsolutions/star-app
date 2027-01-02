@@ -12,11 +12,13 @@ final class StarOnboardingRenderTests: XCTestCase {
     private var arabic: Bool { (ProcessInfo.processInfo.environment["STAR_EXPECTED_LANGUAGE"] ?? "en") == "ar" }
 
     private func frame(_ screen: Screen, demo: Bool = true) throws -> OnboardingFrame {
-        try XCTUnwrap(OnboardingFrameKt.onboardingFrame(screen: screen, demoEnabled: demo, appVersion: "0.1.0"))
+        try XCTUnwrap(OnboardingFrameKt.onboardingFrame(screen: screen, demoEnabled: demo, appVersion: "0.1.0",
+                                                      signInOffered: false))
     }
 
     private func page(_ shown: OnboardingFrame) -> StarOnboardingView {
-        StarOnboardingView(showing: shown, shown: nil, onDemo: {}, onBackToSignIn: {}, onBackToWelcome: {})
+        StarOnboardingView(showing: shown, shown: nil, onDemo: {}, onBackToSignIn: {}, onBackToWelcome: {}, onSignIn: {},
+                           onSubmitSignIn: { _, _ in }, onSubmitCode: { _ in })
     }
 
     private var refusals: [Refusal] {
@@ -31,7 +33,7 @@ final class StarOnboardingRenderTests: XCTestCase {
         XCTAssertTrue(try frame(ScreenWelcome.shared).offersDemo)
         XCTAssertFalse(try frame(ScreenWelcome.shared, demo: false).offersDemo)
         XCTAssertNil(OnboardingFrameKt.onboardingFrame(screen: ScreenNewPassword(rejected: nil, busy: false, problem: nil),
-                                                       demoEnabled: true, appVersion: "0.1.0"))
+                                                       demoEnabled: true, appVersion: "0.1.0", signInOffered: false))
         var titles: Set<String> = []
         for refusal in refusals {
             let shown: OnboardingFrame = try frame(ScreenRefused(refusal: refusal))
@@ -98,6 +100,52 @@ final class StarOnboardingRenderTests: XCTestCase {
         XCTAssertEqual(["sign_in_wrong"], wrong.errors.map { $0.stringName })
         XCTAssertTrue(wrong.busy)
         XCTAssertNotNil(wrong.againNotice)
+    }
+
+    /// D-356: Welcome with Sign in, drawn through the frame's input (the build's switch is off, so the app shows none).
+    func testDrawWelcomeWithSignIn() throws {
+        let offered: OnboardingFrame = try XCTUnwrap(OnboardingFrameKt.onboardingFrame(screen: ScreenWelcome.shared, demoEnabled: true,
+                                                                                        appVersion: "0.1.0", signInOffered: true))
+        XCTAssertTrue(offered.offersSignIn)
+        XCTAssertFalse(try frame(ScreenWelcome.shared).offersSignIn)
+        try draw("welcome_sign_in", offered)
+    }
+
+    /// D-356: the two-step page, plain and after a wrong code with two attempts left and a problem.
+    func testDrawTheTwoStepPage() throws {
+        try draw("two_step", try frame(ScreenTwoStep(attemptsLeft: 3, wrong: false, busy: false, problem: nil)))
+        try draw("two_step_wrong", try frame(ScreenTwoStep(attemptsLeft: 2, wrong: true, busy: false, problem: ApiErrorOffline.shared)))
+    }
+
+    /// R2's L1 on #297: a line break, a tab or a space alone leaves Sign in and Continue not ready, through the bridge's
+    /// filledIn (Android's isNotBlank), the check both ready lines use.
+    func testBlanksAloneAreNotFilledIn() {
+        for blank in ["", " ", "\n", "\t", " \n\t ", "\u{00A0}"] {
+            XCTAssertFalse(OnboardingFrameKt.filledIn(typed: blank), blank.debugDescription)
+        }
+        XCTAssertTrue(OnboardingFrameKt.filledIn(typed: "\na"))
+    }
+
+    /// D-356: each cap holds at its length and refuses one more, counted as Android counts (UTF-16), not as Swift's
+    /// characters, so an emoji is two.
+    func testTheCapsAreTheCoresCount() {
+        for most in [254, 256, 64] {
+            XCTAssertTrue(OnboardingFrameKt.withinCap(typed: String(repeating: "a", count: most), most: Int32(most)))
+            XCTAssertFalse(OnboardingFrameKt.withinCap(typed: String(repeating: "a", count: most + 1), most: Int32(most)))
+        }
+        XCTAssertFalse(OnboardingFrameKt.withinCap(typed: "\u{1F600}", most: 1))
+        XCTAssertEqual("ab", OnboardingFrameKt.typedUpTo(typed: "abc", most: 2))
+    }
+
+    /// D-356: the wrong code's words count the attempts left, with Western digits, in the run language.
+    func testTheWrongCodeCountsTheAttemptsLeft() throws {
+        let parts: TwoStepParts = try XCTUnwrap(try frame(ScreenTwoStep(attemptsLeft: 2, wrong: true, busy: false, problem: nil))
+            .twoStepParts)
+        let said: String = StarWords.resolve(try XCTUnwrap(parts.wrongCode), shown: nil,
+                                             place: Locale(identifier: arabic ? "ar" : "en"))
+        XCTAssertFalse(said.isEmpty)
+        XCTAssertTrue(said.contains("2") || arabic, said)  // Arabic's dual form names no digit
+        XCTAssertFalse(said.contains("\u{0662}"), said)
     }
 
     func testDrawUpdateRequired() throws {

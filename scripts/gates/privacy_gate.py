@@ -1478,6 +1478,8 @@ SWIFT_ALLOWED_API = frozenset({
     # D-372: Announcements (I10a), the shared core's frame and the shell's two readings
     "AnnouncementLine", "AnnouncementsFrame", "announcements", "byLine", "cards", "keptIsRefusal", "keptProblem",
     "keptRetries", "keptTime", "pinned", "refreshAnnouncements", "titleText",
+    # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "OnboardingFrameKt", "TwoStepParts", "busy", "filledIn", "most", "offersSignIn", "twoStepParts", "typedUpTo", "withinCap", "wrongCode",
     # D-355: Sign in, drawn and inert (I8b2b)
     "SignInParts", "againNotice", "element", "errors", "signInParts",
     # D-354: the onboarding pages that send nothing (I8b2a)
@@ -1650,6 +1652,10 @@ SWIFT_STYLE_NAMES_ELSEWHERE = {
 # The name passes only where that text starts; any other use of it, in that file or another, fails.
 SWIFT_EXACT_TEXT_NAMES = {
     ("iosApp/StarApp/StarAppearance.swift", "get", "get { self[StarThemeKey.self] }"),
+    # D-356: the root's three model calls, each in its one exact text (manifest_gate's IOS_ONBOARDING_ROOT_SENDS)
+    ("iosApp/StarApp/ShellView.swift", "chooseSignIn", "chooseSignIn()"),
+    ("iosApp/StarApp/ShellView.swift", "signIn", "signIn(id: entered, password: word)"),
+    ("iosApp/StarApp/ShellView.swift", "submitCode", "submitCode(code: digits)"),
 }
 SWIFT_TOKEN_FILE = "iosApp/StarApp/StarTokens.swift"
 # D-321's cover, pinned whole in ShellView.swift (manifest_gate.IOS_COVER), draws the wordmark in the system's large
@@ -1848,6 +1854,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 SWIFT_APP_TYPES = frozenset({
     # D-372: Announcements (I10a) and the kit's loading block
     "StarAnnouncements", "StarAnnouncementsView", "StarLoadingBlock",
+    # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "StarTwoStepPage", "StarWelcomeSignIn",
     # D-355: Sign in, drawn and inert (I8b2b)
     "StarSignInPage",
     # D-338: the session's Keychain seam (I8b1)
@@ -1877,9 +1885,13 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarAnnouncementsView": frozenset({"body", "chosenTheme", "region", "scheme", "shell", "shown", "tick",}),  # D-372: Announcements (I10a)
     "StarAnnouncements": frozenset({"card", "keptWords", "listPart",}),  # D-372: Announcements (I10a)
     "StarLoadingBlock": frozenset({"body", "look", "rows",}),  # D-372: the kit's loading block (I10a)
-    "StarSignInPage": frozenset({"account", "body", "parts", "region", "secret", "shown",}),  # D-355: Sign in, drawn and inert (I8b2b)
+    "StarWelcomeSignIn": frozenset({"body", "onSignIn", "shown",}),  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "StarTwoStepPage": frozenset({"body", "chosenTheme", "code", "lead", "parts", "recovery", "region", "scheme", "shown", "whenSent",}),  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "StarSignInPage": frozenset({"whenSent",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+        "account", "body", "parts", "region", "secret", "shown",}),  # D-355: Sign in, drawn and inert (I8b2b)
     "StarWelcomePicture": frozenset({"across", "body",}),  # D-354: the onboarding pages that send nothing (I8b2a)
-    "StarOnboardingView": frozenset({"body", "chosenTheme", "onBackToSignIn", "onBackToWelcome", "onDemo", "region", "say", "scheme", "shown", "shownPage",}),  # D-354: the onboarding pages that send nothing (I8b2a)
+    "StarOnboardingView": frozenset({"onSignIn", "onSubmitCode", "onSubmitSignIn",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+        "body", "chosenTheme", "onBackToSignIn", "onBackToWelcome", "onDemo", "region", "say", "scheme", "shown", "shownPage",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarFormScreen": frozenset({"backWords", "body", "chosenTheme", "onBack", "region", "scheme", "title",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarBrandLockup": frozenset({"body", "chosenTheme", "region", "scheme",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarAppearanceContent": frozenset({"body", "chosenTheme", "hold", "region", "scheme", "shown", "sizeKey",}),  # D-353: the Appearance sheet (I9c2b)
@@ -2059,7 +2071,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"announcementsNone", "announcementsPinned", "familyPageMissing", "keptNote", "moduleAnnouncements", "moduleScreenPending",  # D-372: Announcements (I10a)
+    "StarWordKey": frozenset({"twoStepBody", "twoStepCodeLabel", "twoStepRecoveryLabel", "twoStepUseAuthenticator", "twoStepUseRecovery", "twoStepVerify",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+        "announcementsNone", "announcementsPinned", "familyPageMissing", "keptNote", "moduleAnnouncements", "moduleScreenPending",  # D-372: Announcements (I10a)
         "poweredBy", "signInAgainBody", "signInAgainTitle", "signInButton", "signInCheckDetails", "signInEmailLabel", "signInHidePassword", "signInPasswordLabel", "signInShowPassword", "signInTitle", "signInWrong",  # D-355: Sign in, drawn and inert (I8b2b)
         "refusalClosedBody", "refusalClosedTitle", "refusalPasswordBody", "refusalPasswordTitle", "refusalPlatformBody", "refusalPlatformTitle", "refusalStudentBody", "refusalStudentTitle", "refusalTwoStepBody", "refusalTwoStepTitle", "refusalUnknownBody", "refusalUnknownTitle", "startAgainWords", "twoStepEnded", "twoStepTitle", "updateRequiredBody", "updateRequiredTitle", "versionLine", "welcomeBody", "welcomeExploreDemo", "welcomeTitle",  # D-354: the onboarding pages that send nothing (I8b2a)
         "appearance", "appearancePreview", "appearancePreviewText", "appearanceTheme", "coloursDark", "coloursLight", "coloursMode", "coloursSystem", "displayDefault", "displayExtraLarge", "displayLarge", "displaySize", "displaySizeNote", "displaySmall", "moduleHomework", "themeClassic", "themeGraphite", "themeOcean", "themePlum",  # D-353: the Appearance sheet (I9c2b)
@@ -2088,6 +2101,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
 SWIFT_APP_LOCALS = frozenset({
     # D-372: Announcements (I10a)
     "loadedAt", "shownTab", "time",
+    # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "coding", "entered", "lead", "miss", "onSignIn", "onSubmit", "onSubmitCode", "onSubmitSignIn", "word",
     # D-355: Sign in, drawn and inert (I8b2b)
     "hideSaying", "ready", "showSaying", "signing", "topNotice",
     # D-354: the onboarding pages that send nothing (I8b2a)

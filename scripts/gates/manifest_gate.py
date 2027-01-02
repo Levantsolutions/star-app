@@ -1830,7 +1830,8 @@ def ios_appearance_problems(files: dict) -> list:
 # I8b2a (D-354, the liaison's rulings): the onboarding pages send nothing. No app file calls the model's sending steps
 # before the sign-in switch (I8b1a) exists and I8b2b wires them; the onboarding files hold no field and name no store,
 # so no typed text is kept anywhere; and the root's onboarding page takes exactly its three screen changes.
-IOS_ONBOARDING_FILES = ("iosApp/StarApp/StarOnboarding.swift", "iosApp/StarApp/StarFormScreen.swift")
+IOS_ONBOARDING_FILES = ("iosApp/StarApp/StarOnboarding.swift", "iosApp/StarApp/StarFormScreen.swift",
+                        "iosApp/StarApp/StarWelcomeSignIn.swift")
 # the name in any form, a call, a method reference or a key path (R2's M1 on #295, D-355: the frame's parts are
 # `signInParts`, so no app name is a send's)
 IOS_ONBOARDING_SENDS = re.compile(r"\.\s*`?(chooseSignIn|signIn|submitCode|setUpTwoStep|submitNewPassword)`?\b")
@@ -1838,19 +1839,58 @@ IOS_ONBOARDING_SENDS = re.compile(r"\.\s*`?(chooseSignIn|signIn|submitCode|setUp
 # function; there the name in any form fails (a call, `model::name`, a wrapper, `with(model) { name(...) }`)
 IOS_KOTLIN_MAIN = "shared/src/iosMain/"
 IOS_KOTLIN_SENDS = re.compile(r"(?<![\w$])`?(chooseSignIn|signIn|submitCode|setUpTwoStep|submitNewPassword)`?(?![\w$])")
+# D-356 (R2's note on #295, the liaison's ruling 4): the primary guard: MobileApi and its `api()` appear in iosMain only
+# at IosAppGraph's pinned texts; and MobileApi's and AccountSecurity's send names that no iosMain text shares, as a call
+# or a reference (`me`, `signOut`, `confirm`, `markRead` and the like collide with the session's and the shell's own)
+IOS_GRAPH_API_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt"
+IOS_GRAPH_API_ALLOWED = (
+    "import com.starucation.core.api.MobileApi",
+    "override fun api(): MobileApi = MobileApi(sharedTransport, host, appVersion, delay = { delay(it) }, "
+    "platform = DevicePlatform.IOS)",
+    # #296 (D-338): the platform's part of sign-out, over the held transport
+    "unregisterDevice = { token -> api().unregisterDevice(token) }",
+    "endSessions = { token -> api().signOut(token) }",
+)
+IOS_KOTLIN_API = re.compile(r"(?<![\w$])`?MobileApi`?(?![\w$])|(?<![\w$])`?api`?\s*\(|::\s*`?api`?(?![\w$])")
+IOS_KOTLIN_API_SENDS = re.compile(r"(?:\.\s*`?(secondStep|stepUp|enrol|changeTemporaryPassword|changePassword|"
+                                  r"newRecoveryCodes|registerDevice|unregisterDevice)`?\s*\(|::\s*`?(secondStep|stepUp|"
+                                  r"enrol|changeTemporaryPassword|changePassword|newRecoveryCodes|registerDevice|"
+                                  r"unregisterDevice)`?(?![\w$]))")
 IOS_ONBOARDING_KEEPS = re.compile(r"(?<![\w.])(StarTextField|StarSecretEntry|TextField|SecureField|TextEditor|StarSecureStore|"
                                   r"StarStoreName|StarStoreEntry|UserDefaults|AppStorage|SceneStorage|SecItem\w*)\b")
 # D-355: Sign in's file holds its two fields' text in the view's memory alone, as pinned, names no store, and its
 # button stays inert until I8b2b wires it after the sign-in switch (I8b1a).
 IOS_SIGN_IN_FILE = "iosApp/StarApp/StarSignIn.swift"
 IOS_SIGN_IN_STATE = ('@State private var account = ""', '@State private var secret = ""')
-IOS_SIGN_IN_INERT = 'StarPrimaryButton(saying: StarWords.phrase(StarWordKey.signInButton, shown: words), amber: false, ready: false) {}'
+IOS_SIGN_IN_READY = ("StarPrimaryButton(saying: StarWords.phrase(StarWordKey.signInButton, shown: words), amber: false, "
+                     "ready: !given.busy && OnboardingFrameKt.filledIn(typed: entered) && !word.isEmpty "
+                     "&& OnboardingFrameKt.withinCap(typed: entered, most: 254) "
+                     "&& OnboardingFrameKt.withinCap(typed: word, most: 256)) { "
+                     "whenSent(OnboardingFrameKt.typedUpTo(typed: entered, most: 254), "
+                     "OnboardingFrameKt.typedUpTo(typed: word, most: 256)) }")
+# D-356: the two-step page holds its code and its recovery toggle in its own memory, keeps nothing, and its one button
+# sends the code cut at Android's 64 characters through its closure alone
+# D-356 (the liaison's ruling 1): Welcome's Sign in is drawn only where the frame, from the bridge's switch read, offers
+# it; no app Swift builds a frame or chooses the offer itself
+IOS_WELCOME_SIGN_IN = "if onboard.offersSignIn { StarWelcomeSignIn(shown: words, onSignIn: onSignIn) }"
+IOS_FRAME_MADE = re.compile(r"(?<![\w$])(OnboardingFrame\s*\(|OnboardingFrameKt\s*\.\s*onboardingFrame|signInOffered)")
+IOS_TWO_STEP_FILE = "iosApp/StarApp/StarTwoStep.swift"
+IOS_TWO_STEP_STATE = ('@State private var code = ""', '@State private var recovery = false')
+IOS_TWO_STEP_READY = ("StarPrimaryButton(saying: StarWords.phrase(StarWordKey.twoStepVerify, shown: words), amber: false, "
+                      "ready: !given.busy && OnboardingFrameKt.filledIn(typed: digits) "
+                      "&& OnboardingFrameKt.withinCap(typed: digits, most: 64)) { "
+                      "whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 64)) }")
 IOS_SIGN_IN_STORES = re.compile(r"(?<![\w.])(StarSecureStore|StarStoreName|StarStoreEntry|UserDefaults|AppStorage|SceneStorage|"
                                 r"SecItem\w*|FileManager|NSKeyedArchiver|UIPasteboard)\b")
+# D-356: the three model calls the root may make, each once, as pinned; setUpTwoStep and submitNewPassword wait for D-357
+IOS_ONBOARDING_ROOT_SENDS = ("core.model.chooseSignIn()", "core.model.signIn(id: entered, password: word)",
+                             "core.model.submitCode(code: digits)")
 IOS_ONBOARDING_ROOT = (
     "} else if let showing = held.app.onboarding() { let core: IosApp = held.app "
     "StarOnboardingView(showing: showing, shown: talk.picked, onDemo: { core.model.openDemo(schoolId: nil) }, "
-    "onBackToSignIn: { core.model.startAgain() }, onBackToWelcome: { core.model.backToWelcome() }) } else {"
+    "onBackToSignIn: { core.model.startAgain() }, onBackToWelcome: { core.model.backToWelcome() }, onSignIn: { "
+    "core.model.chooseSignIn() }, onSubmitSignIn: { entered, word in core.model.signIn(id: entered, password: word) }, "
+    "onSubmitCode: { digits in core.model.submitCode(code: digits) }) } else {"
 )
 
 
@@ -1863,19 +1903,47 @@ def ios_onboarding_problems(files: dict) -> list:
         if text is None:
             continue
         if name.startswith(IOS_KOTLIN_MAIN) and name.endswith(".kt"):
-            for m in IOS_KOTLIN_SENDS.finditer(_swift_collapsed(text)):
+            kotlin = _swift_collapsed(text)
+            for m in IOS_KOTLIN_SENDS.finditer(kotlin):
                 out.append(f"{name}: names the model's {m.group(1)}, which sends; no iOS Kotlin reaches a send before "
                            f"I8b2b's wiring step (D-356; R2's L1 on #295, D-355)")
+            if name == IOS_GRAPH_API_FILE:
+                for allowed in IOS_GRAPH_API_ALLOWED:
+                    if kotlin.count(allowed) > 1:
+                        out.append(f"{name}: holds a pinned MobileApi text more than once (D-356)")
+                    kotlin = kotlin.replace(allowed, " ")
+            for m in IOS_KOTLIN_API.finditer(kotlin):
+                out.append(f"{name}: names MobileApi or its api() outside IosAppGraph's pinned texts; no iOS Kotlin "
+                           f"builds or reaches the API elsewhere (D-356)")
+            for m in IOS_KOTLIN_API_SENDS.finditer(kotlin):
+                out.append(f"{name}: names MobileApi's {m.group(1) or m.group(2)}, which sends (D-356)")
             continue
         if not name.startswith("iosApp/StarApp/") or not name.endswith(".swift"):
             continue
         code = _swift_collapsed(text)
-        for m in IOS_ONBOARDING_SENDS.finditer(code):
-            out.append(f"{name}: calls the model's {m.group(1)}, which sends; no screen wires a send before the sign-in "
-                       f"switch (I8b1a) and I8b2b (D-354)")
+        scanned = code
+        if name == IOS_COVER_FILE:
+            for allowed in IOS_ONBOARDING_ROOT_SENDS:
+                if scanned.count(allowed) != 1:
+                    out.append(f"{name}: the root makes its pinned model call {allowed} once, in the onboarding branch (D-356)")
+                scanned = scanned.replace(allowed, " ", 1)
+        for m in IOS_ONBOARDING_SENDS.finditer(scanned):
+            out.append(f"{name}: calls the model's {m.group(1)}, which sends; a send is the root's pinned call alone "
+                       f"(D-354, D-356)")
         if name in IOS_ONBOARDING_FILES:
             for m in IOS_ONBOARDING_KEEPS.finditer(code):
                 out.append(f"{name}: names {m.group(1)}; an onboarding page holds no field and keeps nothing (D-354)")
+    pages = _swift_collapsed(files.get("iosApp/StarApp/StarOnboarding.swift") or "")
+    named = sum(_swift_collapsed(t or "").count("StarWelcomeSignIn") for n, t in files.items()
+                if n.startswith("iosApp/StarApp/") and n.endswith(".swift") and n != "iosApp/StarApp/StarWelcomeSignIn.swift")
+    if pages.count(IOS_WELCOME_SIGN_IN) != 1 or named != 1:
+        out.append("iosApp/StarApp/StarOnboarding.swift: Welcome's Sign in is drawn once, where the frame offers it, as "
+                   "pinned (D-356)")
+    for name, text in sorted(files.items()):
+        if text is not None and name.startswith("iosApp/StarApp/") and name.endswith(".swift"):
+            for m in IOS_FRAME_MADE.finditer(_swift_collapsed(text)):
+                out.append(f"{name}: names {m.group(1).split('(')[0].strip()}; the onboarding frame comes from the bridge "
+                           f"alone, so no app file offers Sign in itself (D-356)")
     sign_in = files.get(IOS_SIGN_IN_FILE)
     if sign_in is None:
         out.append(f"{IOS_SIGN_IN_FILE}: missing; Sign in is drawn there (D-355)")
@@ -1887,8 +1955,23 @@ def ios_onboarding_problems(files: dict) -> list:
                        f"pinned (D-355)")
         for m in IOS_SIGN_IN_STORES.finditer(code):
             out.append(f"{IOS_SIGN_IN_FILE}: names {m.group(1)}; Sign in keeps nothing it is typed (D-355)")
-        if code.count(IOS_SIGN_IN_INERT) != 1 or code.count("StarPrimaryButton") != 1:
-            out.append(f"{IOS_SIGN_IN_FILE}: Sign in's button stays inert until I8b2b wires it, as pinned (D-355)")
+        if code.count(IOS_SIGN_IN_READY) != 1 or code.count("StarPrimaryButton") != 1 or code.count("whenSent(") != 1:
+            out.append(f"{IOS_SIGN_IN_FILE}: Sign in's one button sends the capped email and password through its closure "
+                       f"alone, as pinned (D-356)")
+    two = files.get(IOS_TWO_STEP_FILE)
+    if two is None:
+        out.append(f"{IOS_TWO_STEP_FILE}: missing; the two-step page is drawn there (D-356)")
+    else:
+        code = _swift_collapsed(two)
+        states = re.findall(r"@\w*State\b[^\n]*|@Binding\b[^\n]*|@\w*Storage\b[^\n]*", two)
+        if sorted(x.strip() for x in states) != sorted(IOS_TWO_STEP_STATE):
+            out.append(f"{IOS_TWO_STEP_FILE}: the two-step page holds the code and its toggle in its two @State values "
+                       f"alone, as pinned (D-356)")
+        for m in IOS_SIGN_IN_STORES.finditer(code):
+            out.append(f"{IOS_TWO_STEP_FILE}: names {m.group(1)}; the two-step page keeps nothing it is typed (D-356)")
+        if code.count(IOS_TWO_STEP_READY) != 1 or code.count("StarPrimaryButton") != 1 or code.count("whenSent(") != 1:
+            out.append(f"{IOS_TWO_STEP_FILE}: the two-step page's one button sends the capped code through its closure "
+                       f"alone, as pinned (D-356)")
     for name in IOS_ONBOARDING_FILES:
         if files.get(name) is None:
             out.append(f"{name}: missing; the onboarding pages are drawn there (D-354)")
@@ -2296,6 +2379,10 @@ def ios_session_store_problems(files: dict) -> list:
 IOS_REQUESTS_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosRequests.kt"
 IOS_BRIDGE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
 IOS_REQUESTS_OFF = "const val IOS_REQUESTS_ALLOWED = false"
+# D-356 (the liaison's ruling 3): the switch's one other reader, in its own file, and that reader's one use, pinned
+IOS_REQUESTS_READER = "fun requestsAllowed(): Boolean = IOS_REQUESTS_ALLOWED"
+IOS_APP_FILE_KT = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt"
+IOS_REQUESTS_READ = "onboardingFrame(model.screen.value, model.demoEnabled, appVersion, signInOffered = requestsAllowed())"
 IOS_HELD_TRANSPORT = ("internal object HeldTransport : HttpTransport { override suspend fun execute(request: HttpRequest): "
                       "HttpResponse = throw NetworkUnavailable() }")
 IOS_HOLD_CHOKE = ("fun transport(): HttpTransport = when (IOS_REQUESTS_ALLOWED) { true -> KtorTransport(KeepNothingDarwin); "
@@ -2310,7 +2397,7 @@ def ios_request_hold_problems(files: dict) -> list:
         return []
     out = []
     code = " ".join(code_only(held or "").split())
-    if code.count(IOS_REQUESTS_OFF) != 1 or code.count(IOS_HELD_TRANSPORT) != 1:
+    if code.count(IOS_REQUESTS_OFF) != 1 or code.count(IOS_HELD_TRANSPORT) != 1 or code.count(IOS_REQUESTS_READER) != 1:
         out.append(f"{IOS_REQUESTS_FILE}: requests are held, by the one constant set to false and the transport that opens "
                    f"nothing (D-339)")
     bridge = " ".join(code_only(files.get(IOS_BRIDGE_FILE) or "").split())
@@ -2322,16 +2409,23 @@ def ios_request_hold_problems(files: dict) -> list:
     for name, text in sorted(files.items()):
         if name.endswith(".swift"):
             if name.startswith("iosApp/StarApp/") and re.search(
-                    r"(?<![\w$])(IOS_REQUESTS_ALLOWED|HeldTransport|IosRequestsKt|transport)(?![\w$])", swift_code_text(text or "")):
+                    r"(?<![\w$])(IOS_REQUESTS_ALLOWED|HeldTransport|IosRequestsKt|transport|requestsAllowed)(?![\w$])",
+                    swift_code_text(text or "")):
                 out.append(f"{name}: names the transport or the hold switch; requests are held in the shared core alone (D-339)")
             continue
         if not (name.startswith("shared/src/iosMain/") or name.startswith("shared/src/appleMain/")):
             continue
         kept = code_only(text)
         uses = len(re.findall(r"(?<![\w$])IOS_REQUESTS_ALLOWED(?![\w$])", kept))
-        if uses != {IOS_REQUESTS_FILE: 1, IOS_BRIDGE_FILE: 1}.get(name, 0):
+        if uses != {IOS_REQUESTS_FILE: 2, IOS_BRIDGE_FILE: 1}.get(name, 0):
             out.append(f"{name}: names IOS_REQUESTS_ALLOWED {uses} time(s); it is declared in IosRequests.kt and read at "
-                       f"transport() alone (D-339)")
+                       f"transport() and requestsAllowed() alone (D-339, D-356)")
+        reads = len(re.findall(r"(?<![\w$])requestsAllowed(?![\w$])", kept))
+        collapsed = " ".join(kept.split())
+        if reads != {IOS_REQUESTS_FILE: 1, IOS_APP_FILE_KT: 1}.get(name, 0) or (
+                name == IOS_APP_FILE_KT and collapsed.count(IOS_REQUESTS_READ) != 1):
+            out.append(f"{name}: names requestsAllowed {reads} time(s); it is declared in IosRequests.kt and read once, "
+                       f"for Welcome's Sign in, in IosApp.kt, as pinned (D-356)")
         # no other transport in the iOS sources: no class or object of HttpTransport but HeldTransport
         # a supertype position: after a class's constructor `)`, after `object Name`, `class Name` or `interface Name`
         # (which reads a `fun interface` too, and a type's own `<...>`, one level nested), or an anonymous `object :`, possibly

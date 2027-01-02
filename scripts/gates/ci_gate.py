@@ -430,6 +430,9 @@ IOS_CI_SCRIPT_SOURCE = (
     '    # D-355: Sign in, plain, after a session ended, and with its errors, in the run language\n'
     '    "onboarding_sign_in_light", "onboarding_sign_in_dark", "onboarding_sign_in_again_light",\n'
     '    "onboarding_sign_in_again_dark", "onboarding_sign_in_wrong_light", "onboarding_sign_in_wrong_dark",\n'
+    "    # D-356: Welcome with Sign in (drawn through the frame input) and the two-step page, in the run language\n"
+    '    "onboarding_welcome_sign_in_light", "onboarding_welcome_sign_in_dark", "onboarding_two_step_light",\n'
+    '    "onboarding_two_step_dark", "onboarding_two_step_wrong_light", "onboarding_two_step_wrong_dark",\n'
     '}\n'
     'folder = sys.argv[1]\n'
     'manifest = os.path.join(folder, "manifest.json")\n'
@@ -568,7 +571,10 @@ IOS_CI_PAIR_LISTS = {
                            "onboarding_update_required_dark",
                            # D-355: Sign in, in the run language
                            "onboarding_sign_in_light", "onboarding_sign_in_dark", "onboarding_sign_in_again_light",
-                           "onboarding_sign_in_again_dark", "onboarding_sign_in_wrong_light", "onboarding_sign_in_wrong_dark"}),
+                           "onboarding_sign_in_again_dark", "onboarding_sign_in_wrong_light", "onboarding_sign_in_wrong_dark",
+                           # D-356: Welcome with Sign in and the two-step page, in the run language
+                           "onboarding_welcome_sign_in_light", "onboarding_welcome_sign_in_dark", "onboarding_two_step_light",
+                           "onboarding_two_step_dark", "onboarding_two_step_wrong_light", "onboarding_two_step_wrong_dark"}),
 }
 
 

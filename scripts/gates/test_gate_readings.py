@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(29, len(app))  # D-372: Announcements and the kit's loading block; D-355: Sign in; D-338: Platform/SessionEntries; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(31, len(app))  # D-372: Announcements and the kit's loading block; D-356: the two-step page and Welcome's Sign in; D-355: Sign in; D-338: Platform/SessionEntries; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api, exact = set(), set()
         for r, s in app:
@@ -8759,6 +8759,7 @@ class D354OnboardingTest(unittest.TestCase):
     def test_the_words_are_androids_in_both_languages(self):
         keys = self.core_keys()
         keys = {k for k in keys if not k.startswith("sign_in_")}  # D-355's, held by D355SignInTest
+        keys -= {"two_step_body", "two_step_wrong"}  # D-356's, held by D356WiringTest
         self.assertEqual(19, len(keys))  # Welcome 3 (the version included), the challenge 2, six refusals 12, Update required 2
         words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
         block = words[words.index("    // D-354"):words.index("    // D-355", words.index("    // D-354"))]
@@ -8776,7 +8777,7 @@ class D354OnboardingTest(unittest.TestCase):
         self.assertNotIn("sign_in", block)
         pages = common.read_text(common.ROOT / self.PAGES)
         self.assertNotIn("StarWordKey.signIn", pages)
-        self.assertEqual(1, pages.count("StarSignInPage(showing: signing, shown: words)"))
+        self.assertEqual(1, pages.count("StarSignInPage(showing: signing, shown: words, onSubmit: onSubmitSignIn)"))
 
     def test_no_page_sends_or_keeps(self):
         files = self.files()
@@ -8851,7 +8852,7 @@ class D355SignInTest(unittest.TestCase):
 
     def test_the_words_are_androids_in_both_languages(self):
         words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
-        block = words[words.index("    // D-355"):words.index("}", words.index("    // D-355"))]
+        block = words[words.index("    // D-355"):words.index("    // D-356", words.index("    // D-355"))]
         cased = set(re.findall(r'case \w+ = "(\w+)"', block))
         self.assertEqual(11, len(cased))
         english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
@@ -8899,8 +8900,21 @@ class D355SignInTest(unittest.TestCase):
                              "Sign in keeps nothing it is typed"),
             "the pasteboard": ("    var body: some View {\n", "    var body: some View {\n        let _ = UIPasteboard.general\n",
                                "Sign in keeps nothing it is typed"),
-            "a wired button": ("amber: false, ready: false) {}", "amber: false, ready: true) {}", "stays inert"),
-            "a send": ("amber: false, ready: false) {}", "amber: false, ready: false) { starSend() }", "stays inert"),
+            "an uncapped email": ("whenSent(OnboardingFrameKt.typedUpTo(typed: entered, most: 254), ", "whenSent(entered, ",
+                                  "sends the capped email and password"),
+            "a larger cap": ("typedUpTo(typed: word, most: 256)", "typedUpTo(typed: word, most: 4096)",
+                             "sends the capped email and password"),
+            "always ready": ("ready: !given.busy && OnboardingFrameKt", "ready: true || !given.busy && OnboardingFrameKt",
+                             "sends the capped email and password"),
+            # R2's L1 on #297: a blank check that lets a line break through
+            "spaces only": ("OnboardingFrameKt.filledIn(typed: entered)", "!entered.trimmingCharacters(in: .whitespaces).isEmpty",
+                            "sends the capped email and password"),
+            "no email cap": ("&& OnboardingFrameKt.withinCap(typed: entered, most: 254)", "", "sends the capped email and password"),
+            "a wider password cap": ("withinCap(typed: word, most: 256)", "withinCap(typed: word, most: 257)",
+                                     "sends the capped email and password"),
+            "no backstop": ("typedUpTo(typed: word, most: 256)", "word", "sends the capped email and password"),
+            "a second send": ("    var body: some View {\n", "    var body: some View {\n        let _ = { whenSent(\"a\", \"b\") }\n",
+                              "sends the capped email and password"),
         }
         for why, (old, new, message) in cases.items():
             with self.subTest(why=why):
@@ -8988,6 +9002,156 @@ class D355SignInTest(unittest.TestCase):
         code, out = run_main(manifest_gate, planted)
         self.assertEqual(1, code, out)
         self.assertIn(f"{app}: names the model's signIn, which sends", out)
+
+
+class D356WiringTest(unittest.TestCase):
+    """D-356: Welcome's Sign in behind the switch, Sign in's and the two-step code's sends as the root's pinned calls, and
+    no iOS Kotlin reaching MobileApi elsewhere."""
+
+    SHELL = "iosApp/StarApp/ShellView.swift"
+    PAGES = "iosApp/StarApp/StarOnboarding.swift"
+    TWO = "iosApp/StarApp/StarTwoStep.swift"
+    APP = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt"
+    GRAPH = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt"
+    REQUESTS = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosRequests.kt"
+    SHELL_KT = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosShell.kt"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if common.rel(p).startswith(("iosApp/", "shared/src/"))}
+
+    def onboarding(self, files):
+        return "\n".join(manifest_gate.ios_onboarding_problems(
+            {k: v for k, v in files.items() if k.startswith(("iosApp/", manifest_gate.IOS_KOTLIN_MAIN))}))
+
+    def hold(self, files):
+        return "\n".join(manifest_gate.ios_request_hold_problems(
+            {k: v for k, v in files.items() if (k.startswith("shared/src/") and "Main/" in k and k.endswith(".kt"))
+             or (k.startswith("iosApp/") and k.endswith(".swift"))}))
+
+    def planted(self, files, where, old, new):
+        out = dict(files)
+        self.assertEqual(1, out[where].count(old), (where, old))
+        out[where] = out[where].replace(old, new, 1)
+        return out
+
+    def test_the_words_are_androids_with_the_plural_in_six_arabic_forms(self):
+        words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+        block = words[words.index("    // D-356"):words.index("}", words.index("    // D-356"))]
+        cased = set(re.findall(r'case \w+ = "(\w+)"', block))
+        self.assertEqual(6, len(cased))
+        english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+        arabic = common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml")
+        for key in sorted(cased):
+            with self.subTest(key=key):
+                self.assertIn(f'<string name="{key}">', english)
+                self.assertIn(f'<string name="{key}">', arabic)
+        plural = arabic[arabic.index('<plurals name="two_step_wrong">'):]
+        plural = plural[:plural.index("</plurals>")]
+        self.assertEqual({"zero", "one", "two", "few", "many", "other"}, set(re.findall(r'quantity="(\w+)"', plural)))
+        self.assertIn('case twoStepWrong = "two_step_wrong"', common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift"))
+        self.assertTrue({"two_step_body", "two_step_wrong"} <= D354OnboardingTest.core_keys())
+
+    def test_the_root_makes_its_three_calls_alone(self):
+        files = self.files()
+        self.assertEqual("", self.onboarding(files))
+        anchor = "        let core: IosApp = held.app\n"
+        for form, message in (
+                ("        let spare = { core.model.signIn(id: entered, password: word) }\n", "makes its pinned model call"),
+                ("        let spare = { core.model.chooseSignIn() }\n", "makes its pinned model call"),
+                ("        let spare = { core.model.setUpTwoStep(code: nil) }\n", "which sends"),
+                ("        let spare = { core.model.submitNewPassword(password: \"a\") }\n", "which sends"),
+                ("        let spare = core.model.submitCode\n", "which sends")):
+            with self.subTest(form=form.strip()):
+                planted = self.planted(files, self.SHELL, anchor, anchor + form)
+                self.assertIn(message, self.onboarding(planted))
+                self.assertTrue(privacy_gate.swift_allowlist_problems(self.SHELL, planted[self.SHELL]), form)
+        # a call from a page file, in the root's own words
+        planted = dict(files)
+        planted[self.PAGES] += "\nfunc starPlanted(_ core: IosApp) { core.model.submitCode(code: digits) }\n"
+        self.assertIn("a send is the root's pinned call alone", self.onboarding(planted))
+        self.assertTrue(privacy_gate.swift_allowlist_problems(self.PAGES, planted[self.PAGES]))
+
+    def test_welcome_offers_sign_in_only_from_the_bridge(self):
+        files = self.files()
+        for where, old, new, message in (
+                (self.PAGES, "if onboard.offersSignIn {", "if true || onboard.offersSignIn {", "drawn once, where the frame offers it"),
+                (self.PAGES, "            if onboard.offersDemo {", "            StarWelcomeSignIn(shown: words, onSignIn: onSignIn)\n"
+                 "            if onboard.offersDemo {", "drawn once, where the frame offers it"),
+                (self.SHELL, "        let core: IosApp = held.app\n", "        let core: IosApp = held.app\n        let made = "
+                 "OnboardingFrameKt.onboardingFrame(screen: ScreenWelcome.shared, demoEnabled: true, appVersion: \"1\", "
+                 "signInOffered: true)\n", "the onboarding frame comes from the bridge alone")):
+            with self.subTest(new=new.strip()[:50]):
+                self.assertIn(message, self.onboarding(self.planted(files, where, old, new)))
+
+    def test_the_two_step_page_keeps_nothing_and_sends_through_its_closure(self):
+        files = self.files()
+        for old, new, message in (
+                ('    @State private var recovery = false\n', '    @State private var recovery = false\n    @State private var spare = ""\n',
+                 "in its two @State values alone"),
+                ('    @State private var code = ""', '    @AppStorage("code") private var code = ""', "in its two @State values alone"),
+                ("    var body: some View {\n", "    var body: some View {\n        let _ = UserDefaults.standard\n",
+                 "keeps nothing it is typed"),
+                ("typedUpTo(typed: digits, most: 64)", "typedUpTo(typed: digits, most: 640)", "sends the capped code"),
+                ("&& OnboardingFrameKt.withinCap(typed: digits, most: 64)", "", "sends the capped code"),
+                ("OnboardingFrameKt.filledIn(typed: digits)", "!digits.trimmingCharacters(in: .whitespaces).isEmpty",
+                 "sends the capped code"),
+                ("withinCap(typed: digits, most: 64)", "withinCap(typed: digits, most: 65)", "sends the capped code"),
+                ("whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 64))", "whenSent(digits)", "sends the capped code"),
+                ("    var body: some View {\n", "    var body: some View {\n        let _ = { whenSent(\"1\") }\n",
+                 "sends the capped code")):
+            with self.subTest(new=new.strip()[:50]):
+                self.assertIn(message, self.onboarding(self.planted(files, self.TWO, old, new)))
+        gone = {k: v for k, v in files.items() if k != self.TWO}
+        self.assertIn(f"{self.TWO}: missing", self.onboarding(gone))
+        self.assertIn("StarFieldKind.signInCode", files[self.TWO])  # the one-time-code field, never kept
+
+    def test_no_ios_kotlin_reaches_mobile_api_elsewhere(self):
+        # the liaison's ruling 4: the structural rule first, then MobileApi's send names as calls and references; the
+        # tree today has no hit (a false match would fail this)
+        files = self.files()
+        self.assertEqual("", self.onboarding(files))
+        screen = "    fun screenKind(): ScreenKind = model.screen.value.kind()\n"
+        for new, message in (
+                ("    fun go(c: String, k: String) = graph.api().secondStep(c, k)\n", "names MobileApi or its api()"),
+                ("    fun go() = MobileApi(HeldTransport, graph.host, appVersion)\n", "names MobileApi or its api()"),
+                ("    fun go(a: com.starucation.core.api.MobileApi, c: String) = a.enrol(c)\n", "names MobileApi or its api()"),
+                ("    fun go(a: Nothing, c: String) = a.enrol(c)\n", "names MobileApi's enrol, which sends"),
+                ("    val pick = Nothing::changeTemporaryPassword\n", "names MobileApi's changeTemporaryPassword"),
+                ("    val pick = graph::api\n", "names MobileApi or its api()")):
+            with self.subTest(new=new.strip()[:50]):
+                self.assertIn(message, self.onboarding(self.planted(files, self.APP, screen, screen + new)))
+        # a pinned text twice in the graph
+        decl = "override fun api(): MobileApi"
+        quiet = dict(files)
+        quiet[self.GRAPH] += "\nprivate object Spare { fun x() = 1 }\n// " + decl + "\n"
+        self.assertEqual("", self.onboarding(quiet))  # a comment is no code
+        pinned = manifest_gate.IOS_GRAPH_API_ALLOWED[3]
+        twice = dict(files)
+        twice[self.GRAPH] += "\nprivate val starA = run { " + pinned + " }\nprivate val starB = run { " + pinned + " }\n"
+        self.assertIn("holds a pinned MobileApi text more than once", self.onboarding(twice))
+        # the shell's own markRead and the session's signOut are no MobileApi call
+        self.assertIn("model.markRead(", files[self.SHELL_KT])
+
+    def test_the_switch_is_read_once_for_welcome(self):
+        files = self.files()
+        self.assertEqual("", self.hold(files))
+        self.assertEqual(1, files[self.REQUESTS].count("fun requestsAllowed(): Boolean = IOS_REQUESTS_ALLOWED"))
+        for where, old, new, message in (
+                (self.SHELL_KT, "class IosShell", "val starPlanted = requestsAllowed()\nclass IosShell", "names requestsAllowed 1"),
+                (self.APP, "signInOffered = requestsAllowed())", "signInOffered = true)", "names requestsAllowed 0"),
+                (self.REQUESTS, "fun requestsAllowed(): Boolean = IOS_REQUESTS_ALLOWED",
+                 "fun requestsAllowed(): Boolean = IOS_REQUESTS_ALLOWED\nfun spare(): Boolean = IOS_REQUESTS_ALLOWED",
+                 "names IOS_REQUESTS_ALLOWED 3"),
+                (self.SHELL, "        let core: IosApp = held.app\n",
+                 "        let core: IosApp = held.app\n        let _ = IosRequestsKt.requestsAllowed()\n",
+                 "names the transport or the hold switch"),
+                # the reader's own name, however it is reached
+                (self.SHELL, "        let core: IosApp = held.app\n",
+                 "        let core: IosApp = held.app\n        let _ = core.requestsAllowed\n",
+                 "names the transport or the hold switch")):
+            with self.subTest(new=new.strip()[:50]):
+                self.assertIn(message, self.hold(self.planted(files, where, old, new)))
 
 
 class D353AppearanceTest(unittest.TestCase):
