@@ -30,6 +30,28 @@ class SchoolWeekJvmTest {
         }
     }
 
+    /**
+     * R1's M1 on #300: on a Monday phone (fr-FR), a tag with no language takes the phone's Monday, where reading it
+     * unguarded (the root locale) would give Sunday; the test JVM's own default (en-US) and the root both read Sunday,
+     * so only a Monday default tells the fallback apart. Restored after; Gradle runs a module's tests one at a time in
+     * one fork (no parallel setting in the build), so no other test sees the change.
+     */
+    @Test
+    fun aTagWithNoLanguageTakesAMondayPhonesWeek() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("fr-FR"))
+            assertEquals(1, schoolWeekStart(null), "no tag: the phone's Monday")
+            for (tag in listOf("", "x", "12", "en_US", "-", "-en", "en US", "und", "und-US", "x-foo", "i-enochian", "i-\u212Alingon")) {
+                assertEquals(7, WeekFields.of(Locale.forLanguageTag(tag)).firstDayOfWeek.value, "[$tag] read unguarded is Sunday")
+                assertEquals(1, schoolWeekStart(tag), "[$tag] takes the phone's Monday")
+            }
+            assertEquals(7, schoolWeekStart("en-US"), "a tag with a language is still its own")
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
     @Test
     fun theSeamIsWeekFieldsOfForLanguageTag() {
         for (tag in listOf("en-US", "en-GB", "ar-QA", "ar", "xx", "en-u-fw-mon", "en-USA", "i-klingon")) {
