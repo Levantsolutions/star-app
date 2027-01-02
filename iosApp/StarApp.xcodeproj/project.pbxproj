@@ -63,6 +63,10 @@
 		5A0000000000000000000B83 /* StarSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A83 /* StarSignIn.swift */; };
 		5A0000000000000000000B84 /* StarTwoStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A84 /* StarTwoStep.swift */; };
 		5A0000000000000000000B85 /* StarWelcomeSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A85 /* StarWelcomeSignIn.swift */; };
+		5A0000000000000000000B86 /* StarSetUpTwoStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A86 /* StarSetUpTwoStep.swift */; };
+		5A0000000000000000000B87 /* StarRecoveryCodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A87 /* StarRecoveryCodes.swift */; };
+		5A0000000000000000000B88 /* StarNewPassword.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A88 /* StarNewPassword.swift */; };
+		5A0000000000000000000B89 /* StarCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A89 /* StarCapture.swift */; };
 		5A0000000000000000000B82 /* StarOnboardingRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A82 /* StarOnboardingRenderTests.swift */; };
 		5A0000000000000000000B1A /* StarAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3A /* StarAppState.swift */; };
 		5A0000000000000000000B1B /* StarWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3B /* StarWords.swift */; };
@@ -143,6 +147,10 @@
 		5A0000000000000000000A83 /* StarSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarSignIn.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A84 /* StarTwoStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarTwoStep.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A85 /* StarWelcomeSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarWelcomeSignIn.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A86 /* StarSetUpTwoStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarSetUpTwoStep.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A87 /* StarRecoveryCodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarRecoveryCodes.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A88 /* StarNewPassword.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarNewPassword.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A89 /* StarCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarCapture.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A82 /* StarOnboardingRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarOnboardingRenderTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3A /* StarAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppState.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3B /* StarWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarWords.swift; sourceTree = "<group>"; };
@@ -211,6 +219,10 @@
 				5A0000000000000000000A83 /* StarSignIn.swift */,
 				5A0000000000000000000A84 /* StarTwoStep.swift */,
 				5A0000000000000000000A85 /* StarWelcomeSignIn.swift */,
+				5A0000000000000000000A86 /* StarSetUpTwoStep.swift */,
+				5A0000000000000000000A87 /* StarRecoveryCodes.swift */,
+				5A0000000000000000000A88 /* StarNewPassword.swift */,
+				5A0000000000000000000A89 /* StarCapture.swift */,
 				5A0000000000000000000A3A /* StarAppState.swift */,
 				5A0000000000000000000A3B /* StarWords.swift */,
 				5A0000000000000000000A3C /* StarDemoPicker.swift */,
@@ -406,6 +418,10 @@
 				5A0000000000000000000B83 /* StarSignIn.swift in Sources */,
 				5A0000000000000000000B84 /* StarTwoStep.swift in Sources */,
 				5A0000000000000000000B85 /* StarWelcomeSignIn.swift in Sources */,
+				5A0000000000000000000B86 /* StarSetUpTwoStep.swift in Sources */,
+				5A0000000000000000000B87 /* StarRecoveryCodes.swift in Sources */,
+				5A0000000000000000000B88 /* StarNewPassword.swift in Sources */,
+				5A0000000000000000000B89 /* StarCapture.swift in Sources */,
 				5A0000000000000000000B1A /* StarAppState.swift in Sources */,
 				5A0000000000000000000B1B /* StarWords.swift in Sources */,
 				5A0000000000000000000B1C /* StarDemoPicker.swift in Sources */,

@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(32, len(app))  # D-373: the timetable; D-372: Announcements and the kit's loading block; D-356: the two-step page and Welcome's Sign in; D-355: Sign in; D-338: Platform/SessionEntries; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(36, len(app))  # D-373: the timetable; D-357: set-up, the codes, the new password and the capture reader; D-372: Announcements and the kit's loading block; D-356: the two-step page and Welcome's Sign in; D-355: Sign in; D-338: Platform/SessionEntries; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api, exact = set(), set()
         for r, s in app:
@@ -8759,7 +8759,7 @@ class D354OnboardingTest(unittest.TestCase):
         """The keys OnboardingFrame names."""
         kotlin = common.read_text(common.ROOT / cls.FRAME)
         return (set(re.findall(r'Words\("(\w+)"', kotlin)) | set(re.findall(r'"(refusal_\w+)"', kotlin))
-                | set(re.findall(r'"(sign_in_\w+)"', kotlin)))
+                | set(re.findall(r'"(sign_in_\w+)"', kotlin)) | set(re.findall(r'"(password_rejected_\w+)"', kotlin)))
 
     def files(self):
         return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
@@ -8768,6 +8768,8 @@ class D354OnboardingTest(unittest.TestCase):
         keys = self.core_keys()
         keys = {k for k in keys if not k.startswith("sign_in_")}  # D-355's, held by D355SignInTest
         keys -= {"two_step_body", "two_step_wrong"}  # D-356's, held by D356WiringTest
+        keys = {k for k in keys if not k.startswith(("setup_two_step_", "recovery_codes_", "new_password_",
+                                                      "password_rejected_"))}  # D-357's, held by D357AccountSetupTest
         self.assertEqual(19, len(keys))  # Welcome 3 (the version included), the challenge 2, six refusals 12, Update required 2
         words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
         block = words[words.index("    // D-354"):words.index("    // D-355", words.index("    // D-354"))]
@@ -9045,7 +9047,7 @@ class D356WiringTest(unittest.TestCase):
 
     def test_the_words_are_androids_with_the_plural_in_six_arabic_forms(self):
         words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
-        block = words[words.index("    // D-356"):words.index("}", words.index("    // D-356"))]
+        block = words[words.index("    // D-356"):words.index("    // D-357", words.index("    // D-356"))]
         cased = set(re.findall(r'case \w+ = "(\w+)"', block))
         self.assertEqual(6, len(cased))
         english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
@@ -9160,6 +9162,154 @@ class D356WiringTest(unittest.TestCase):
                  "names the transport or the hold switch")):
             with self.subTest(new=new.strip()[:50]):
                 self.assertIn(message, self.hold(self.planted(files, where, old, new)))
+
+
+class D357AccountSetupTest(unittest.TestCase):
+    """D-357: set-up, the recovery codes and the new password; the secrets plain and hidden while captured; the one
+    capture reader; codesKept local."""
+
+    SHELL = "iosApp/StarApp/ShellView.swift"
+    SETUP = "iosApp/StarApp/StarSetUpTwoStep.swift"
+    CODES = "iosApp/StarApp/StarRecoveryCodes.swift"
+    PASSWORD = "iosApp/StarApp/StarNewPassword.swift"
+    CAPTURE = "iosApp/StarApp/StarCapture.swift"
+    PAGES = "iosApp/StarApp/StarOnboarding.swift"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if common.rel(p).startswith(("iosApp/", manifest_gate.IOS_KOTLIN_MAIN))}
+
+    def onboarding(self, files):
+        return "\n".join(manifest_gate.ios_onboarding_problems(files))
+
+    def cover(self, files):
+        return "\n".join(manifest_gate.ios_cover_window_problems(files))
+
+    def planted(self, files, where, old, new):
+        out = dict(files)
+        self.assertEqual(1, out[where].count(old), (where, old))
+        out[where] = out[where].replace(old, new, 1)
+        return out
+
+    def test_the_words_are_androids_in_both_languages(self):
+        words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+        block = words[words.index("    // D-357"):words.index("}", words.index("    // D-357"))]
+        cased = set(re.findall(r'case \w+ = "(\w+)"', block))
+        self.assertEqual(19, len(cased))
+        english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+        arabic = common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml")
+        for key in sorted(cased):
+            with self.subTest(key=key):
+                self.assertIn(f'<string name="{key}">', english)
+                self.assertIn(f'<string name="{key}">', arabic)
+
+    def test_the_root_makes_its_new_calls_alone(self):
+        files = self.files()
+        self.assertEqual("", self.onboarding(files))
+        anchor = "        let core: IosApp = held.app\n"
+        for form, message in (
+                ("        let spare = { core.model.setUpTwoStep(code: nil) }\n", "makes its pinned model call"),
+                ("        let spare = { core.model.setUpTwoStep(code: \"1\") }\n", "which sends"),
+                ("        let spare = { core.model.submitNewPassword(password: \"x\") }\n", "which sends"),
+                ("        let spare = core.model.submitNewPassword\n", "which sends")):
+            with self.subTest(form=form.strip()):
+                planted = self.planted(files, self.SHELL, anchor, anchor + form)
+                self.assertIn(message, self.onboarding(planted))
+                self.assertTrue(privacy_gate.swift_allowlist_problems(self.SHELL, planted[self.SHELL]), form)
+
+    def test_codes_kept_sends_nothing(self):
+        # the liaison's condition: the codes kept only move on, locally
+        flow = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/auth/SignInFlow.kt")
+        model = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/state/AppModel.kt")
+        def local(text, head):
+            at = text.index(head)
+            body = text[at:text.index("\n    }\n", at)]
+            return "suspend" not in text[max(0, at - 20):at] and not re.search(r"\bapi\b|\bcall\(|scope\.launch|\bsend", body)
+        self.assertTrue(local(flow, "fun codesKept(): State {"))
+        self.assertTrue(local(model, "fun codesKept() {"))
+        self.assertFalse(local(flow.replace("fun codesKept(): State {", "suspend fun codesKept(): State {"),
+                               "fun codesKept(): State {"))
+        self.assertFalse(local(model.replace("fun codesKept() {\n", "fun codesKept() {\n        scope.launch { }\n"),
+                               "fun codesKept() {"))
+
+    def test_each_page_keeps_nothing_and_sends_through_its_closure(self):
+        files = self.files()
+        cases = (
+            (self.SETUP, '    @State private var code = ""\n', '    @State private var code = ""\n    @State private var spare = ""\n',
+             "in its pinned @State values alone"),
+            (self.SETUP, "typedUpTo(typed: digits, most: 8)", "typedUpTo(typed: digits, most: 80)", "closures' calls are as pinned"),
+            (self.SETUP, "OnboardingFrameKt.setupCodeReady(typed: digits)", "true", "closures' calls are as pinned"),
+            (self.SETUP, "    var body: some View {\n", "    var body: some View {\n        let _ = { whenSent(\"1\") }\n",
+             "closures' calls are as pinned"),
+            (self.CODES, "    var body: some View {\n", "    @State private var spare = \"\"\n    var body: some View {\n",
+             "in its pinned @State values alone"),
+            (self.CODES, "    var body: some View {\n", "    var body: some View {\n        let _ = { whenKept() }\n",
+             "closures' calls are as pinned"),
+            (self.PASSWORD, "withinCap(typed: word, most: 256)", "withinCap(typed: word, most: 2560)", "closures' calls are as pinned"),
+            (self.PASSWORD, "whenSent(OnboardingFrameKt.typedUpTo(typed: word, most: 256))", "whenSent(word)",
+             "closures' calls are as pinned"),
+            (self.PASSWORD, "    var body: some View {\n", "    var body: some View {\n        let _ = UserDefaults.standard\n",
+             "the page keeps nothing"),
+        )
+        for where, old, new, message in cases:
+            with self.subTest(where=where, new=new.strip()[:40]):
+                self.assertIn(message, self.onboarding(self.planted(files, where, old, new)))
+        for page in (self.SETUP, self.CODES, self.PASSWORD):
+            gone = {k: v for k, v in files.items() if k != page}
+            self.assertIn(f"{page}: missing", self.onboarding(gone))
+
+    def test_the_secrets_are_plain_and_hidden_while_captured(self):
+        files = self.files()
+        for where in (self.SETUP, self.CODES):
+            for old, new, message in (
+                    ("if captured {", "if false {", "shows as plain text only while the screen is not captured"),
+                    (".environment(\\.layoutDirection, .leftToRight)\n", ".environment(\\.layoutDirection, .leftToRight)\n"
+                     "                    .textSelection(.enabled)\n", "never selected, copied, shared"),
+                    ("    var body: some View {\n", "    var body: some View {\n        let _ = UIPasteboard.general\n",
+                     "never selected, copied, shared"),
+                    ("    var body: some View {\n", "    var body: some View {\n        let _ = print(parts)\n",
+                     "never selected, copied, shared"),
+                    ("    var body: some View {\n", "    var body: some View {\n        let _ = ShareLink(item: \"x\")\n",
+                     "never selected, copied, shared")):
+                with self.subTest(where=where, new=new.strip()[:40]):
+                    self.assertIn(message, self.onboarding(self.planted(files, where, old, new)))
+
+    def test_the_one_capture_reader(self):
+        files = self.files()
+        self.assertEqual("", self.cover(files))
+        for old, new in (("told(window?.windowScene?.screen.isCaptured ?? false)", "told(UIScreen.main.isCaptured)"),
+                         ("isUserInteractionEnabled = false", "isUserInteractionEnabled = true"),
+                         ("queue: OperationQueue.main", "queue: nil")):
+            with self.subTest(new=new):
+                self.assertIn("must hold, as pinned, the whole capture reader", self.cover(self.planted(files, self.CAPTURE, old, new)))
+        # the liaison's condition: no observer outlives the probe: removed in deinit, and both closures hold it weakly
+        flat = " ".join(files[self.CAPTURE].split())
+        self.assertIn("deinit { if let watching { NotificationCenter.default.removeObserver(watching) } }", flat)
+        self.assertEqual(2, flat.count("[weak self]"))
+        self.assertNotIn("probe.look()", flat)
+        for old, new in (("NotificationCenter.default.removeObserver(watching)", "_ = watching"),
+                         ("queue: OperationQueue.main) { [weak self] _ in", "queue: OperationQueue.main) { _ in"),
+                         ("{ [weak self] (_: StarCaptureProbe, _: UITraitCollection) in", "{ (_: StarCaptureProbe, _: UITraitCollection) in")):
+            with self.subTest(leak=new):
+                self.assertIn("must hold, as pinned, the whole capture reader", self.cover(self.planted(files, self.CAPTURE, old, new)))
+        # its names stay in its file, and the watch is read by the onboarding pages alone
+        planted = dict(files)
+        planted["iosApp/StarApp/StarToday.swift"] += "\nlet starPlanted = StarCaptureWatch { _ in }\n"
+        self.assertIn("reads the screen's capture", self.onboarding(planted))
+        planted = dict(files)
+        planted["iosApp/StarApp/StarToday.swift"] += "\nlet starPlanted = NotificationCenter.default\n"
+        self.assertIn("names NotificationCenter", self.cover(planted))
+        self.assertTrue(privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarToday.swift",
+                                                              "import UIKit\nlet a = UIScreen.capturedDidChangeNotification\n"))
+        for old, new in (("let captured: Bool = givenCapture ?? watchedCapture ?? true", "let captured: Bool = false"),
+                         # R2's L1 on #301: the watch starts open, or an unknown reading counts as not captured
+                         ("@State private var watchedCapture: Bool? = nil", "@State private var watchedCapture: Bool? = false"),
+                         ("@State private var watchedCapture: Bool? = nil", "@State private var watchedCapture = false"),
+                         ("let captured: Bool = givenCapture ?? watchedCapture ?? true",
+                          "let captured: Bool = givenCapture ?? watchedCapture ?? false"),
+                         (".background(StarCaptureWatch { now in\n            watchedCapture = now\n        })", "")):
+            with self.subTest(new=new):
+                self.assertIn("through the one watch", self.onboarding(self.planted(files, self.PAGES, old, new)))
 
 
 class D353AppearanceTest(unittest.TestCase):

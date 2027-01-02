@@ -436,6 +436,11 @@ IOS_CI_SCRIPT_SOURCE = (
     "    # D-356: Welcome with Sign in (drawn through the frame input) and the two-step page, in the run language\n"
     '    "onboarding_welcome_sign_in_light", "onboarding_welcome_sign_in_dark", "onboarding_two_step_light",\n'
     '    "onboarding_two_step_dark", "onboarding_two_step_wrong_light", "onboarding_two_step_wrong_dark",\n'
+    '    # D-357: set-up before and with the key and while captured, the codes and while captured, and the new password\n'
+    '    "onboarding_set_up_light", "onboarding_set_up_dark", "onboarding_set_up_key_light", "onboarding_set_up_key_dark",\n'
+    '    "onboarding_set_up_captured_light", "onboarding_set_up_captured_dark", "onboarding_codes_light", "onboarding_codes_dark",\n'
+    '    "onboarding_codes_captured_light", "onboarding_codes_captured_dark", "onboarding_new_password_rejected_light",\n'
+    '    "onboarding_new_password_rejected_dark",\n'
     '}\n'
     'folder = sys.argv[1]\n'
     'manifest = os.path.join(folder, "manifest.json")\n'
@@ -580,7 +585,13 @@ IOS_CI_PAIR_LISTS = {
                            "onboarding_sign_in_again_dark", "onboarding_sign_in_wrong_light", "onboarding_sign_in_wrong_dark",
                            # D-356: Welcome with Sign in and the two-step page, in the run language
                            "onboarding_welcome_sign_in_light", "onboarding_welcome_sign_in_dark", "onboarding_two_step_light",
-                           "onboarding_two_step_dark", "onboarding_two_step_wrong_light", "onboarding_two_step_wrong_dark"}),
+                           "onboarding_two_step_dark", "onboarding_two_step_wrong_light", "onboarding_two_step_wrong_dark",
+                           # D-357: set-up, the codes (each also captured) and the new password, in the run language
+                           "onboarding_set_up_light", "onboarding_set_up_dark", "onboarding_set_up_key_light",
+                           "onboarding_set_up_key_dark", "onboarding_set_up_captured_light", "onboarding_set_up_captured_dark",
+                           "onboarding_codes_light", "onboarding_codes_dark", "onboarding_codes_captured_light",
+                           "onboarding_codes_captured_dark", "onboarding_new_password_rejected_light",
+                           "onboarding_new_password_rejected_dark"}),
 }
 
 
