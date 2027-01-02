@@ -1641,7 +1641,7 @@ def ios_lock_problems(files: dict) -> list:
 # background dispatcher under the account lock, and nothing waits for it. Read on the code alone.
 IOS_GRAPH_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosAppGraph.kt"
 IOS_LOCK_CALL_SITE = ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { "
-                      "sessions.lock.noteKeyMade(layer.makeKey()) } } }")
+                      "layer.makeKey() } } }")
 IOS_LOCK_SCOPE = "private val lockScope = CoroutineScope(SupervisorJob() + lockRun.background)"
 IOS_LOCK_LAYER_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosLockLayer.kt"
 IOS_LOCK_BACKGROUND = "val background: CoroutineDispatcher = Dispatchers.Default,"
@@ -2364,11 +2364,12 @@ IOS_LOCK_CHOICES = ("choice: LockChoice = LockChoice.Held,", "choice: LockChoice
 IOS_LOCK_TEXT_SEAM = "internal val store: IosSessionStore = IosSessionStore(stores, saves, lockRun.lock, host, text ?: lock)"
 IOS_LOCK_PINS = {
     IOS_SESSION_LOCK_FILE: (
-        # (1) the seal: wanted only for a stable "supported" (H1), the open key's seal, or a new key in one hold, and a
-        # turn-on or seal that fails writes nothing; not wanted, the layer off and, when it was on, the copy cleared
-        "private fun wanted(role: Role): Boolean = layer != null && choice.lockOn(role) && keyMade != false",
-        "if (layer != null && wanted(s.me.role)) { val sealed = if (layer.isOpen()) layer.sealWords(entry, text) else null "
-        "if (sealed != null) return@withLock StoredSession(sealed, sealed = true)",
+        # (1) the seal: wanted by the choice alone (H1 at R3's re-check: no layer failure takes the lock-off path until
+        # D-401's supported()), no layer or a turn-on or seal that fails writes nothing; the open key's seal, or a new
+        # key in one hold; not wanted, the layer off and, when it was on, the copy cleared
+        "private fun wanted(role: Role): Boolean = choice.lockOn(role) private fun closeKey() {",
+        "if (wanted(s.me.role)) { val layer = layer ?: return@withLock null val sealed = if (layer.isOpen()) "
+        "layer.sealWords(entry, text) else null if (sealed != null) return@withLock StoredSession(sealed, sealed = true)",
         "val fresh = layer.sealWords(entry, text) runCatching { clearOfflineCopy() } return@withLock fresh?.let { "
         "StoredSession(it, sealed = true) }",
         "val wasActive = layer?.holdsWrappedKey() == true turnOffLayer() if (wasActive) clearOfflineCopy() "

@@ -53,12 +53,13 @@ class IosLockParityTest {
         var open: Int? = null
         var failNextSeal = false
         var turnOnFails = false
+        var makeKeyFails = false
 
         private fun call(name: String) {
             if (held.depth == 0) unlocked += name
         }
 
-        override fun makeKey(): Boolean = true
+        override fun makeKey(): Boolean = !makeKeyFails
         override fun holdsWrappedKey(): Boolean = kept.wrapped != null
         override fun isOpen(): Boolean = open != null
 
@@ -131,7 +132,7 @@ class IosLockParityTest {
     }
 
     /** One rig per row: the Keychain, the files and the layer's kept key last across its relaunches. */
-    private class Rig(private val made: Boolean? = true, private val base: LockChoice? = null) : LockParityRig {
+    private class Rig(private val base: LockChoice? = null) : LockParityRig {
         val stores = MemorySecureStores()
         val files = MemoryFiles()
         private val layerKept = LayerKept()
@@ -155,7 +156,6 @@ class IosLockParityTest {
             stores.named(IosSessionStore.SESSION_STORE).answers = !unavailable
             layer = FakeLayer(layerKept, held, unlocked)
             run = IosSessionRun(stores::store, files, LockRun(held, layer = layer), choice = choice)
-            made?.let(run.lock::noteKeyMade)
             graph = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0", transport = { RoutedTransport() }, sessions = run)
         }
 
@@ -240,14 +240,26 @@ class IosLockParityTest {
     }
 
     @Test
-    fun aStableUnsupportedTakesTheLockOffPath() {
-        val rig = Rig(made = false)
+    fun aKeyThatCannotBeMadeIsNoUnsupported() {
+        // H1 at R3's re-check: makeKey false (no Enclave, a locked phone, the main thread) is never the lock-off path
+        // until D-401's supported(): the lock wanted, nothing is written and nothing is in the clear
+        val rig = Rig()
+        rig.layer.makeKeyFails = true
+        rig.layer.turnOnFails = true
         rig.services().saveSession(rig.session(Who.STAFF))
-        assertEquals(LockSeen("clear", Who.STAFF, null, "off", false, null), rig.seen())
-        // not yet known is not unsupported: the seal is tried
-        val unknown = Rig(made = null)
-        unknown.services().saveSession(unknown.session(Who.STAFF))
-        assertEquals("sealed", unknown.seen().stored)
+        assertEquals(LockSeen("none", null, null, "off", false, null), rig.seen())
+        assertEquals("welcome", com.starucation.core.session.startAnswer(rig), "the person signs in at the next launch")
+    }
+
+    @Test
+    fun noLayerWhileTheLockIsWantedWritesNothing() {
+        val stores = MemorySecureStores()
+        val wanted = object : LockChoice {
+            override fun lockOn(role: Role): Boolean = true
+        }
+        val run = IosSessionRun(stores::store, choice = wanted)
+        run.store.save(SchoolSession(ApiHost.production, "token-staff", LOCK_FAR, Me("staff-1", "Demo Person", Role.TEACHER, "River School", null, "river")))
+        assertTrue(stores.named(IosSessionStore.SESSION_STORE).kept.isEmpty(), "never the session in the clear")
     }
 
     @Test

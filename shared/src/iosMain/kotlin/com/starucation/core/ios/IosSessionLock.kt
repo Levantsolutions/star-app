@@ -61,17 +61,6 @@ internal class IosSessionLock(
     /** The store this lock is the text seam of; set once, by IosSessionRun, before any call. */
     lateinit var store: IosSessionStore
 
-    /**
-     * Whether the phone could make the lock key, as prepareLockKey last found (H1 of R3's design review): false is the
-     * stable "unsupported" that takes the lock-off path; true, or not yet known, tries the seal, and a seal that fails
-     * writes nothing. D-401 replaces it with the seam's own supported().
-     */
-    @Volatile private var keyMade: Boolean? = null
-
-    fun noteKeyMade(made: Boolean) {
-        keyMade = made
-    }
-
     /** Whether a sealed session was really written, or found at a start (Android's E2): read without the lock (M2). */
     @Volatile private var savedSealed = false
 
@@ -83,7 +72,11 @@ internal class IosSessionLock(
 
     override val closes: Int get() = closeCount
 
-    private fun wanted(role: Role): Boolean = layer != null && choice.lockOn(role) && keyMade != false
+    /**
+     * Whether the lock is wanted for [role]: the choice alone (H1 at R3's re-check). Until D-401's supported(), no failure
+     * of the layer takes the lock-off path: while the lock is wanted, every failure is a seal failure.
+     */
+    private fun wanted(role: Role): Boolean = choice.lockOn(role)
 
     /** The key leaves memory, counted as every close is (D-223). */
     private fun closeKey() {
@@ -100,12 +93,13 @@ internal class IosSessionLock(
     // ---- the session's text (1, 5) ------------------------------------------------------------------------------
 
     override fun forStore(entry: String, s: SchoolSession, text: String): StoredSession? = accountLock.withLock {
-        val layer = layer
-        if (layer != null && wanted(s.me.role)) {
+        if (wanted(s.me.role)) {
+            // No layer to seal under, while the lock is wanted: nothing is written, never the session in the clear.
+            val layer = layer ?: return@withLock null
             val sealed = if (layer.isOpen()) layer.sealWords(entry, text) else null
             if (sealed != null) return@withLock StoredSession(sealed, sealed = true)
-            // A new key and its seal in one hold of the account lock (D-249). A turn-on that fails while the phone can
-            // make the key is a seal failure, never the clear path (H1): nothing is written, and the layer stays.
+            // A new key and its seal in one hold of the account lock (D-249). A turn-on that fails, whatever the cause,
+            // is a seal failure, never the clear path (H1): nothing is written, and the layer stays.
             if (!layer.turnOn()) return@withLock null
             val fresh = layer.sealWords(entry, text)
             // The offline copy under the earlier key can never open now; a failed clear never undoes the seal (D-263).

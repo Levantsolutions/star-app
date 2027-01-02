@@ -176,7 +176,7 @@ class IosAppGraph(
      * The one place the lock key is made (D-333, the liaison's condition 3): ahead of a sign-in, on the background
      * dispatcher, under the account lock, so two first calls make one key; nothing waits for it. A test joins the job.
      */
-    fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } } }
+    fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }
 
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
 

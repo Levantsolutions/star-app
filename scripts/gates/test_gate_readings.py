@@ -7651,7 +7651,9 @@ class D400SessionLockTest(unittest.TestCase):
         rule = "the app lock keeps D-333's conditions as written"
         for name, old, new in (
                 # (1) the seal: a stable unsupported only, the open key's seal, one hold, nothing written on a failure
-                (self.LOCK, "layer != null && choice.lockOn(role) && keyMade != false", "layer != null && choice.lockOn(role)"),
+                (self.LOCK, "private fun wanted(role: Role): Boolean = choice.lockOn(role)",
+                 "private fun wanted(role: Role): Boolean = choice.lockOn(role) && layer != null"),
+                (self.LOCK, "val layer = layer ?: return@withLock null", "val layer = layer ?: return@withLock StoredSession(text, sealed = false)"),
                 (self.LOCK, "val sealed = if (layer.isOpen()) layer.sealWords(entry, text) else null",
                  "val sealed = layer.sealWords(entry, text)"),
                 (self.LOCK, "return@withLock fresh?.let { StoredSession(it, sealed = true) }",
@@ -7683,6 +7685,12 @@ class D400SessionLockTest(unittest.TestCase):
             self.planted(name, old, new, rule)
 
     def test_a_failed_turn_on_or_seal_writes_nothing(self):
+        # H1 at R3's re-check: makeKey false taken as unsupported (the lock-off path for a layer failure)
+        self.planted(self.LOCK, "private fun wanted(role: Role): Boolean = choice.lockOn(role)",
+                     "private fun wanted(role: Role): Boolean = choice.lockOn(role) && layer?.makeKey() != false",
+                     "the app lock keeps D-333's conditions as written")
+        self.planted(self.LOCK, "private fun wanted(role: Role): Boolean = choice.lockOn(role)",
+                     "private fun wanted(role: Role): Boolean = choice.lockOn(role) && layer?.makeKey() != false", "names makeKey 1 time(s)")
         # H1: a failed turnOn falls through to the clear path
         self.planted(self.LOCK, "if (!layer.turnOn()) return@withLock null", "if (!layer.turnOn()) return@withLock StoredSession(text, sealed = false)",
                      "names turnOn")
@@ -8042,11 +8050,11 @@ class D333LockLayerTest(unittest.TestCase):
     def test_the_lock_key_is_made_at_one_kotlin_call_site(self):
         rule = "the lock key is made at prepareLockKey alone, on the background dispatcher, under the account lock"
         self.planted(manifest_gate.ios_lock_call_site_problems, self.kotlin(), self.GRAPH, rule, (
-            ("lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } }", "layer.makeKey().let { null }"),
+            ("lockScope.launch { accountLock.withLock { layer.makeKey() } }", "layer.makeKey().let { null }"),
 
-            ("lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } }", "lockScope.launch { sessions.lock.noteKeyMade(layer.makeKey()) }"),
-            ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } } }",
-             "fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { sessions.lock.noteKeyMade(layer.makeKey()) } } }\n"
+            ("lockScope.launch { accountLock.withLock { layer.makeKey() } }", "lockScope.launch { layer.makeKey() }"),
+            ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }",
+             "fun prepareLockKey(): Job? = lockLayer?.let { layer -> lockScope.launch { accountLock.withLock { layer.makeKey() } } }\n"
              "    fun prepareAndWait() = kotlinx.coroutines.runBlocking { prepareLockKey()?.join() }"),
             ("CoroutineScope(SupervisorJob() + lockRun.background)", "CoroutineScope(SupervisorJob() + Dispatchers.Default)"),
             ("private val accountLock: PlatformLock = lockRun.lock", "private val accountLock: PlatformLock = platformLock()")))
@@ -8062,7 +8070,7 @@ class D333LockLayerTest(unittest.TestCase):
         kotlin[other] = kotlin[other] + "\ninternal fun early(layer: LockLayerSeam) = (layer::makeKey)()\n"
         self.assertIn(f"{other}: names makeKey 1 time(s)", "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
         kotlin = self.kotlin()
-        kotlin[self.GRAPH] = kotlin[self.GRAPH].replace("layer.makeKey()) } } }", "(layer::makeKey)()) } } }", 1)
+        kotlin[self.GRAPH] = kotlin[self.GRAPH].replace("layer.makeKey() } } }", "(layer::makeKey)() } } }", 1)
         self.assertEqual([], [p for p in manifest_gate.ios_lock_call_site_problems(kotlin) if "names makeKey" in p])
         self.assertIn(rule, "\n".join(manifest_gate.ios_lock_call_site_problems(kotlin)))
         kotlin = self.kotlin()
