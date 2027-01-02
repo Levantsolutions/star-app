@@ -50,7 +50,7 @@ internal class IosSessionStore(
     private val pending: IosSecureStore get() = stores(PENDING_STORE)
 
     /** The one read of the `sessions` entry, as kept; every use of it opens it through the seam ([text]). */
-    private fun keptSessions(): String? = session.read(SESSIONS)
+    private fun keptSessions(): String? = session.readWords(SESSIONS)
 
     /** The saved session's text through the seam; null when none is kept or it does not open now. */
     private fun readSessions(): String? = keptSessions()?.let(text::fromStore)
@@ -71,7 +71,7 @@ internal class IosSessionStore(
         val found = opened() ?: return null
         saves.noteRead(found.token, wipesAt)
         lock.withLock {
-            if (claimable(found.token) && session.read(SESSION_KEY) == null) session.put(SESSION_KEY, Refusals.tokenKey(found.token))
+            if (claimable(found.token) && session.readWords(SESSION_KEY) == null) session.put(SESSION_KEY, Refusals.tokenKey(found.token))
         }
         return found
     }
@@ -115,7 +115,7 @@ internal class IosSessionStore(
 
     private fun wipeInOrder(forgetLock: () -> Unit, offline: () -> Unit, files: () -> Unit) {
         try {
-            session.clear()
+            session.clearStore()
         } finally {
             try {
                 forgetLock()
@@ -132,23 +132,23 @@ internal class IosSessionStore(
     /** A sign-out's token, kept until the platform confirms it (D-030); under the account lock. */
     fun keepPending(token: String): Boolean = lock.withLock {
         val store = pending
-        store.put(PENDING, PendingSignOuts.add(store.read(PENDING), token))
+        store.put(PENDING, PendingSignOuts.add(store.readWords(PENDING), token))
     }
 
     fun dropPending(token: String) = lock.withLock {
         val store = pending
-        PendingSignOuts.remove(store.read(PENDING), token)?.let { store.put(PENDING, it) } ?: store.delete(PENDING)
+        PendingSignOuts.remove(store.readWords(PENDING), token)?.let { store.put(PENDING, it) } ?: store.delete(PENDING)
     }
 
     /** The sign-outs still to confirm, at most [PendingSignOuts.MAX]. */
-    fun pendingTokens(): List<String> = lock.withLock { PendingSignOuts.decode(pending.read(PENDING)) }
+    fun pendingTokens(): List<String> = lock.withLock { PendingSignOuts.decode(pending.readWords(PENDING)) }
 
     /** Under the account lock: [token]'s session is live and the store still holds it (D-229 RV-1, Android's claimable). */
     fun claimable(token: String): Boolean = lock.withLock { saves.live(token) && holds(token) }
 
     /** Whether the store holds [token]'s session: by the key beside it; with none, one that opens is read for its token. */
     private fun holds(token: String): Boolean {
-        val key = session.read(SESSION_KEY)
+        val key = session.readWords(SESSION_KEY)
         if (key != null) return key == Refusals.tokenKey(token)
         val raw = keptSessions() ?: return false
         val open = text.fromStore(raw) ?: return true
@@ -157,7 +157,7 @@ internal class IosSessionStore(
 
     /** Whether the saved session is [token]'s (Android's savedIsFor): with no key and one that cannot be read, it is. */
     private fun savedIsFor(token: String): Boolean {
-        val key = session.read(SESSION_KEY)
+        val key = session.readWords(SESSION_KEY)
         if (key != null) return key == Refusals.tokenKey(token)
         val raw = keptSessions() ?: return true
         val open = text.fromStore(raw) ?: return true

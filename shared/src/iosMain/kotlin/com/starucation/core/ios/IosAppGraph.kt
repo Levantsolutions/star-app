@@ -202,20 +202,25 @@ class MemoryDemoProgressStore : DemoProgressStore {
  * main thread reads null and writes false.
  */
 interface IosSecureStore {
-    fun read(entry: String): String?
+    /** The entry's words, or null. Not `read`: EncryptedEntries exports `read(entry:)` with another result. */
+    fun readWords(entry: String): String?
 
     /** False when nothing was written. */
     fun put(entry: String, words: String): Boolean
 
     fun delete(entry: String): Boolean
 
-    fun clear(): Boolean
+    /**
+     * Every entry of the store. Not `clear`: Kotlin/Native gives Swift another name for a selector that other exported
+     * types declare with another signature (the offline store's `clear()`), which the Swift seam would not implement.
+     */
+    fun clearStore(): Boolean
 
     /** No Keychain (a test, or a window with none): reads nothing and writes nothing, and says so (false). */
     object KeepsNothing : IosSecureStore {
-        override fun read(entry: String): String? = null
+        override fun readWords(entry: String): String? = null
         override fun put(entry: String, words: String): Boolean = false
         override fun delete(entry: String): Boolean = false
-        override fun clear(): Boolean = false
+        override fun clearStore(): Boolean = false
     }
 }

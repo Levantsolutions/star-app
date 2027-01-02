@@ -26,11 +26,11 @@ final class StarSessionEntriesTests: XCTestCase {
     func testAnEntryRoundTripsAndIsOverwritten() async {
         let first = await offMain { StarSessionEntries.stores("session").put(entry: "sessions", words: "first") }
         XCTAssertTrue(first)
-        let read = await offMain { StarSessionEntries.stores("session").read(entry: "sessions") }
+        let read = await offMain { StarSessionEntries.stores("session").readWords(entry: "sessions") }
         XCTAssertEqual("first", read)
         let second = await offMain { StarSessionEntries.stores("session").put(entry: "sessions", words: "second") }
         XCTAssertTrue(second)
-        let again = await offMain { StarSessionEntries.stores("session").read(entry: "sessions") }
+        let again = await offMain { StarSessionEntries.stores("session").readWords(entry: "sessions") }
         XCTAssertEqual("second", again)
         // the same item the store's own API keeps (D-324): nothing of its own
         XCTAssertEqual(.found("second"), StarSecureStore(store: .session).read(.sessions))
@@ -40,7 +40,7 @@ final class StarSessionEntriesTests: XCTestCase {
     }
 
     func testAMissingEntryReadsAsNone() async {
-        let read = await offMain { StarSessionEntries.stores("session").read(entry: "session-key") }
+        let read = await offMain { StarSessionEntries.stores("session").readWords(entry: "session-key") }
         XCTAssertNil(read)
     }
 
@@ -49,11 +49,11 @@ final class StarSessionEntriesTests: XCTestCase {
         XCTAssertTrue(StarSecureStore(store: .session).put(.lockInfo, "GUARDIAN|1"))
         let deleted = await offMain { StarSessionEntries.stores("session").delete(entry: "session-key") }
         XCTAssertTrue(deleted)
-        let read = await offMain { StarSessionEntries.stores("session").read(entry: "session-key") }
+        let read = await offMain { StarSessionEntries.stores("session").readWords(entry: "session-key") }
         XCTAssertNil(read)
         XCTAssertEqual(.found("GUARDIAN|1"), StarSecureStore(store: .session).read(.lockInfo))
         XCTAssertTrue(StarSecureStore(store: .pending).put(.pendingSignOut, "p"))
-        let cleared = await offMain { StarSessionEntries.stores("session").clear() }
+        let cleared = await offMain { StarSessionEntries.stores("session").clearStore() }
         XCTAssertTrue(cleared)
         XCTAssertEqual(.absent, StarSecureStore(store: .session).read(.lockInfo))
         // a clear of the session store leaves the pending sign-outs (D-030)
@@ -62,7 +62,7 @@ final class StarSessionEntriesTests: XCTestCase {
 
     func testAStoreOrEntryItMayNotKeepReadsAsNoneAndWritesNothing() async {
         XCTAssertTrue(StarSecureStore(store: .session).put(.owner, "o"))
-        let other = await offMain { StarSessionEntries.stores("session").read(entry: "owner") }
+        let other = await offMain { StarSessionEntries.stores("session").readWords(entry: "owner") }
         XCTAssertNil(other)
         let written = await offMain { StarSessionEntries.stores("session").put(entry: "owner", words: "x") }
         XCTAssertFalse(written)
@@ -71,9 +71,9 @@ final class StarSessionEntriesTests: XCTestCase {
         XCTAssertFalse(unknown)
         let lock = await offMain { StarSessionEntries.stores("lock").put(entry: "sessions", words: "x") }
         XCTAssertFalse(lock)
-        let lockCleared = await offMain { StarSessionEntries.stores("lock").clear() }
+        let lockCleared = await offMain { StarSessionEntries.stores("lock").clearStore() }
         XCTAssertFalse(lockCleared)
-        let nowhere = await offMain { StarSessionEntries.stores("nowhere").read(entry: "sessions") }
+        let nowhere = await offMain { StarSessionEntries.stores("nowhere").readWords(entry: "sessions") }
         XCTAssertNil(nowhere)
         XCTAssertEqual(.absent, StarSecureStore(store: .lock).read(.sessions))
     }
@@ -83,10 +83,10 @@ final class StarSessionEntriesTests: XCTestCase {
         XCTAssertTrue(Thread.isMainThread)
         XCTAssertTrue(StarSecureStore(store: .session).put(.sessions, "kept"))
         let store: IosSecureStore = StarSessionEntries.stores("session")
-        XCTAssertNil(store.read(entry: "sessions"))
+        XCTAssertNil(store.readWords(entry: "sessions"))
         XCTAssertFalse(store.put(entry: "sessions", words: "other"))
         XCTAssertFalse(store.delete(entry: "sessions"))
-        XCTAssertFalse(store.clear())
+        XCTAssertFalse(store.clearStore())
         XCTAssertEqual(.found("kept"), StarSecureStore(store: .session).read(.sessions))
     }
 }

@@ -26,7 +26,7 @@ internal class MemorySecureStore : IosSecureStore {
         calls += name
     }
 
-    override fun read(entry: String): String? = if (answers) kept[entry] else null
+    override fun readWords(entry: String): String? = if (answers) kept[entry] else null
 
     override fun put(entry: String, words: String): Boolean {
         call("put $entry")
@@ -42,7 +42,7 @@ internal class MemorySecureStore : IosSecureStore {
         return true
     }
 
-    override fun clear(): Boolean {
+    override fun clearStore(): Boolean {
         call("clear")
         if (!answers) return false
         kept.clear()

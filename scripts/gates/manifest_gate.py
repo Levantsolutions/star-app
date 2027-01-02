@@ -2138,7 +2138,7 @@ IOS_SESSIONS_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosSessi
 IOS_APP_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt"
 IOS_SESSION_SWIFT = "iosApp/StarApp/Platform/SessionEntries.swift"
 IOS_SESSION_HANDOVER = "iosApp/StarApp/StarAppState.swift"
-IOS_SESSIONS_READ = "private fun keptSessions(): String? = session.read(SESSIONS)"
+IOS_SESSIONS_READ = "private fun keptSessions(): String? = session.readWords(SESSIONS)"
 IOS_SESSIONS_OPEN = "private fun readSessions(): String? = keptSessions()?.let(text::fromStore)"
 IOS_SESSIONS_WRITE = "private fun writeSessions(store: IosSecureStore, stored: StoredSession): Boolean = store.put(SESSIONS, stored.text)"
 IOS_SESSION_SAVE = ("fun save(s: SchoolSession): Boolean = saves.save(s.token) { val stored = text.forStore(s, savedText(s)) "
@@ -2146,7 +2146,7 @@ IOS_SESSION_SAVE = ("fun save(s: SchoolSession): Boolean = saves.save(s.token) {
                     "else store.delete(LOCK_INFO) store.delete(SESSIONS) store.delete(SESSION_KEY) "
                     "if (store.put(SESSION_KEY, Refusals.tokenKey(s.token))) writeSessions(store, stored) }")
 IOS_SESSION_WIPE = ("private fun wipeInOrder(forgetLock: () -> Unit, offline: () -> Unit, files: () -> Unit) { try { "
-                    "session.clear() } finally { try { forgetLock() } finally { try { offline() } finally { files() } } } }")
+                    "session.clearStore() } finally { try { forgetLock() } finally { try { offline() } finally { files() } } } }")
 IOS_SESSION_GRAPH = ("private val sessions: IosSessionRun = IosSessionRun.keepsNothing(),",
                      "private fun wipeAccount() = store.wipe(forgetLock = {}, offline = { offlineFiles?.clear() }, files = {})",
                      # the platform's part and the wait for it, over the graph's (held) transport, once #294 landed
@@ -2155,6 +2155,12 @@ IOS_SESSION_GRAPH = ("private val sessions: IosSessionRun = IosSessionRun.keepsN
 IOS_SESSION_HANDOVER_TEXT = "demoStore: MemoryDemoProgressStore(), keychain: StarSessionEntries.stores)"
 # R3's L1 on #296 (children's-safety insurance): the seam's allowed entries and its main-thread refusals, as whole lines
 IOS_SESSION_SWIFT_PINS = (
+    # R3's low on #296 at 2f0bdafd: the store the seam opens is the one named, and only while it has listed entries
+    ("    init(store: String) {",
+     "        let named: StarStoreName? = StarStoreName(rawValue: store)",
+     "        allowed = StarSessionEntries.entries(named)",
+     "        kind = allowed.isEmpty ? nil : named",
+     "    }"),
     ("    static func entries(_ kind: StarStoreName?) -> [StarStoreEntry] {",
      "        switch kind {",
      "        case StarStoreName.session:",
@@ -2171,13 +2177,13 @@ IOS_SESSION_SWIFT_PINS = (
      "        }",
      "        return allowed.contains(listed) ? listed : nil",
      "    }"),
-    ("    func read(entry: String) -> String? {",
+    ("    func readWords(entry: String) -> String? {",
      "        guard let kind, let listed = known(entry), case StarStoreRead.found(let words) = StarSecureStore(store: kind).read(listed) else {"),
     ("    func put(entry: String, words: String) -> Bool {",
      "        guard let kind, let listed = known(entry) else {"),
     ("    func delete(entry: String) -> Bool {",
      "        guard let kind, let listed = known(entry) else {"),
-    ("    func clear() -> Bool {",
+    ("    func clearStore() -> Bool {",
      "        guard let kind, !Thread.isMainThread else {",
      "            return false",
      "        }",
@@ -2195,7 +2201,7 @@ def ios_session_store_problems(files: dict) -> list:
     out = []
     code = " ".join(code_only(store or "").split())
     if any(code.count(t) != 1 for t in (IOS_SESSIONS_READ, IOS_SESSIONS_OPEN, IOS_SESSIONS_WRITE)) \
-            or code.count("session.read(SESSIONS)") != 1 or code.count("put(SESSIONS") != 1 \
+            or code.count("session.readWords(SESSIONS)") != 1 or code.count("put(SESSIONS") != 1 \
             or code.count("text.forStore(") != 1 or len(re.findall(r"(?<![\w$])SESSIONS(?![\w$])", code)) != 5:
         out.append(f"{IOS_SESSION_STORE_FILE}: the sessions entry is read at keptSessions and written at writeSessions "
                    f"alone, through the session's text seam (D-338)")

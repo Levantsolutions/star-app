@@ -39,7 +39,7 @@ final class StarSessionEntries: NSObject, IosSecureStore {
         return allowed.contains(listed) ? listed : nil
     }
 
-    func read(entry: String) -> String? {
+    func readWords(entry: String) -> String? {
         guard let kind, let listed = known(entry), case StarStoreRead.found(let words) = StarSecureStore(store: kind).read(listed) else {
             return nil
         }
@@ -60,7 +60,7 @@ final class StarSessionEntries: NSObject, IosSecureStore {
         return StarSecureStore(store: kind).delete(listed)
     }
 
-    func clear() -> Bool {
+    func clearStore() -> Bool {
         guard let kind, !Thread.isMainThread else {
             return false
         }

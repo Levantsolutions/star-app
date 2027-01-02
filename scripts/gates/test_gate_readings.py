@@ -7645,13 +7645,13 @@ class D338SessionStoreTest(unittest.TestCase):
 
     def test_the_sessions_entry_goes_through_its_one_read_and_one_write(self):
         rule = "the sessions entry is read at keptSessions and written at writeSessions alone"
-        for old, new in ((None, "internal fun leak(s: IosSecureStore) = s.read(SESSIONS)"),
+        for old, new in ((None, "internal fun leak(s: IosSecureStore) = s.readWords(SESSIONS)"),
                          (None, "internal fun leak(s: IosSecureStore) = s.put(SESSIONS, \"x\")"),
                          ("keptSessions()?.let(text::fromStore)", "keptSessions()"),
                          ("= store.put(SESSIONS, stored.text)", "= store.put(SESSIONS, stored.text.reversed())"),
                          ("val stored = text.forStore(s, savedText(s))", "val stored = StoredSession(savedText(s), false)"),
                          # with the entry's count kept: a clear that reads the session, or writes over it, in the clear
-                         ("                session.delete(SESSIONS)\n", "                session.read(SESSIONS)\n"),
+                         ("                session.delete(SESSIONS)\n", "                session.readWords(SESSIONS)\n"),
                          ("                session.delete(SESSIONS)\n", "                session.put(SESSIONS, \"\")\n")):
             self.planted(self.STORE, old, new, rule)
 
@@ -7662,7 +7662,7 @@ class D338SessionStoreTest(unittest.TestCase):
         self.planted(self.STORE, "if (store.put(SESSION_KEY, Refusals.tokenKey(s.token))) writeSessions(store, stored)",
                      "writeSessions(store, stored)\n        store.put(SESSION_KEY, Refusals.tokenKey(s.token))", rule)
         self.planted(self.STORE, "                forgetLock()\n", "                files()\n", rule)
-        self.planted(self.STORE, "            session.clear()\n        } finally {", "            forgetLock()\n        } finally {", rule)
+        self.planted(self.STORE, "            session.clearStore()\n        } finally {", "            forgetLock()\n        } finally {", rule)
         self.planted(self.GRAPH, "offline = { offlineFiles?.clear() }", "offline = {}", "wiped in one order")
         self.planted(self.GRAPH, "override suspend fun awaitSignOutsSettled() = sessions.signOuts.awaitSettled()",
                      "override suspend fun awaitSignOutsSettled() = Unit", "wiped in one order")
@@ -7672,11 +7672,11 @@ class D338SessionStoreTest(unittest.TestCase):
         self.planted(self.RUN, None, "internal fun early(g: IosAppGraph) = g.retryPendingSignOut()", "names retryPendingSignOut 1 time(s)")
 
     def test_the_entries_the_run_and_the_lock_stay_where_they_are(self):
-        self.planted(self.GRAPH, None, "internal fun early() = secureStore(\"session\").read(\"sessions\")",
+        self.planted(self.GRAPH, None, "internal fun early() = secureStore(\"session\").readWords(\"sessions\")",
                      "names the session's entries")
-        self.planted(self.APP, None, "internal fun early() = IosSecureStore.KeepsNothing.read(\"session-key\")",
+        self.planted(self.APP, None, "internal fun early() = IosSecureStore.KeepsNothing.readWords(\"session-key\")",
                      "names the session's entries")
-        self.planted(self.GRAPH, None, "internal fun early() = secureStore(\"session\").read(IosSessionStore.SESSION_KEY)",
+        self.planted(self.GRAPH, None, "internal fun early() = secureStore(\"session\").readWords(IosSessionStore.SESSION_KEY)",
                      "names the session's entries")
         self.planted(self.GRAPH, None, "private val second = SessionSaves(platformLock())", "makes SessionSaves 1 time(s)")
         self.planted(self.APP, "IosSessions.runFor(keychain))", "IosSessionRun(keychain))", "makes IosSessionRun 1 time(s)")
@@ -7709,12 +7709,12 @@ class D338SessionStoreTest(unittest.TestCase):
             self.planted(self.SWIFT, old, new, rule)
         files = self.files()
         text = files[self.SWIFT]
-        known = text[text.index("    private func known("):text.index("    func read(entry:")]
+        known = text[text.index("    private func known("):text.index("    func readWords(entry:")]
         files[self.SWIFT] = text.replace(known, known + known.replace("known(", "knownAgain("), 1)
         self.assertIn(rule, self.found(files), "a doubled pin")
         files = self.files()
         text = files[self.SWIFT]
-        clear = text[text.index("    func clear() -> Bool {"):text.rindex("}")]
+        clear = text[text.index("    func clearStore() -> Bool {"):text.rindex("}")]
         files[self.SWIFT] = text.replace(clear, clear + "\n" + clear, 1)
         self.assertIn(rule, self.found(files), "the clear pin doubled")
         files = self.files()
@@ -7726,7 +7726,10 @@ class D338SessionStoreTest(unittest.TestCase):
                           "        allowed = StarSessionEntries.entries(named)\n        _ = StarSecureStore(store: StarStoreName.lock).clear()\n"),
                          ("        return StarSecureStore(store: kind).delete(listed)", "        return StarSecureStore(store: StarStoreName.lock).delete(listed)"),
                          ("        allowed = StarSessionEntries.entries(named)\n",
-                          "        allowed = StarSessionEntries.entries(named) + StarStoreEntry.allCases\n")):
+                          "        allowed = StarSessionEntries.entries(named) + StarStoreEntry.allCases\n"),
+                         # R3's low on #296 at 2f0bdafd: init opens the store named, and none without listed entries
+                         ("        kind = allowed.isEmpty ? nil : named\n", "        kind = allowed.isEmpty ? nil : StarStoreName.offline\n"),
+                         ("        kind = allowed.isEmpty ? nil : named\n", "        kind = named\n")):
             self.planted(self.SWIFT, old, new, rule)
 
     def test_the_swift_seam_and_its_one_handover(self):

@@ -1940,7 +1940,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarLockLayer": frozenset({"closeKey", "dataKey", "holdsWrappedKey", "isOpen", "keys", "makeKey", "openKey", "openWords",
                                 "randomKey", "replaceKey", "sealWords", "turnOff", "turnOn", "zero",}),  # D-333: the data-key layer
     "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),  # D-332: the provider's contract
-    "StarSessionEntries": frozenset({"allowed", "clear", "delete", "entries", "kind", "known", "put", "read",
+    "StarSessionEntries": frozenset({"allowed", "clearStore", "delete", "entries", "kind", "known", "put", "readWords",
                                      "stores",}),  # D-338: the session's Keychain seam
     "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "lockOpen", "lockSeal", "madeKey",
                                      "put", "read", "reading", "symmetric", "utf8Words", "writeOptions",}),  # D-330: the offline copy's files
