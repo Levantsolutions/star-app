@@ -289,15 +289,12 @@ phone's Android version and zone-data version (Settings > About phone, where it 
 dates and times. Expected: on a phone that knows the name, dates and times as on a newer phone; on one that does not,
 none, and never a date or time in the phone's own zone. Which names the oldest phones lack is **Unverified**.
 
-### 6.8 A school locale tag with no region on an Android phone (D-373, Unverified)
+### 6.8 A school locale tag with no region on an Android phone (D-373): closed by D-373
 
-**Steps:** on a phone whose platform ICU data is current (Android 14 or later), sign in to a school whose capability
-answer gives `school.locale` with no region ("ar", "en"), or set such a tag on a test school; open Timetable with a
-timetable whose days include Saturday and Sunday. **Pass:** the day chips start on the day recorded for that tag, with
-the phone's result written down beside the JVM's (Sunday for "ar", "en" and "xx") and iOS's (Saturday for "ar", Monday
-for "xx"). **Why:** the JVM tests read the JDK's data, while an Android phone reads its platform's own (ICU), so a bare
-tag's week on a phone is Unverified; a school that sends one may start its week on another day on each platform
-(D-373). No code change until the owner rules on it.
+Closed, no step left. The school's first weekday is now the app's own CLDR 49 table, the same on every phone (D-373, G13
+attempt 2 on #300): phones' ICU week data is no longer used, and neither is Foundation's on iOS. A tag with no region,
+no tag and a tag with no language read Monday (CLDR "001") on every phone. The Emirates (AE), where iOS 18.5 and JDK 21
+had disagreed, reads Monday from the table on both.
 
 ## 7. iPhone and iPad: the app switcher's cover (D-327)
 
