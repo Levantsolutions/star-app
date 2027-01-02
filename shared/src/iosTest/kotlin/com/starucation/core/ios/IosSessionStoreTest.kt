@@ -183,8 +183,15 @@ class IosSessionStoreTest {
         assertTrue(run().store.save(expired))
         assertEquals(expired, run().store.saved(), "as Android's: the start ends an expired session")
         // D-400: the graph's lock is the process's one, held off (LockChoice.Held) until I5f3: nothing sealed, none locked
-        val lock = graph(run()).sessionLock
+        val held = run()
+        val lock = graph(held).sessionLock
         assertNotSame(SessionLock.None, lock)
+        // L4: the graph's lock is this run's IosSessionLock, not a stub: a close through the graph is counted by the run's
+        // lock (the graph holds a delegating object, prepareLock wired to prepareLockKey, so the count is checked, not the type)
+        val closed = held.lock.closes
+        lock.closeLock()
+        assertEquals(closed + 1, held.lock.closes)
+        assertEquals(held.lock.closes, lock.closes)
         assertFalse(lock.sealsSession())
         assertNull(lock.lockedSession())
     }
