@@ -1,6 +1,5 @@
 package com.starucation.core.platform
 
-import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.random.Random
 import kotlin.test.Test
@@ -8,7 +7,8 @@ import kotlin.test.assertEquals
 
 /**
  * I10b (D-373, G13 attempt 2 on #300): the app's week rule held to java.util.Locale on the JVM: which tags give a
- * language, the region it reads, and the CLDR 49 table against JDK 21's WeekFields for every ISO region.
+ * language and the region it reads. The table itself is pinned in commonTest (theTableIsCldr49sRegionByRegion), not
+ * against the running JDK's data, which differs between JDK versions (R1's M2 on #300).
  */
 class SchoolWeekJvmTest {
     @Test
@@ -73,18 +73,5 @@ class SchoolWeekJvmTest {
         for (tag in listOf("und-US", "und-bbb-US", "und-Latn-AE", "UND-US")) {
             assertEquals(MONDAY, schoolWeekStart(tag), "[$tag]: und reads Monday")
         }
-    }
-
-    /**
-     * The liaison's ruling 1 on G13 attempt 2, held on the JVM: the table equals JDK 21's WeekFields for every ISO
-     * region but exactly AE (Saturday in the JDK, Monday in CLDR 49) and IS (Monday in the JDK, Sunday in CLDR 49).
-     */
-    @Test
-    fun theTableIsTheJdksButForTheEmiratesAndIceland() {
-        val differ = Locale.getISOCountries().filter { region ->
-            WeekFields.of(Locale.forLanguageTag("und-$region")).firstDayOfWeek.value != schoolWeekStart("en-$region")
-        }
-        assertEquals(listOf("AE", "IS"), differ)
-        assertEquals(249, Locale.getISOCountries().size)
     }
 }
