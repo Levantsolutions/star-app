@@ -17,6 +17,9 @@ final class StarSessionEntries: NSObject, IosSecureStore {
 
     /// The entries each store may keep through this seam; none for any other store.
     static func entries(_ kind: StarStoreName?) -> [StarStoreEntry] {
+        guard let kind else {
+            return []
+        }
         switch kind {
         case StarStoreName.session:
             return [StarStoreEntry.sessions, StarStoreEntry.sessionKey, StarStoreEntry.lockInfo]
