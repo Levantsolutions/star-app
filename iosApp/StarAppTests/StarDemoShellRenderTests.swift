@@ -119,8 +119,14 @@ final class StarDemoShellRenderTests: XCTestCase {
             defer { core.close() }
             let shell = try openShell(core, persona)
             defer { shell.close() }
-            // D-373: the timetable is built and in the student's bar (RoleNavigation); every other role's bar is Today alone
-            let bar: [Module] = persona == "river-student" ? [Module.today, Module.timetable] : [Module.today]
+            // D-373: the timetable is built and in the student's bar (RoleNavigation); D-374: the calendar is built and in
+            // the bar of a guardian, staff, a principal, a vice-principal and the board; a teacher's bar is Today alone
+            let bars: [String: [Module]] = [
+                "river-student": [Module.today, Module.timetable], "river-tch-3": [Module.today],
+                "river-guardian": [Module.today, Module.calendar], "river-principal": [Module.today, Module.calendar],
+                "river-office": [Module.today, Module.calendar],
+            ]
+            let bar: [Module] = try XCTUnwrap(bars[persona], persona)
             XCTAssertEqual(bar, shell.barModules(), persona)
             let day = shell.today(months: StarToday.monthsShort(nil), datePattern: "{d} {m} {y}")
             for line in day.needs + day.comingUp + day.lessons {

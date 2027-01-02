@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(36, len(app))  # D-373: the timetable; D-357: set-up, the codes, the new password and the capture reader; D-372: Announcements and the kit's loading block; D-356: the two-step page and Welcome's Sign in; D-355: Sign in; D-338: Platform/SessionEntries; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(39, len(app))  # D-374: the calendar, the screen still to come and the symbol button; D-373: the timetable; D-357: set-up, the codes, the new password and the capture reader; D-372: Announcements and the kit's loading block; D-356: the two-step page and Welcome's Sign in; D-355: Sign in; D-338: Platform/SessionEntries; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api, exact = set(), set()
         for r, s in app:
@@ -6629,6 +6629,8 @@ class D346WordsTest(unittest.TestCase):
         through_core |= D354OnboardingTest.core_keys()
         # D-372: the announcements' problem words reach it through the shared core's AnnouncementsFrame, held by D372AnnouncementsWordsTest
         through_core |= D372AnnouncementsWordsTest.core_keys()
+        # D-374: the calendar's kinds, states, month and spans reach it through the shared core's CalendarFrame, held by D374CalendarWordsTest
+        through_core |= D374CalendarWordsTest.core_keys()
         unused = [n for n, k in names.items() if k not in through_core and not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
         self.assertEqual([], unused)
 
@@ -6664,6 +6666,43 @@ class D372AnnouncementsWordsTest(unittest.TestCase):
         # planted: the real frame with one more key, which StarWordKey does not hold, is caught by the same check
         frame = common.read_text(common.ROOT / self.FRAME) + '\nfun planted() = Words("no_such_announcement_key")\n'
         self.assertEqual(["no_such_announcement_key"], self.missing(self.core_keys(frame)))
+
+
+class D374CalendarWordsTest(unittest.TestCase):
+    """I10c (D-374): every key the shared core's CalendarFrame names (a card's kind, a homework state, the month, a span,
+    the times and "Due") is one of StarWordKey's, in the iOS catalogue and in Android's English and Arabic strings, so
+    no word on the calendar is ever the key's name; the list is closed, so a new key in the frame is a reviewed change."""
+
+    FRAME = "shared/src/commonMain/kotlin/com/starucation/core/state/CalendarFrame.kt"
+    KEYS = {
+        "calendar_month", "calendar_event", "calendar_event_cancelled", "calendar_event_span", "calendar_homework",
+        "calendar_payment", "calendar_absence", "calendar_pickup", "calendar_state_todo", "calendar_state_started",
+        "calendar_state_graded", "calendar_state_missing", "homework_handed_in", "timetable_times", "today_due",
+    }
+
+    @staticmethod
+    def core_keys(frame: str = "") -> set:
+        """Each quoted snake_case word of the frame's code (comments out): a key the frame hands to Swift."""
+        text = frame or common.read_text(common.ROOT / D374CalendarWordsTest.FRAME)
+        code = "\n".join(line.split("//")[0] for line in text.splitlines() if not line.lstrip().startswith("*"))
+        return set(re.findall(r'"([a-z]+(?:_[a-z]+)+)"', code))
+
+    def test_the_frames_keys_are_closed_and_catalogued(self):
+        keys = self.core_keys()
+        self.assertEqual(self.KEYS, keys)
+        self.assertEqual([], D372AnnouncementsWordsTest.missing(keys))
+
+    def test_a_key_outside_the_list_is_found(self):
+        # planted: the real frame with one more key, which StarWordKey does not hold, is caught by both checks
+        frame = common.read_text(common.ROOT / self.FRAME) + '\nfun planted() = Words("calendar_no_such_kind")\n'
+        keys = self.core_keys(frame)
+        self.assertEqual({"calendar_no_such_kind"}, keys - self.KEYS)
+        self.assertEqual(["calendar_no_such_kind"], D372AnnouncementsWordsTest.missing(keys))
+
+    def test_a_key_dropped_from_the_frame_is_found(self):
+        # planted: the frame without its pickup's kind no longer matches the closed list
+        frame = common.read_text(common.ROOT / self.FRAME).replace('Words("calendar_pickup")', 'Words("")')
+        self.assertEqual({"calendar_pickup"}, self.KEYS - self.core_keys(frame))
 
 
 class D327CoverWindowTest(unittest.TestCase):
@@ -8713,7 +8752,13 @@ class D352ChoicesTest(unittest.TestCase):
                       "struct StarTile: View {", "struct StarCountBadge: View {", "enum StarSymbols {"):
             self.assertEqual(1, kit.count(piece), piece)
         # the SF Symbols the kit draws are a closed list of literals, each Android's StarIcons counterpart
-        self.assertEqual(['"checkmark"', '"paintpalette"', '"book"'], re.findall(r'static let \w+ = ("[\w.]+")', kit))
+        # D-374 (the liaison's ruling 2 on I10c): the calendar's two month arrows, which turn in Arabic
+        self.assertEqual(['"checkmark"', '"paintpalette"', '"book"', '"chevron.backward"', '"chevron.forward"'],
+                         re.findall(r'static let \w+ = ("[\w.]+")', kit))
+        # the symbol button draws only the symbol it is given, never a literal (D-374)
+        button = common.read_text(common.ROOT / "iosApp/StarApp/StarIconButton.swift")
+        self.assertEqual(1, button.count("Image(systemName: symbol)"))
+        self.assertEqual(0, len(re.findall(r'Image\(systemName: "', button)))
         self.assertEqual(3, kit.count("Image(systemName: "))
         self.assertEqual(0, len(re.findall(r'Image\(systemName: "', kit)))  # never a literal at the call
         # each control is its own VoiceOver element: a chosen chip or segment reads as selected, a tile as one button

@@ -306,7 +306,7 @@ Failed (HANDOFF "Report for each PR").
   `SchoolClock.momentOf`, an instant's school day and clock time on both platforms; **I10-0b** (D-371, T3, before the
   first screen that shows a time) the zone text read in common code on both platforms, so a text that is not an IANA
   region name gives no date and no time on either, never the device's zone (Android changes on malformed input only);
-  then I10a (D-372) announcements, in More for every role and opened from a notification's row (its first test: a screen that passes a school zone to `savedAtParts` shows no "saved at" line for the empty list a refused zone gives, R3's L3 on #293), I10b (D-373) timetable (the week from the school's locale by each platform's CLDR data, the bar from barModules()), I10c (D-374) calendar, I10d (D-375) events, I10e (D-376)
+  then I10a (D-372) announcements, in More for every role and opened from a notification's row (its first test: a screen that passes a school zone to `savedAtParts` shows no "saved at" line for the empty list a refused zone gives, R3's L3 on #293), I10b (D-373) timetable (the week from the school's locale by each platform's CLDR data, the bar from barModules()), I10c (D-374) calendar (a guardian's months by the school's zone, the screen still to come for every other role, the calendar in five roles' bars), I10d (D-375) events, I10e (D-376)
   the child page with Today's child card, and I10f (D-377) family notices and the notice form.
 - **I16** Universal Links (needs the site file and Q11).
 - **I17** Push, only after Q7.

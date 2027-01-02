@@ -1478,6 +1478,11 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-374: the calendar (I10c), the shared core's frame and the shell's readings
+    "CalendarCard", "CalendarChildChip", "CalendarDayLine", "CalendarFrame", "CalendarMonthBar", "calendar", "canGoBack", "collector", "monthBar", "states",
+    "canGoOn", "cardKey", "dateText", "dayKey", "days", "isToday", "kindWords", "leftToRight", "lineParts",
+    "monthNameWords", "noteText", "partWords", "quiet", "refreshCalendar", "relationText", "separator", "showMonthStep",
+    "showsFamilyCalendar", "stateWords", "tail", "titleWords", "truncated", "weekdayIndex", "whoseText",
     # D-373: the timetable (I10b), the shared core's frame, the shell's two readings and Kotlin's Int as Swift sees it
     "Int32", "asRefusal", "keptReading", "loadedTime", "mayRetry", "problemWords", "TimetableChildChip", "TimetableDayChip", "TimetableFrame", "TimetableFrameKt", "TimetableLessonLine",
     "TimetableSlot", "childChips", "childId", "chosenChild", "chosenDay", "classText", "dayChips", "endText", "isBreak",
@@ -1876,6 +1881,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-374: the calendar (I10c), the screen still to come and the kit's symbol button
+    "StarCalendar", "StarCalendarView", "StarIconButton", "StarPendingView",
     # D-373: the timetable (I10b)
     "StarTimetable", "StarTimetableView",
     # D-357: set-up, the recovery codes and the new password (I8b2b)
@@ -1910,6 +1917,10 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "StarCalendarView": frozenset({"body", "chosenTheme", "pickedChild", "region", "scheme", "shell", "shown", "tick",}),  # D-374: the calendar (I10c)
+    "StarCalendar": frozenset({"cardPart", "childChip", "dayHeading", "dayPart", "dotted", "lineOf", "monthRow", "statesOf", "titleOf",}),  # D-374: the calendar (I10c)
+    "StarIconButton": frozenset({"body", "chosenTheme", "onTap", "region", "saying", "scheme", "symbol", "usable",}),  # D-374: the calendar's month arrows (I10c)
+    "StarPendingView": frozenset({"body", "chosenTheme", "module", "region", "scheme", "shown",}),  # D-374: the calendar for every role but a guardian (I10c)
     "StarTimetableView": frozenset({"body", "chosenTheme", "pickedChild", "pickedDay", "region", "scheme", "shell", "shown", "tick",}),  # D-373: the timetable (I10b)
     "StarTimetable": frozenset({"centred", "childChip", "dayChip", "dayName", "heading", "lessonPart", "slotPart",}),  # D-373: the timetable (I10b)
     "StarSetUpTwoStepPage": frozenset({"body", "captured", "chosenTheme", "code", "lead", "parts", "region", "scheme", "shown", "whenKey", "whenSent",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
@@ -1948,7 +1959,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "EnvironmentValues": frozenset({"starTheme",}),  # D-353: the Appearance sheet (I9c2b)
     "StarTile": frozenset({"baseLines", "chosenTheme", "readableFloor",  # D-353: the Appearance sheet (I9c2b)
         "accent", "body", "onTap", "region", "scheme", "spoken", "symbol", "tileWords", "twoLines", "waiting", "waitingWords",}),  # D-352: the kit choices and the family tile (I9c2a)
-    "StarSymbols": frozenset({"check", "homework", "palette",}),  # D-352: the kit choices and the family tile (I9c2a)
+    "StarSymbols": frozenset({"forward", "previous",  # D-374: the calendar's month arrows (I10c)
+        "check", "homework", "palette",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarSegmentedChoice": frozenset({"body", "chosen", "labels", "onPick",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarSegmentFace": frozenset({"body", "look", "on", "oneLine", "words",}),  # D-352: the kit choices and the family tile (I9c2a)
     "StarSegment": frozenset({"chosenTheme",  # D-353: the Appearance sheet (I9c2b)
@@ -2066,7 +2078,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "hold", "languageNote", "used",  # D-351: More > Language
         "app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
     "StarShellState": frozenset({"ending", "shell", "tick",}),
-    "StarShellTab": frozenset({"barTabs", "timetableTab",  # D-373: the timetable (I10b) and the bar from barModules()
+    "StarShellTab": frozenset({"calendarTab",  # D-374: the calendar (I10c)
+        "barTabs", "timetableTab",  # D-373: the timetable (I10b) and the bar from barModules()
         "announcementsTab", "choosesMore",  # D-372: Announcements, opened from More (I10a)
         "languageTab",  # D-351: More > Language
         "homeTab", "moreTab", "noticesTab", "of",}),
@@ -2108,7 +2121,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"moduleTimetable", "timetableNoLessons", "timetableNone", "timetableTimes", "weekdaysLong0", "weekdaysLong1", "weekdaysLong2", "weekdaysLong3", "weekdaysLong4", "weekdaysLong5", "weekdaysLong6",  # D-373: the timetable (I10b)
+    "StarWordKey": frozenset({"calendarAbsence", "calendarAllChildren", "calendarChildState", "calendarCollectedBy", "calendarCollectorRelation", "calendarDay", "calendarDayToday", "calendarEmpty", "calendarEvent", "calendarEventCancelled", "calendarEventSpan", "calendarHomework", "calendarMonth", "calendarNext", "calendarPayment", "calendarPickup", "calendarPrevious", "calendarStateGraded", "calendarStateMissing", "calendarStateStarted", "calendarStateTodo", "calendarTruncated", "familyListSeparator", "homeworkHandedIn", "moduleCalendar",  # D-374: the calendar (I10c)
+        "moduleTimetable", "timetableNoLessons", "timetableNone", "timetableTimes", "weekdaysLong0", "weekdaysLong1", "weekdaysLong2", "weekdaysLong3", "weekdaysLong4", "weekdaysLong5", "weekdaysLong6",  # D-373: the timetable (I10b)
         "newPasswordBody", "newPasswordLabel", "newPasswordSave", "newPasswordTitle", "passwordRejectedPersonal", "passwordRejectedWeak", "passwordRules", "recoveryCodesBody", "recoveryCodesKept", "recoveryCodesOnce", "recoveryCodesSignInAgain", "recoveryCodesTitle", "setupTwoStepBody", "setupTwoStepKeyHint", "setupTwoStepKeyLabel", "setupTwoStepNewKey", "setupTwoStepShowKey", "setupTwoStepTitle", "setupTwoStepTurnOn",  # D-357: set-up, the recovery codes and the new password (I8b2b)
         "twoStepBody", "twoStepCodeLabel", "twoStepRecoveryLabel", "twoStepUseAuthenticator", "twoStepUseRecovery", "twoStepVerify",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
         "announcementsNone", "announcementsPinned", "familyPageMissing", "keptNote", "moduleAnnouncements", "moduleScreenPending",  # D-372: Announcements (I10a)
@@ -2138,6 +2152,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-374: the calendar (I10c)
+    "allowed", "bar", "card", "childName", "drawing", "telling", "together", "childState", "lineText", "month", "onStep", "own", "relation", "shownBar", "shownCard", "shownDay", "stateText", "taker", "who", "whose",
     # D-373: the timetable (I10b)
     "barHeld", "chip", "lesson", "shownChip", "shownLesson", "shownSlot", "tabs", "term", "times", "week",
     # D-357: set-up, the recovery codes and the new password (I8b2b)

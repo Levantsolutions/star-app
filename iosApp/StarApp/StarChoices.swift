@@ -281,4 +281,6 @@ enum StarSymbols {
     static let check = "checkmark"  // StarIcons.check
     static let palette = "paintpalette"  // StarIcons.theme, Rounded.Palette: the Appearance button (I9c2b)
     static let homework = "book"  // StarIcons.module(HOMEWORK), MenuBook: the Appearance preview's tile (I9c2b)
+    static let previous = "chevron.backward"  // StarIcons.previous: the calendar's month back (I10c, D-374)
+    static let forward = "chevron.forward"  // StarIcons.forward: the calendar's month on (I10c, D-374)
 }

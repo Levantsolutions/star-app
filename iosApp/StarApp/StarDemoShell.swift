@@ -146,6 +146,13 @@ struct StarShellPage: View {
                     StarAnnouncementsView(shell: here, shown: words, tick: tick)
                 case StarShellTab.timetableTab:
                     StarTimetableView(shell: here, shown: words, tick: tick)
+                case StarShellTab.calendarTab:
+                    // Android's Shell.kt:379-386: a guardian's months; every other role's screen is still to come
+                    if here.showsFamilyCalendar {
+                        StarCalendarView(shell: here, shown: words, tick: tick)
+                    } else {
+                        StarPendingView(module: Module.calendar, shown: words)
+                    }
                 case StarShellTab.moreTab:
                     StarMoreView(shell: here, shown: words, onOpen: openModule, languageNote: StarShellPage.languageNote(hold, used, words)) {
                         tab = StarShellTab.languageTab
@@ -163,7 +170,8 @@ struct StarShellPage: View {
                 .fill(colors.line)
                 .frame(height: 1)
             // The bar holds the role's modules the app has built, in RoleNavigation's order, then More (D-349; D-373:
-            // driven by barModules(), as Android's bar is by RoleNavigation): Today, and the timetable for a student.
+            // driven by barModules(), as Android's bar is by RoleNavigation): Today, and the timetable for a student;
+            // D-374: the calendar for a guardian, staff, a principal, a vice-principal and the board.
             let barHeld: [StarShellTab] = StarShellTab.barTabs(here)
             HStack(spacing: 0) {
                 ForEach(here.barModules(), id: \.self) { module in
@@ -202,8 +210,8 @@ struct StarShellPage: View {
 }
 
 /// The shell's screens: Today, Notifications and More, the ones the app has built (D-349), More > Language (D-351),
-/// Announcements (D-372), which More and a notification's row open, and the timetable (D-373), which More and Today's
-/// lessons open.
+/// Announcements (D-372), which More and a notification's row open, the timetable (D-373), which More and Today's
+/// lessons open, and the calendar (D-374), in the bar of five roles and in More for the others.
 enum StarShellTab {
     case homeTab
     case noticesTab
@@ -211,6 +219,7 @@ enum StarShellTab {
     case languageTab
     case announcementsTab
     case timetableTab
+    case calendarTab
 
     /// Whether More shows chosen in the bar: More itself and the screens it opens, unless the screen is one of the
     /// role's bar items ([held]), which then shows chosen itself (the timetable for a student, D-373).
@@ -218,6 +227,7 @@ enum StarShellTab {
         guard !held.contains(shownTab) else { return false }
         return shownTab == StarShellTab.moreTab || shownTab == StarShellTab.languageTab
             || shownTab == StarShellTab.announcementsTab || shownTab == StarShellTab.timetableTab
+            || shownTab == StarShellTab.calendarTab
     }
 
     /// The screens of the role's bar items, in the bar's order (barModules, D-373).
@@ -247,6 +257,9 @@ enum StarShellTab {
         }
         if module == Module.timetable {
             return StarShellTab.timetableTab
+        }
+        if module == Module.calendar {
+            return StarShellTab.calendarTab
         }
         return nil
     }
