@@ -7718,6 +7718,8 @@ class D400SessionLockTest(unittest.TestCase):
                 (self.STORE, "        text.noteStored(keptSealed())\n", "\n"),
                 (self.LOCK, 'const val SEALED = "L1:"', 'const val SEALED = "L2:"')):
             self.planted(name, old, new, rule)
+        # a pin doubled is found, as a pin missing is
+        self.planted(self.LOCK, None, 'private const val AGAIN = 0 const val SEALED = "L1:"', rule)
 
     def test_a_failed_turn_on_or_seal_writes_nothing(self):
         # H1 at R3's re-check: makeKey false taken as unsupported (the lock-off path for a layer failure)
@@ -7757,6 +7759,9 @@ class D400SessionLockTest(unittest.TestCase):
         self.planted(self.LOCK, "override fun lockOn(role: Role): Boolean = false", "override fun lockOn(role: Role): Boolean = role != Role.GUARDIAN",
                      "LockChoice.Held is off for every role")
         self.planted(self.RUN, "choice: LockChoice = LockChoice.Held,", "choice: LockChoice = AlwaysOn,", "the process's lock choice is LockChoice.Held")
+        self.planted(self.RUN, "    choice: LockChoice = LockChoice.Held,\n",
+                     "    choice: LockChoice = LockChoice.Held,\n    otherwise: Int = 0, choice: LockChoice = AlwaysOn,\n",
+                     "the process's lock choice is LockChoice.Held")
         rule = "requests stay held until I5f3's RoleLockChoice is the process's lock choice"
         on = self.files()
         on[self.REQUESTS] = on[self.REQUESTS].replace("const val IOS_REQUESTS_ALLOWED = false", "const val IOS_REQUESTS_ALLOWED = true")
@@ -7769,6 +7774,10 @@ class D400SessionLockTest(unittest.TestCase):
         role[self.LOCK] = role[self.LOCK] + "\nobject RoleLockChoice : LockChoice { override fun lockOn(role: Role): Boolean = true }\n"
         role[self.RUN] = role[self.RUN].replace("choice: LockChoice = LockChoice.Held,", "choice: LockChoice = RoleLockChoice,")
         self.assertIn(rule, self.all_problems(role), "RoleLockChoice without openKey's prompt")
+        held = dict(on)
+        held[self.LOCK] = held[self.LOCK] + "\nobject RoleLockChoice : LockChoice { override fun lockOn(role: Role): Boolean = true }\n"
+        held[self.GRAPH] = held[self.GRAPH] + "\ninternal fun prompt(layer: LockLayerSeam) = layer.openKey()\n"
+        self.assertIn(rule, self.all_problems(held), "RoleLockChoice and a prompt, but the process's choice still Held")
         self.assertNotIn(rule, self.all_problems(self.files()), "requests held: Held is the choice")
 
     def test_a_sealed_value_is_l1_in_swift_too(self):
@@ -7841,6 +7850,9 @@ class D338SessionStoreTest(unittest.TestCase):
                          ("val stored = text.forStore(SESSIONS, s, savedText(s)) ?: return@save", "val stored = StoredSession(savedText(s), false)"),
                          # with the entry's count kept: a clear that reads the session, or writes over it, in the clear
                          ("                session.delete(SESSIONS)\n", "                session.readKept(SESSIONS)\n"),
+                         # with the entry's count kept: the one open that gives the kept value unopened, a second seal call
+                         ("keptWords()?.let { text.fromStore(SESSIONS, it) }", "keptWords()?.let { text.fromStore(SESSIONS, it) ?: it }"),
+                         (None, "private fun again(s: SchoolSession) = text.forStore(LOCK_INFO, s, \"\")"),
                          ("                session.delete(SESSIONS)\n", "                session.put(SESSIONS, \"\")\n")):
             self.planted(self.STORE, old, new, rule)
 
