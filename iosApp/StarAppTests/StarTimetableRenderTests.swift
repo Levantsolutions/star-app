@@ -111,12 +111,13 @@ final class StarTimetableRenderTests: XCTestCase {
     }
 
     /// The bar is barModules() (D-373, the liaison's ruling 3): the student's holds Today then the timetable, whose item
-    /// shows chosen on the timetable while More does not; every other role's bar is Today alone, and More shows chosen
-    /// when it opened the timetable.
+    /// shows chosen on the timetable while More does not; every other role's bar (all seven roles, the vice-principal
+    /// and the board included) is Today alone, and More shows chosen when it opened the timetable.
     func testTheBarIsTheRolesBuiltModules() async throws {
         let bars: [String: [Module]] = [
             "river-student": [Module.today, Module.timetable], "river-guardian": [Module.today], "river-tch-3": [Module.today],
-            "river-principal": [Module.today], "river-office": [Module.today], "arabic-guardian": [Module.today],
+            "river-principal": [Module.today], "river-vice": [Module.today], "river-board": [Module.today],
+            "river-office": [Module.today], "arabic-guardian": [Module.today],
         ]
         for (persona, bar) in bars {
             let core = try makeApp()
