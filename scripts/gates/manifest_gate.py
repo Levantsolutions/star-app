@@ -1078,6 +1078,10 @@ def main() -> None:
     problems += ios_config_swift_problems({name: read_text(path) for name, path in files.items()
                                            if name.startswith("iosApp/") and name.endswith(".swift")})
     problems += ios_record_problems({name: read_text(path) for name, path in files.items() if name in IOS_RECORD_FILES})
+    problems += lock_parity_problems({name: read_text(path) for name, path in files.items() if name in LOCK_PARITY_FILES})
+    problems += ios_session_lock_problems({name: read_text(path) for name, path in files.items()
+                                           if (name.startswith("shared/src/ios") and name.endswith(".kt"))
+                                           or (name.startswith("iosApp/") and name.endswith(".swift"))})
     problems += ios_session_store_problems({name: read_text(path) for name, path in files.items()
                                             if (name.startswith("shared/src/ios") and name.endswith(".kt"))
                                             or (name.startswith("iosApp/") and name.endswith(".swift"))})
@@ -1668,8 +1672,14 @@ IOS_LOCK_CALL_SITE = ("fun prepareLockKey(): Job? = lockLayer?.let { layer -> lo
 IOS_LOCK_SCOPE = "private val lockScope = CoroutineScope(SupervisorJob() + lockRun.background)"
 IOS_LOCK_LAYER_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosLockLayer.kt"
 IOS_LOCK_BACKGROUND = "val background: CoroutineDispatcher = Dispatchers.Default,"
-# D-335: the seam members no main Kotlin file calls until I5f2b pins where
-IOS_LOCK_SEAM_GUARDED = ("turnOn", "openKey")
+# D-335: the seam members no main Kotlin file calls until I5f2b pins where; D-400 (I5f2b1) pins turnOn's one call site
+# and turnOff's, each as exact text in IosSessionLock.kt; openKey stays the declaration's alone until I5f3's prompt
+IOS_LOCK_SEAM_GUARDED = ("turnOn", "openKey", "turnOff")
+IOS_SESSION_LOCK_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosSessionLock.kt"
+IOS_LOCK_SEAM_SITES = {
+    "turnOn": "if (!layer.turnOn()) return@withLock null",
+    "turnOff": "private fun turnOffLayer() { layer?.turnOff() counting.withLock { closeCount += 1 } }",
+}
 
 
 def ios_lock_call_site_problems(files: dict) -> list:
@@ -1699,9 +1709,11 @@ def ios_lock_call_site_problems(files: dict) -> list:
         # I5f2b pins its call sites; a call, a function reference or a second declaration anywhere is found
         for member in IOS_LOCK_SEAM_GUARDED:
             named = len(re.findall(rf"(?<![\w$]){member}(?![\w$])", kept))
-            if named != (1 if name == IOS_LOCK_LAYER_FILE else 0):
-                out.append(f"{name}: names {member} {named} time(s); it is the seam's declaration alone until I5f2b pins its "
-                           f"call sites (D-335)")
+            site = IOS_LOCK_SEAM_SITES.get(member)
+            wanted = 1 if name == IOS_LOCK_LAYER_FILE or (site and name == IOS_SESSION_LOCK_FILE) else 0
+            if named != wanted or (site and name == IOS_SESSION_LOCK_FILE and " ".join(kept.split()).count(site) != 1):
+                out.append(f"{name}: names {member} {named} time(s); it is the seam's declaration and D-400's pinned call site "
+                           f"alone (D-335, D-400)")
     return out
 
 
@@ -2321,17 +2333,20 @@ IOS_SESSIONS_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosSessi
 IOS_APP_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt"
 IOS_SESSION_SWIFT = "iosApp/StarApp/Platform/SessionEntries.swift"
 IOS_SESSION_HANDOVER = "iosApp/StarApp/StarAppState.swift"
-IOS_SESSIONS_READ = "private fun keptSessions(): String? = session.readWords(SESSIONS)"
-IOS_SESSIONS_OPEN = "private fun readSessions(): String? = keptSessions()?.let(text::fromStore)"
+IOS_SESSIONS_READ = "private fun keptSessions(): EntryRead = session.readKept(SESSIONS)"
+IOS_SESSIONS_OPEN = "private fun readSessions(): String? = keptWords()?.let { text.fromStore(SESSIONS, it) }"
 IOS_SESSIONS_WRITE = "private fun writeSessions(store: IosSecureStore, stored: StoredSession): Boolean = store.put(SESSIONS, stored.text)"
-IOS_SESSION_SAVE = ("fun save(s: SchoolSession): Boolean = saves.save(s.token) { val stored = text.forStore(s, savedText(s)) "
+IOS_SESSION_SAVE = ("fun save(s: SchoolSession): Boolean = saves.save(s.token) { val stored = text.forStore(SESSIONS, s, savedText(s)) ?: return@save "
                     "val store = session if (stored.sealed) store.put(LOCK_INFO, \"${s.me.role.wire}|${s.expiresAtMillis}\") "
                     "else store.delete(LOCK_INFO) store.delete(SESSIONS) store.delete(SESSION_KEY) "
-                    "if (store.put(SESSION_KEY, Refusals.tokenKey(s.token))) writeSessions(store, stored) }")
+                    "if (store.put(SESSION_KEY, Refusals.tokenKey(s.token)) && writeSessions(store, stored)) text.noteStored(stored.sealed) }")
 IOS_SESSION_WIPE = ("private fun wipeInOrder(forgetLock: () -> Unit, offline: () -> Unit, files: () -> Unit) { try { "
                     "session.clearStore() } finally { try { forgetLock() } finally { try { offline() } finally { files() } } } }")
 IOS_SESSION_GRAPH = ("private val sessions: IosSessionRun = IosSessionRun.keepsNothing(),",
-                     "private fun wipeAccount() = store.wipe(forgetLock = {}, offline = { offlineFiles?.clear() }, files = {})",
+                     "private fun wipeAccount() = store.wipe(forgetLock = { sessions.lock.forget() }, offline = { offlineFiles?.clear() }, files = {})",
+                     # D-400: the process's lock, with prepareLock wired to prepareLockKey, and the copy sealed through it
+                     "override val sessionLock: SessionLock = object : SessionLock by sessions.lock { override fun prepareLock() { prepareLockKey() } }",
+                     "claimOfflineCopy(files, s, live = { store.claimable(s.token) }, nowMillis = ::systemNowMillis, lock = accountLock, seal = sessions.lock)",
                      # the platform's part and the wait for it, over the graph's (held) transport, once #294 landed
                      "sessions.signOutCall { signOutSteps.onPlatform(s.token, s.me.role) }",
                      "override suspend fun awaitSignOutsSettled() = sessions.signOuts.awaitSettled()")
@@ -2363,8 +2378,20 @@ IOS_SESSION_SWIFT_PINS = (
      "        }",
      "        return allowed.contains(listed) ? listed : nil",
      "    }"),
-    ("    func readWords(entry: String) -> String? {",
-     "        guard let kind, let listed = known(entry), case StarStoreRead.found(let words) = StarSecureStore(store: kind).read(listed) else {"),
+    # D-400 (ruling d): the three-way read, pinned whole
+    ("    func readKept(entry: String) -> EntryRead {",
+     "        guard let kind, let listed = known(entry) else {",
+     "            return EntryRead(outcome: EntryOutcome.unreadable, entryText: nil)",
+     "        }",
+     "        switch StarSecureStore(store: kind).read(listed) {",
+     "        case StarStoreRead.found(let words):",
+     "            return EntryRead(outcome: EntryOutcome.present, entryText: words)",
+     "        case StarStoreRead.absent:",
+     "            return EntryRead(outcome: EntryOutcome.missing, entryText: nil)",
+     "        case StarStoreRead.unavailable:",
+     "            return EntryRead(outcome: EntryOutcome.unreadable, entryText: nil)",
+     "        }",
+     "    }"),
     ("    func put(entry: String, words: String) -> Bool {",
      "        guard let kind, let listed = known(entry) else {"),
     ("    func delete(entry: String) -> Bool {",
@@ -2387,8 +2414,8 @@ def ios_session_store_problems(files: dict) -> list:
     out = []
     code = " ".join(code_only(store or "").split())
     if any(code.count(t) != 1 for t in (IOS_SESSIONS_READ, IOS_SESSIONS_OPEN, IOS_SESSIONS_WRITE)) \
-            or code.count("session.readWords(SESSIONS)") != 1 or code.count("put(SESSIONS") != 1 \
-            or code.count("text.forStore(") != 1 or len(re.findall(r"(?<![\w$])SESSIONS(?![\w$])", code)) != 5:
+            or code.count("session.readKept(SESSIONS)") != 1 or code.count("put(SESSIONS") != 1 \
+            or code.count("text.forStore(") != 1 or len(re.findall(r"(?<![\w$])SESSIONS(?![\w$])", code)) != 10:
         out.append(f"{IOS_SESSION_STORE_FILE}: the sessions entry is read at keptSessions and written at writeSessions "
                    f"alone, through the session's text seam (D-338)")
     if code.count(IOS_SESSION_SAVE) != 1 or code.count(IOS_SESSION_WIPE) != 1:
@@ -2396,7 +2423,7 @@ def ios_session_store_problems(files: dict) -> list:
     graph = " ".join(code_only(files.get(IOS_GRAPH_FILE) or "").split())
     if any(graph.count(t) != 1 for t in IOS_SESSION_GRAPH):
         out.append(f"{IOS_GRAPH_FILE}: the graph's session is its run's, wiped in one order (D-338)")
-    made = {"IosSessionStore(": 1, "SessionSaves(": 1, "IosSessionRun(": 2, "LockRun(": 1}
+    made = {"IosSessionStore(": 1, "SessionSaves(": 1, "IosSessionRun(": 2, "LockRun(": 1, "IosSessionLock(": 1}
     for name, text in sorted(files.items()):
         if name.endswith(".swift"):
             continue
@@ -2417,8 +2444,9 @@ def ios_session_store_problems(files: dict) -> list:
         if main and retries != (1 if name in (IOS_GRAPH_FILE, IOS_APP_FILE) else 0):
             out.append(f"{name}: names retryPendingSignOut {retries} time(s); IosApp retries the pending sign-outs once, "
                        f"when its graph is made (D-338)")
-        if main and re.search(r"\boverride\s+val\s+sessionLock\b", kept):
-            out.append(f"{name}: overrides the session lock; it is SessionLock.None until I5f2b (D-338)")
+        if main and len(re.findall(r"\boverride\s+val\s+sessionLock\b", kept)) != (1 if name == IOS_GRAPH_FILE else 0):
+            out.append(f"{name}: overrides the session lock; it is the process's one, IosSessionRun's, wired in IosAppGraph.kt "
+                       f"alone (D-338, D-400)")
     swift = {n: swift_code_text(t or "") for n, t in files.items() if n.startswith("iosApp/StarApp/") and n.endswith(".swift")}
     if IOS_SESSION_SWIFT in swift or IOS_SESSION_HANDOVER in swift:
         seam = swift.get(IOS_SESSION_SWIFT, "")
@@ -2518,6 +2546,134 @@ def ios_request_hold_problems(files: dict) -> list:
         if calls != (1 if name == IOS_GRAPH_FILE else 0):
             out.append(f"{name}: calls StarCoreBridge.transport() {calls} time(s); the graph's default alone calls it (D-339)")
     return out
+
+# D-400 (I5f2b1, the liaison's rulings and R3's design review): the app lock's SessionLock on iOS. Each of D-333's
+# conditions 1 to 5 keeps its lines as exact text (the seal, the copy, the locked session, the forget paths, the sealed
+# start); the lock is held off (LockChoice.Held) while requests are held, and requests cannot be turned on before
+# I5f3's RoleLockChoice is the process's choice and openKey's prompt call site exists; a sealed value is "L1:" in the
+# Kotlin lock and in Swift's lockSeal and lockOpen alike.
+IOS_REQUESTS_ON = "const val IOS_REQUESTS_ALLOWED = true"
+IOS_LOCK_HELD = "object Held : LockChoice { override fun lockOn(role: Role): Boolean = false }"
+IOS_LOCK_CHOICES = ("choice: LockChoice = LockChoice.Held,", "choice: LockChoice = RoleLockChoice,")
+IOS_LOCK_TEXT_SEAM = "internal val store: IosSessionStore = IosSessionStore(stores, saves, lockRun.lock, host, text ?: lock)"
+IOS_LOCK_PINS = {
+    IOS_SESSION_LOCK_FILE: (
+        # (1) the seal: wanted by the choice alone (H1 at R3's re-check: no layer failure takes the lock-off path until
+        # D-401's supported()), no layer or a turn-on or seal that fails writes nothing; the open key's seal, or a new
+        # key in one hold; not wanted, the layer off and, when it was on, the copy cleared. forStore is pinned whole,
+        # up to the next declaration, as save is (L1 of R3's code review: a clear fallback after a failed new-key seal
+        # kept every shorter pin)
+        "private fun wanted(role: Role): Boolean = choice.lockOn(role) private fun closeKey() {",
+        "override fun forStore(entry: String, s: SchoolSession, text: String): StoredSession? = accountLock.withLock { "
+        "if (wanted(s.me.role)) { val layer = layer ?: return@withLock null val sealed = if (layer.isOpen()) "
+        "layer.sealWords(entry, text) else null if (sealed != null) return@withLock StoredSession(sealed, sealed = true) "
+        "if (!layer.turnOn()) return@withLock null val fresh = layer.sealWords(entry, text) "
+        "runCatching { clearOfflineCopy() } return@withLock fresh?.let { StoredSession(it, sealed = true) } } "
+        "val wasActive = layer?.holdsWrappedKey() == true turnOffLayer() if (wasActive) clearOfflineCopy() "
+        "StoredSession(text, sealed = false) } override fun fromStore(",
+        # (2) the copy, sealed while the layer is on: nothing written while closed, nothing read in the clear
+        "if (layer != null && layer.holdsWrappedKey()) layer.sealWords(entry, value) else value",
+        "isSealed(raw) -> layer?.openWords(entry, raw) layer?.holdsWrappedKey() == true -> null else -> raw",
+        # (5) the sealed start: a sealed value opens only through the key; the reseal
+        "override fun fromStore(entry: String, raw: String): String? = if (isSealed(raw)) layer?.openWords(entry, raw) else raw",
+        "override fun isSealed(raw: String): Boolean = raw.startsWith(SEALED)",
+        "val wanted = wanted(s.me.role) if (sealedNow != wanted) reseal() else if (!wanted) turnOffLayer()",
+        # M2: a sealed session only when one was written, and the layer on
+        "override fun sealsSession(): Boolean = savedSealed && layer?.holdsWrappedKey() == true",
+        "override fun gone() { savedSealed = false closeKey() }",
+        # (4) what a forgotten session takes, in order
+        "private fun forgetSession() { savedSealed = false clearOfflineCopy() turnOffLayer() "
+        "noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED) }",
+        "fun forget() { savedSealed = false turnOffLayer() }",
+        'const val SEALED = "L1:"',
+    ),
+    IOS_SESSION_STORE_FILE: (
+        # (3) the locked session: sealed and closed only; no readable expiry is 0
+        "if (!seal.isSealed(raw) || seal.keyOpen()) return@withLock null",
+        "LockedSession(role, info?.getOrNull(1)?.toLongOrNull() ?: 0L, session.readWords(SESSION_KEY))",
+        # (4) another token's session is left: only the lock's own token ends
+        "val own = onlyFor ?: learnt if (stored != null && stored != own) { own?.let(saves::endKey) return }",
+        # (5) and ruling d: no answer is never none kept
+        "EntryOutcome.UNREADABLE -> throw Unavailable()",
+        "if (claimable(found.token)) text.started(found, keptSealed()) { save(found) } } text.noteStored(keptSealed())",
+    ),
+    "shared/src/iosMain/kotlin/com/starucation/core/ios/IosOfflineStore.kt": (
+        "if (mine()) entries.found(COPY + name)?.let { seal.copyFromStore(COPY + name, it) } else null",
+        "val kept = seal.copyToStore(COPY + name, value) if (mine() && kept != null && entries.put(COPY + name, kept))",
+    ),
+}
+IOS_LOCK_SWIFT_PREFIX = {"iosApp/StarApp/Platform/EncryptedFiles.swift": ('return "L1:" + sealed.base64EncodedString()',
+                                                                          'components(separatedBy: "L1:")')}
+
+
+def ios_session_lock_problems(files: dict) -> list:
+    """The app lock's SessionLock (D-400). [files]: path to text for shared/'s iOS Kotlin and iosApp/'s Swift."""
+    lock = files.get(IOS_SESSION_LOCK_FILE)
+    if lock is None:
+        return []
+    out = []
+    flat = {n: " ".join(code_only(t or "").split()) for n, t in files.items() if n.endswith(".kt")}
+    for name, pins in IOS_LOCK_PINS.items():
+        if any(flat.get(name, "").count(pin) != 1 for pin in pins):
+            out.append(f"{name}: the app lock keeps D-333's conditions as written: the seal, the copy, the locked session, "
+                       f"the forget paths and the sealed start (D-400)")
+    for name, pins in IOS_LOCK_SWIFT_PREFIX.items():
+        seen = swift_comments_blanked(files.get(name) or "")  # the strings kept: the prefix is a string
+        if any(seen.count(pin) != 1 for pin in pins):
+            out.append(f"{name}: a sealed value is \"L1:\" in Swift as in the Kotlin lock (D-400)")
+    run = flat.get(IOS_SESSIONS_FILE, "")
+    chosen = [c for c in IOS_LOCK_CHOICES if run.count(c) == 1]
+    if len(chosen) != 1 or run.count("choice: LockChoice =") != 1 or run.count(IOS_LOCK_TEXT_SEAM) != 1:
+        out.append(f"{IOS_SESSIONS_FILE}: the process's lock choice is LockChoice.Held or I5f3's RoleLockChoice, and the "
+                   f"session's text is the lock's (D-400)")
+    if flat.get(IOS_SESSION_LOCK_FILE, "").count(IOS_LOCK_HELD) != 1:
+        out.append(f"{IOS_SESSION_LOCK_FILE}: LockChoice.Held is off for every role (D-400)")
+    if flat.get(IOS_REQUESTS_FILE, "").count(IOS_REQUESTS_ON) or re.search(r"IOS_REQUESTS_ALLOWED\s*=\s*true", flat.get(IOS_REQUESTS_FILE, "")):
+        # main code alone: a test's fake layer opens its own key
+        main = {n: t for n, t in flat.items() if n.startswith("shared/src/iosMain/")}
+        choices = [m.group(1) for m in re.finditer(r"\bobject\s+(\w+)\s*:\s*LockChoice\b", " ".join(main.values()))]
+        opens = sum(len(re.findall(r"(?<![\w$])openKey\s*\(", t)) for n, t in main.items() if n != IOS_LOCK_LAYER_FILE)
+        if chosen != [IOS_LOCK_CHOICES[1]] or "RoleLockChoice" not in choices or opens < 1:
+            out.append(f"{IOS_REQUESTS_FILE}: requests stay held until I5f3's RoleLockChoice is the process's lock choice and "
+                       f"openKey's prompt is wired: no staff session on iOS without its lock (D-400)")
+    return out
+
+# D-400 (condition 7, the liaison's ruling c): androidApp's tests cannot see shared's commonTest without a build change, so
+# the lock parity table is kept twice; the two marked blocks are the same text, and each harness lists every row's id
+# (L1 of R3's review), so a row added to one copy, or dropped from a harness, is found.
+LOCK_PARITY_TABLES = ("shared/src/commonTest/kotlin/com/starucation/core/session/LockParityTable.kt",
+                      "androidApp/src/test/java/com/starucation/app/LockParityTable.kt")
+LOCK_PARITY_HARNESSES = ("shared/src/iosTest/kotlin/com/starucation/core/ios/IosLockParityTest.kt",
+                         "androidApp/src/test/java/com/starucation/app/LockParityTest.kt")
+LOCK_PARITY_FILES = LOCK_PARITY_TABLES + LOCK_PARITY_HARNESSES
+LOCK_PARITY_BLOCK = re.compile(r"^// LOCK PARITY TABLE BEGIN\n(.*?)^// LOCK PARITY TABLE END$", re.S | re.M)
+
+
+def lock_parity_problems(files: dict) -> list:
+    """The lock parity table's two copies and its two harnesses (D-400). [files]: path to text for those four files."""
+    if not any(name in files for name in LOCK_PARITY_FILES):
+        return []
+    out = []
+    blocks = []
+    for name in LOCK_PARITY_TABLES:
+        found = LOCK_PARITY_BLOCK.findall(files.get(name) or "")
+        if len(found) != 1:
+            out.append(f"{name}: holds the lock parity table once, between its BEGIN and END lines (D-400)")
+        blocks.append(found[0] if len(found) == 1 else None)
+    if None not in blocks and blocks[0] != blocks[1]:
+        out.append(f"{LOCK_PARITY_TABLES[1]}: the lock parity table is not the same text as {LOCK_PARITY_TABLES[0]}'s (D-400)")
+    ids = re.findall(r'\bLockRow\("([^"]+)"', blocks[0] or "")
+    if len(ids) != len(set(ids)) or not ids:
+        out.append(f"{LOCK_PARITY_TABLES[0]}: every row of the lock parity table has an id of its own (D-400)")
+    for name in LOCK_PARITY_HARNESSES:
+        text = code_only(files.get(name) or "")
+        listed = re.search(r"private val rowIds = listOf\((.*?)\)\n", text, re.S)
+        named = re.findall(r'"([^"]+)"', listed.group(1)) if listed else []
+        if named != ids or "assertEquals(rowIds, LOCK_PARITY.map { it.id }" not in text \
+                or "assertEquals(LOCK_PARITY.size, ran" not in text:
+            out.append(f"{name}: runs every row of the lock parity table, listed by id, and counts them (D-400)")
+    return out
+
 
 if __name__ == "__main__":
     main()

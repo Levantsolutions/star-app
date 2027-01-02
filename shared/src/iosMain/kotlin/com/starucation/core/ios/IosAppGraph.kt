@@ -13,6 +13,7 @@ import com.starucation.core.platform.PlatformLock
 import com.starucation.core.platform.systemNowMillis
 import com.starucation.core.session.AppServices
 import com.starucation.core.session.SchoolSession
+import com.starucation.core.session.SessionLock
 import com.starucation.core.session.SignOut
 import com.starucation.core.update.AppVersion
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,12 @@ class IosAppGraph(
     private val offlineFiles: EncryptedEntries? = sessions.offlineFiles
 
     private val store: IosSessionStore = sessions.store
+
+    /**
+     * The process's app lock (I5f2b1, D-400), IosSessionRun's one, with its one wiring of prepareLock to this graph's
+     * prepareLockKey (D-333, L3 of R3's review of D-400).
+     */
+    override val sessionLock: SessionLock = object : SessionLock by sessions.lock { override fun prepareLock() { prepareLockKey() } }
 
     override val host: ApiHost = ApiHost.production
 
@@ -151,7 +158,7 @@ class IosAppGraph(
      * account's other files), under the account lock; nothing wiped is saved again. The lock's keys are I5f2b's
      * (StarLockLayer.turnOff); iOS keeps no checkouts or downloads yet.
      */
-    private fun wipeAccount() = store.wipe(forgetLock = {}, offline = { offlineFiles?.clear() }, files = {})
+    private fun wipeAccount() = store.wipe(forgetLock = { sessions.lock.forget() }, offline = { offlineFiles?.clear() }, files = {})
 
     /**
      * The account's offline copy in I5e's encrypted files (D-330), one account at a time; none when the graph has no
@@ -159,7 +166,7 @@ class IosAppGraph(
      */
     override fun offlineStore(s: SchoolSession): OfflineStore =
         offlineFiles?.let { files ->
-            claimOfflineCopy(files, s, live = { store.claimable(s.token) }, nowMillis = ::systemNowMillis, lock = accountLock)
+            claimOfflineCopy(files, s, live = { store.claimable(s.token) }, nowMillis = ::systemNowMillis, lock = accountLock, seal = sessions.lock)
         } ?: KeepsNothing
 
     /** The lock key's background work; ended with the graph's run. */
@@ -202,8 +209,12 @@ class MemoryDemoProgressStore : DemoProgressStore {
  * main thread reads null and writes false.
  */
 interface IosSecureStore {
-    /** The entry's words, or null. Not `read`: EncryptedEntries exports `read(entry:)` with another result. */
-    fun readWords(entry: String): String?
+    /**
+     * The entry as the Keychain answers (D-400, d): found (PRESENT), none kept (MISSING), or no answer (UNREADABLE), as
+     * StarStoreRead, so a Keychain that does not answer is never taken for nothing kept. Not `read`: EncryptedEntries
+     * exports `read(entry:)` under that name.
+     */
+    fun readKept(entry: String): EntryRead
 
     /** False when nothing was written. */
     fun put(entry: String, words: String): Boolean
@@ -218,9 +229,13 @@ interface IosSecureStore {
 
     /** No Keychain (a test, or a window with none): reads nothing and writes nothing, and says so (false). */
     object KeepsNothing : IosSecureStore {
-        override fun readWords(entry: String): String? = null
+        override fun readKept(entry: String): EntryRead = EntryRead(EntryOutcome.MISSING, null)
         override fun put(entry: String, words: String): Boolean = false
         override fun delete(entry: String): Boolean = false
         override fun clearStore(): Boolean = false
     }
 }
+
+/** The entry's words when found, else null: a read that need not tell none kept from no answer (Android's runCatching). */
+internal fun IosSecureStore.readWords(entry: String): String? =
+    readKept(entry).let { if (it.outcome == EntryOutcome.PRESENT) it.entryText else null }

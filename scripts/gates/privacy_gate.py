@@ -1574,7 +1574,9 @@ SWIFT_FILE_API = {
         "resetBytes", "base64Encoded", "base64EncodedString"}),  # `NSObject`: every file's
     # I8b1 (D-338, the liaison's terms): the shared core's Keychain seam over StarSecureStore's own API only (no Security
     # name here), refusing the main thread as the lock key does; the store kept only for a store it may use
-    SWIFT_SESSION_FILE: frozenset({"IosSecureStore", "Thread", "isMainThread"}),
+    SWIFT_SESSION_FILE: frozenset({"IosSecureStore", "Thread", "isMainThread",
+                                # D-400 (ruling d): the three-way read, as the offline files' seam reads
+                                "EntryRead", "EntryOutcome", "outcome", "entryText", "present", "missing", "unreadable"}),
     # D-338: the app hands the Keychain's session entries to IosApp's constructor, once, where its state is made
     "iosApp/StarApp/StarAppState.swift": frozenset({"keychain"}),
     SWIFT_SIGNATURE_FILE: frozenset({
@@ -1986,7 +1988,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarLockLayer": frozenset({"closeKey", "dataKey", "holdsWrappedKey", "isOpen", "keys", "makeKey", "openKey", "openWords",
                                 "randomKey", "replaceKey", "sealWords", "turnOff", "turnOn", "zero",}),  # D-333: the data-key layer
     "StarLockKeyProvider": frozenset({"delete", "makeKey", "unwrap", "wrap",}),  # D-332: the provider's contract
-    "StarSessionEntries": frozenset({"allowed", "clearStore", "delete", "entries", "kind", "known", "put", "readWords",
+    "StarSessionEntries": frozenset({"allowed", "clearStore", "delete", "entries", "kind", "known", "put", "readKept",
                                      "stores",}),  # D-338: the session's Keychain seam
     "StarEncryptedFiles": frozenset({"clear", "digits", "fileName", "folder", "home", "key", "lockOpen", "lockSeal", "madeKey",
                                      "put", "read", "reading", "symmetric", "utf8Words", "writeOptions",}),  # D-330: the offline copy's files

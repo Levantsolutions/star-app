@@ -27,11 +27,20 @@ class IosSessionRun internal constructor(
     /** The account lock, the lock key's background dispatcher and the data-key layer (D-333). */
     internal val lockRun: LockRun = LockRun(),
     host: ApiHost = ApiHost.production,
-    /** The session's text seam; [SessionText.Clear] until I5f2b seals it. */
-    text: SessionText = SessionText.Clear,
+    /** Whether the app lock is on for a role: held off until I5f3 (D-400); a test passes its own. */
+    choice: LockChoice = LockChoice.Held,
+    /** A test's own text seam in place of the lock's; the app's is always the lock (D-400). */
+    text: SessionText? = null,
 ) {
     internal val saves: SessionSaves = SessionSaves(lockRun.lock)
-    internal val store: IosSessionStore = IosSessionStore(stores, saves, lockRun.lock, host, text)
+
+    /** The process's app lock (I5f2b1, D-400): the session's text seam and the offline copy's seal. */
+    internal val lock: IosSessionLock = IosSessionLock(lockRun.layer, choice, lockRun.lock, saves, offlineFiles)
+    internal val store: IosSessionStore = IosSessionStore(stores, saves, lockRun.lock, host, text ?: lock)
+
+    init {
+        lock.store = store
+    }
 
     /** The sign-out calls on their way, for the process (D-139): a sign-in waits for them (awaitSignOutsSettled). */
     internal val signOuts: SignOutCount = SignOutCount()
