@@ -35,8 +35,8 @@ struct ShellView: View {
             StarDemoShell(app: held.app, hold: talk, looks: style)
                 .id(held.app.demoRoleRow()?.personaId ?? "")
         } else if let showing = held.app.onboarding() {
-            // I8b2a (D-354): Welcome, a two-step challenge that ended, a refusal and Update required; each action only
-            // changes the screen, and no page here signs in (that comes with I8b2b, after the sign-in switch)
+            // I8b2a (D-354): Welcome, a two-step challenge that ended, a refusal and Update required, each action changing
+            // the screen; D-356: Sign in and the two-step code go to the model, whose requests the switch holds (D-339)
             let core: IosApp = held.app
             StarOnboardingView(showing: showing, shown: talk.picked, onDemo: {
                 core.model.openDemo(schoolId: nil)
@@ -44,6 +44,12 @@ struct ShellView: View {
                 core.model.startAgain()
             }, onBackToWelcome: {
                 core.model.backToWelcome()
+            }, onSignIn: {
+                core.model.chooseSignIn()
+            }, onSubmitSignIn: { entered, word in
+                core.model.signIn(id: entered, password: word)
+            }, onSubmitCode: { digits in
+                core.model.submitCode(code: digits)
             })
         } else {
             ShellWordmark(colors: colors, wordmark: wordmark, amount: amount, sample: sample)

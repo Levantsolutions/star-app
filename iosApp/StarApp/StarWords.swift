@@ -183,6 +183,13 @@ enum StarWordKey: String, CaseIterable {
     case signInWrong = "sign_in_wrong"
     case signInCheckDetails = "sign_in_check_details"
     case poweredBy = "powered_by"
+    // D-356: the two-step page (Onboarding.kt's TwoStepContent); its title, body and wrong count come through the frame
+    case twoStepCodeLabel = "two_step_code_label"
+    case twoStepRecoveryLabel = "two_step_recovery_label"
+    case twoStepUseRecovery = "two_step_use_recovery"
+    case twoStepUseAuthenticator = "two_step_use_authenticator"
+    case twoStepVerify = "two_step_verify"
+    case twoStepBody = "two_step_body"
 }
 
 /// The app's one reader of the wording catalogue (D-346, the liaison's G8 terms): a key's words in the shown language
