@@ -152,10 +152,12 @@ final class StarCalendarRenderTests: XCTestCase {
         var last = month(shell)
         XCTAssertFalse(last.monthBar.canGoOn, "twelve months on is the last")
         XCTAssertTrue(last.monthBar.canGoBack)
-        XCTAssertEqual(month(shell).monthBar.monthNameWords.args, last.monthBar.monthNameWords.args)
+        XCTAssertEqual([StarToday.monthsShort(nil)[0], "2028"], last.monthBar.monthNameWords.args, "twelve months on from January 2027")
+        let lastMonth: [String] = last.monthBar.monthNameWords.args
         shell.showMonthStep(step: 1)
         last = try await settled(shell)
-        XCTAssertFalse(last.monthBar.canGoOn, "a step past the last moves nothing")
+        XCTAssertEqual(lastMonth, last.monthBar.monthNameWords.args, "a step past the last moves nothing")
+        XCTAssertFalse(last.monthBar.canGoOn)
         XCTAssertEqual(TodayPhase.ready, last.listPhase, "a step past the last asks for nothing the platform refuses")
         for _ in 0..<24 {
             shell.showMonthStep(step: -1)
@@ -163,10 +165,12 @@ final class StarCalendarRenderTests: XCTestCase {
         }
         last = month(shell)
         XCTAssertFalse(last.monthBar.canGoBack, "twelve months back is the first")
+        XCTAssertEqual([StarToday.monthsShort(nil)[0], "2026"], last.monthBar.monthNameWords.args, "twelve months back from January 2027")
         XCTAssertEqual(TodayPhase.ready, last.listPhase)
         shell.showMonthStep(step: -1)
         let first = try await settled(shell)
-        XCTAssertFalse(first.monthBar.canGoBack, "a step before the first moves nothing")
+        XCTAssertEqual([StarToday.monthsShort(nil)[0], "2026"], first.monthBar.monthNameWords.args, "a step before the first moves nothing")
+        XCTAssertFalse(first.monthBar.canGoBack)
         XCTAssertEqual(TodayPhase.ready, first.listPhase, "a step before the first asks for nothing the platform refuses")
     }
 

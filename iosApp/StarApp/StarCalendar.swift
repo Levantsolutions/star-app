@@ -95,8 +95,7 @@ enum StarCalendar {
                 onStep(-1)
             }
             StarText(words: say(shownBar.monthNameWords), which: StarTextRole.titleMedium, paint: colors.ink, look: seen)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
             StarIconButton(drawing: StarSymbols.forward, telling: StarWords.phrase(StarWordKey.calendarNext, shown: words),
                            allowed: shownBar.canGoOn) {
