@@ -2711,14 +2711,14 @@ def android_lock_active_problems(files: dict) -> list:
 
 # D-403 (R3's L1 and L2 on D-402): the graph's sealed flag (E2) is read and set with the store under the account lock at
 # a start, as every save sets it; only the start and the save set it from the store, AppLockStores only clears it; and a
-# lock store that cannot be read answers sealed, the protective answer at each of the model's callers (D-324, as iOS).
+# start's read that throws (R3's M1) or a lock store that cannot be read answers sealed, the protective answer at each of the model's callers (D-324, as iOS).
 ANDROID_GRAPH_FILE = "androidApp/src/main/java/com/starucation/app/AppGraph.kt"
 ANDROID_LOCK_STORES_FILE = "androidApp/src/main/java/com/starucation/app/AppLockStores.kt"
 ANDROID_SEALED_PINS = {
     ANDROID_GRAPH_FILE: (
         "accountLock.withLock { if (session != null && claimable(session.token)) sessionLock.resealIfNeeded(session, "
         "::saveSession) sessionLock.savedSealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) "
-        "}.getOrNull() == true } return session }",
+        "== true }.getOrDefault(true) } return session }",
         "sessionStore.write(SESSIONS, stored) sessionLock.savedSealed = sessionLock.lock.isSealed(stored)",
     ),
     ANDROID_LOCK_STORES_FILE: (

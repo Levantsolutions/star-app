@@ -95,6 +95,9 @@ class AppGraph internal constructor(
     /** Held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock = java.util.concurrent.locks.ReentrantLock()
 
+    /** For tests: whether a thread waits for the account lock (D-403, R3's L1), so a race test sees the lock itself. */
+    internal val accountLockQueuedForTest: (Thread) -> Boolean = accountLock::hasQueuedThread
+
     /** Session saves and the wipes that end a session, under [accountLock]: nothing wiped is saved again (D-152). */
     private val saves = SessionSaves(accountLock)
 
@@ -319,10 +322,13 @@ class AppGraph internal constructor(
         // changed) is sealed, or opened, to match the lock now (D-142).
         // Only while the store still holds it (review F5): a whole-store wipe inside this read is never written back.
         // The sealed flag is read and set with the store under the account lock, as every save sets it (D-403): a save
-        // that lands while this start reads is never undone by what the read saw before it.
+        // that lands while this start reads is never undone by what the read saw before it. A read that throws (a busy
+        // Keystore) answers sealed, the protective answer at each of the model's callers (R3's M1 on D-403): the session
+        // was just read, so it is written, and a session in the clear has the layer off; none kept stays not sealed.
         accountLock.withLock {
             if (session != null && claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession)
-            sessionLock.savedSealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true
+            sessionLock.savedSealed =
+                runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) == true }.getOrDefault(true)
         }
         return session
     }

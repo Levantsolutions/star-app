@@ -7667,9 +7667,9 @@ class D403SealedFlagTest(unittest.TestCase):
                 # L1: the start's flag read and set outside the account lock, as before D-403
                 (self.GRAPH,
                  "        accountLock.withLock {\n            if (session != null && claimable(session.token)) "
-                 "sessionLock.resealIfNeeded(session, ::saveSession)\n            sessionLock.savedSealed = ",
+                 "sessionLock.resealIfNeeded(session, ::saveSession)\n            sessionLock.savedSealed =\n",
                  "        if (session != null) accountLock.withLock { if (claimable(session.token)) "
-                 "sessionLock.resealIfNeeded(session, ::saveSession) }\n        run {\n            sessionLock.savedSealed = "),
+                 "sessionLock.resealIfNeeded(session, ::saveSession) }\n        run {\n            sessionLock.savedSealed =\n"),
                 # the save's flag set before its write landed, moved there
                 (self.GRAPH, "                sessionStore.write(SESSIONS, stored)\n",
                  "                sessionLock.savedSealed = sessionLock.lock.isSealed(stored)\n                sessionStore.write(SESSIONS, stored)\n",
@@ -7681,6 +7681,8 @@ class D403SealedFlagTest(unittest.TestCase):
                 # a third setter in the graph
                 (self.GRAPH, "    override fun saveSession(s: SchoolSession) {\n",
                  "    fun sealNow() { sessionLock.savedSealed = true }\n\n    override fun saveSession(s: SchoolSession) {\n"),
+                # R3's M1: the start's flag read that throws answers "not sealed", as before the fix
+                (self.GRAPH, "isSealed) == true }.getOrDefault(true)", "isSealed) }.getOrNull() == true"),
                 # L2: an unreadable lock store answers "not sealed", as before D-403
                 (self.STORES, ".getOrDefault(true)", ".getOrDefault(false)"),
                 # a second copy of sealsSession's line: each pin is found exactly once

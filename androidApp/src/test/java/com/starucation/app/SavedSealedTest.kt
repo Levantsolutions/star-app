@@ -22,6 +22,7 @@ import java.io.File
 import java.security.KeyStoreException
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -42,17 +43,20 @@ class SavedSealedTest {
     private fun session(graph: AppGraph, token: String, role: Role) =
         SchoolSession(graph.host, token, FAR_FUTURE, Me("$token-1", "Demo Person", role, "River School", null, "river"))
 
-    /** The session store's key, whose decrypt of [SESSIONS] on [held]'s thread can be held once (the start's last read). */
-    private class HeldSessionsRead(private val inner: Aead) : Aead by inner {
+    /**
+     * The session store's key, whose decrypt of [SESSIONS] on [on]'s thread is held once, or fails once when [fails]
+     * (a busy Keystore), at [holdAt]: the start's reads after its open are its reseal's first, then the flag's.
+     */
+    private class HeldSessionsRead(private val inner: Aead, private val fails: Boolean = false) : Aead by inner {
         @Volatile var on: Thread? = null
         @Volatile private var seen = 0
-        /** Which of that thread's reads of the session to hold: its reseal's read first, then the flag's. */
-        var holdAt = 2
+        private val holdAt = 2
         val reading = CountDownLatch(1)
         val release = CountDownLatch(1)
 
         override fun decrypt(ciphertext: ByteArray, associatedData: ByteArray): ByteArray {
             if (Thread.currentThread() === on && associatedData.decodeToString() == AppLockStores.SESSIONS && ++seen == holdAt) {
+                if (fails) error("the Keystore is busy")
                 reading.countDown()
                 release.await()
             }
@@ -85,14 +89,32 @@ class SavedSealedTest {
         val relaunched = graph(sessionKey = held)
         relaunched.afterOpenForTest = { held.on = Thread.currentThread() }
         val start = thread { relaunched.savedSession() }
+        // The hold is on the start's second read after its open, the flag's (the reseal's is the first): were the reseal
+        // ever to save here, the hold would land on another read and this wait would hang rather than pass
         held.reading.await()
         val save = thread { relaunched.saveSession(session(relaunched, "token-staff", Role.TEACHER)) }
-        // The save either ends, the start holding no lock, or waits for the account lock the start holds
-        while (save.isAlive && save.state != Thread.State.WAITING && save.state != Thread.State.BLOCKED) Thread.yield()
+        // The save either ends, the start holding no lock, or waits for the account lock itself (R3's L1 on D-403: any
+        // other wait, a first load of the preferences, is not taken for it)
+        while (save.isAlive && !relaunched.accountLockQueuedForTest(save)) Thread.yield()
         held.release.countDown()
         start.join()
         save.join()
         assertTrue(relaunched.sessionLock.sealsSession(), "the staff session was sealed and written: it stays sealed")
+    }
+
+    @Test
+    fun aStartWhoseFlagReadFailsAnswersSealed() {
+        // R3's M1 on D-403: the session opened and its reseal read it, then the flag's read fails (a busy Keystore); the
+        // answer is the protective one: sealed
+        val first = graph()
+        first.saveSession(session(first, "token-staff", Role.TEACHER))
+        val held = HeldSessionsRead(key, fails = true)
+        val relaunched = graph(sessionKey = held)
+        val lock = relaunched.sessionLock.lock
+        assertTrue(lock.open(lock.unlockCipher()), "the key opened, as at an unlock")
+        relaunched.afterOpenForTest = { held.on = Thread.currentThread() }
+        assertNotNull(relaunched.savedSession(), "the sealed session opens under the open key")
+        assertTrue(relaunched.sessionLock.sealsSession(), "a flag read that fails reads as sealed")
     }
 
     @Test
