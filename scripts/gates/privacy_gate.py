@@ -1134,12 +1134,10 @@ IOS_DEMO_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/DemoBundle.k
 # keeps public config only (no school or personal data), as Android's does. Its one home is IOS_CONFIG_HOME, once, and
 # every path it builds starts from that root (IOS_CONFIG_PATH_BASES), so it writes nowhere else.
 IOS_CONFIG_STORE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigStore.kt"
-# I10b (D-373, the liaison's ruling 1): Foundation's calendar and locale, for the school's first weekday, in
-# SchoolWeek.ios.kt alone; WEEK_NAMES below holds their members there too.
+# I10b (D-373, G13 attempt 2): the school's first weekday is the app's own CLDR 49 table, so Foundation's calendar and
+# locale have no home in the app's Kotlin; SchoolWeek.ios.kt is gone, and WEEK_NAMES below fails any use.
 IOS_WEEK_FILE = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolWeek.ios.kt"
-IOS_PLATFORM_FILE_NAMES = {IOS_WEEK_FILE: frozenset({
-    "Foundation.NSCalendar", "Foundation.NSCalendarIdentifierGregorian", "Foundation.NSLocale", "Foundation.currentLocale"}),
-    IOS_DEMO_FILE: frozenset({
+IOS_PLATFORM_FILE_NAMES = {IOS_DEMO_FILE: frozenset({
     "Foundation.NSBundle", "Foundation.NSString", "Foundation.NSUTF8StringEncoding", "Foundation.stringWithContentsOfFile"}),
     IOS_CONFIG_STORE_FILE: frozenset({"Foundation.NSHomeDirectory", "Foundation.NSURL", "Foundation.NSURLIsExcludedFromBackupKey",
                                       "Foundation.NSNumber", "posix.open", "posix.O_WRONLY", "posix.fsync", "posix.close"})}
@@ -2958,40 +2956,21 @@ def named_zone_problems(r: str, plain: str, shipped: bool) -> list:
     return _closed_homes(r, plain, NAMED_ZONE, {NAMED_ZONE_HOME: 1}, "a school zone named outside the rule (Named)")
 
 
-# I10b (D-373, the liaison's ruling 1): every name of Foundation's calendar and locale the week seam reads (the types, the
-# Gregorian identifier, the phone's locale, a locale from a tag, the first weekday), members and initialiser labels
-# included, which no import shows, is in SchoolWeek.ios.kt alone, exactly as many times as it is written there (read with
-# comments out and strings kept, so a string that names one fails closed).
+# I10b (D-373): every name of Foundation's calendar and locale (the types, the Gregorian identifier, the phone's
+# locale, a locale from a tag, the first weekday), members and initialiser labels included, which no import shows,
+# fails anywhere in the app's shipped Kotlin: the week is the app's own table (G13 attempt 2, the liaison's ruling), so
+# the names have no home (read with comments out and strings kept, so a string that names one fails closed).
 WEEK_NAMES = re.compile(r"(?<![\w$])(?:NSCalendar\w*|NSLocale\w*|currentLocale|autoupdatingCurrentLocale|systemLocale|"
                         r"firstWeekday|localeIdentifier|localeWithLocaleIdentifier|calendarIdentifier)(?![\w$])")
-# The names themselves, not only their count (the reviewer's L3 on I10b): a swapped name at the same count fails.
-WEEK_NAMES_IN_HOME = ("NSCalendar", "NSCalendar", "NSCalendarIdentifierGregorian", "NSCalendarIdentifierGregorian",
-                      "NSLocale", "NSLocale", "NSLocale", "calendarIdentifier", "currentLocale", "currentLocale",
-                      "firstWeekday", "localeIdentifier")
-WEEK_NAMES_HOMES = {IOS_WEEK_FILE: len(WEEK_NAMES_IN_HOME)}
+WEEK_NAMES_HOMES: dict = {}
 
 
 def week_name_problems(r: str, code: str, shipped: bool) -> list:
-    """[r]'s names of Foundation's calendar and locale ([code]: comments out, strings kept): only in SchoolWeek.ios.kt,
-    exactly WEEK_NAMES_HOMES' count there (D-373)."""
+    """[r]'s names of Foundation's calendar and locale ([code]: comments out, strings kept): none, anywhere (D-373)."""
     if not shipped:
         return []
-    found = list(WEEK_NAMES.finditer(code))
-    allowed = WEEK_NAMES_HOMES.get(r, 0)
-    if len(found) == allowed and r in WEEK_NAMES_HOMES:
-        named = tuple(sorted(m.group(0) for m in found))
-        if named == WEEK_NAMES_IN_HOME:
-            return []
-        return [f"{r}: Foundation's calendar and locale names here are not the week seam's ({', '.join(named)}; "
-                f"pinned: {', '.join(WEEK_NAMES_IN_HOME)}); an edit to the seam renews the pin (D-373)"]
-    if len(found) == allowed:
-        return []
-    if len(found) < allowed:
-        return [f"{r}: Foundation's calendar and locale names are missing or moved ({len(found)} of {allowed}); the "
-                f"week seam reads them here alone (D-373)"]
-    count = f" ({len(found)} here, {allowed} allowed)" if allowed else ""
-    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: Foundation's calendar or locale ({m.group(0)}) outside the "
-            f"week seam{count}: the school's week is read by schoolWeekStart (D-373)" for m in found]
+    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: Foundation's calendar or locale ({m.group(0)}) in the app's "
+            f"Kotlin: the school's week is the app's own table, schoolWeekStart (D-373)" for m in WEEK_NAMES.finditer(code)]
 
 
 def swift_zone_problems(r: str, code: str, shipped: bool) -> list:

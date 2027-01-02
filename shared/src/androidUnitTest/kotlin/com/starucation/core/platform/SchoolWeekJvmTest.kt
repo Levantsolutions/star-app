@@ -52,6 +52,46 @@ class SchoolWeekJvmTest {
         }
     }
 
+    /**
+     * The liaison's ruling 5 on G13 attempt 2: the region is java.util.Locale's, over lower-case regions, three-digit
+     * regions, scripts, extlangs, variants, extensions, private use and the grandfathered tags, upper-cased. One case is
+     * mapped to the table's result instead, as the ruling asks: a tag whose first subtag is "und", in any letter case,
+     * reads no region (Monday), where java.util.Locale would make a following extlang its language and read a region
+     * after it, and keeps an upper-case "UND" as a language.
+     */
+    @Test
+    fun theRegionIsForLanguageTagsCountry() {
+        val random = Random(373)
+        val parts = listOf("en", "ar", "zh", "sgn", "abcd", "abcde", "und", "i", "x", "EN", "Zh", "yue", "cmn", "min", "nan",
+            "Latn", "Hant", "arab", "US", "us", "AE", "Gb", "419", "001", "12", "1234", "USA", "U", "oed", "1996", "fonipa",
+            "u", "fw", "mon", "priv", "a", "bbb", "t", "", "\u00e9", "\u212A")
+        val tags = listOf("sgn-BE-FR", "sgn-BE-NL", "sgn-CH-DE", "zh-min-nan", "zh-min", "en-GB-oed", "EN-gb-OED", "i-klingon",
+            "i-default", "art-lojban", "no-bok", "cel-gaulish", "zh-hakka", "es-419", "en-us", "zh-Hant-TW", "zh-yue-HK",
+            "en-Latn-US", "sr-Latn", "en--US", "en-US-", "-US", "en-US-u-fw-mon", "en-x-US", "en-a-bbb-US", "en-USA",
+            "zh-cmn-Hans-CN", "en-US-1996", "de-DE-1996-fonipa", "ar-AE", "en-AE", "i-enochian", "i-foo-US") +
+            List(100_000) { (1..1 + random.nextInt(5)).joinToString("-") { parts[random.nextInt(parts.size)] } }
+        for (tag in tags.filterNot { it.substringBefore('-').lowercase() == "und" }) {
+            val java = Locale.forLanguageTag(tag).let { if (it.language.isEmpty()) null else it.country.uppercase().ifEmpty { null } }
+            assertEquals(java, weekRegion(tag), "[$tag]")
+        }
+        for (tag in listOf("und-US", "und-bbb-US", "und-Latn-AE", "UND-US")) {
+            assertEquals(MONDAY, schoolWeekStart(tag), "[$tag]: und reads Monday")
+        }
+    }
+
+    /**
+     * The liaison's ruling 1 on G13 attempt 2, held on the JVM: the table equals JDK 21's WeekFields for every ISO
+     * region but exactly AE (Saturday in the JDK, Monday in CLDR 49) and IS (Monday in the JDK, Sunday in CLDR 49).
+     */
+    @Test
+    fun theTableIsTheJdksButForTheEmiratesAndIceland() {
+        val differ = Locale.getISOCountries().filter { region ->
+            WeekFields.of(Locale.forLanguageTag("und-$region")).firstDayOfWeek.value != schoolWeekStart("en-$region")
+        }
+        assertEquals(listOf("AE", "IS"), differ)
+        assertEquals(249, Locale.getISOCountries().size)
+    }
+
     @Test
     fun theSeamIsWeekFieldsOfForLanguageTag() {
         for (tag in listOf("en-US", "en-GB", "ar-QA", "ar", "xx", "en-u-fw-mon", "en-USA", "i-klingon")) {

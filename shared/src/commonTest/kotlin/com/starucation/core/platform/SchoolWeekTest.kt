@@ -3,6 +3,7 @@ package com.starucation.core.platform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -52,6 +53,56 @@ class SchoolWeekTest {
     @Test
     fun theEmiratesStartOnSaturday() = weekOf(mapOf("ar-AE" to 6, "en-AE" to 6))
 
+    /**
+     * The liaison's ruling 4 on G13 attempt 2: the table is pinned here, entry by entry, on the JVM and the simulator
+     * alike: CLDR 49.0's weekData firstDay for the 71 ISO regions whose week does not start on Monday (ICU4J 79.1,
+     * region by region), its size, Monday for a region not in it, and Monday for CLDR's "001".
+     */
+    @Test
+    fun theTableIsCldr49sRegionByRegion() {
+        val pinned = mapOf(
+            "AF" to 6, "AG" to 7, "AS" to 7, "BD" to 7, "BH" to 6, "BR" to 7, "BS" to 7, "BT" to 7, "BW" to 7, "BZ" to 7,
+            "CA" to 7, "CO" to 7, "DJ" to 6, "DM" to 7, "DO" to 7, "DZ" to 6, "EG" to 6, "ET" to 7, "GT" to 7, "GU" to 7,
+            "HK" to 7, "HN" to 7, "ID" to 7, "IL" to 7, "IN" to 7, "IQ" to 6, "IR" to 6, "IS" to 7, "JM" to 7, "JO" to 6,
+            "JP" to 7, "KE" to 7, "KH" to 7, "KR" to 7, "KW" to 6, "LA" to 7, "LY" to 6, "MH" to 7, "MM" to 7, "MO" to 7,
+            "MT" to 7, "MV" to 5, "MX" to 7, "MZ" to 7, "NI" to 7, "NP" to 7, "OM" to 6, "PA" to 7, "PE" to 7, "PH" to 7,
+            "PK" to 7, "PR" to 7, "PT" to 7, "PY" to 7, "QA" to 6, "SA" to 7, "SD" to 6, "SG" to 7, "SV" to 7, "SY" to 6,
+            "TH" to 7, "TT" to 7, "TW" to 7, "UM" to 7, "US" to 7, "VE" to 7, "VI" to 7, "WS" to 7, "YE" to 7, "ZA" to 7,
+            "ZW" to 7,
+        )
+        assertEquals(71, WEEK_FIRST_DAY_CLDR49.size)
+        assertEquals(pinned, WEEK_FIRST_DAY_CLDR49)
+        assertEquals(1, pinned.values.count { it == 5 }, "Friday: the Maldives")
+        assertEquals(14, pinned.values.count { it == 6 }, "Saturday")
+        assertEquals(56, pinned.values.count { it == 7 }, "Sunday")
+        for ((region, first) in pinned) {
+            assertEquals(first, schoolWeekStart("en-$region"), "en-$region")
+        }
+        for (region in listOf("GB", "FR", "DE", "MA", "CN", "RU", "AO", "CV", "GW", "ST", "TL", "GQ", "AQ", "BV")) {
+            assertEquals(MONDAY, schoolWeekStart("en-$region"), "en-$region reads Monday")
+            assertFalse(region in WEEK_FIRST_DAY_CLDR49, region)
+        }
+        assertEquals(1, MONDAY)
+        assertEquals(MONDAY, schoolWeekStart("es-419"), "a region of three digits not in the table reads Monday")
+        assertEquals(MONDAY, schoolWeekStart("en-ZZ"), "an unknown region reads Monday")
+    }
+
+    @Test
+    fun theRegionIsReadAsJavaReadsIt() {
+        val vectors = mapOf(
+            "en-US" to "US", "en-us" to "US", "EN-us" to "US", "zh-Hant-TW" to "TW", "sr-Latn" to null, "es-419" to "419",
+            "zh-yue-HK" to "HK", "zh-cmn-Hans-CN" to "CN", "en-US-u-fw-mon" to "US", "en-US-x-priv" to "US", "en-x-US" to null,
+            "en--US" to null, "en-USA" to null, "de-DE-1996" to "DE", "en-GB-oed" to "GB", "sgn-BE-FR" to null,
+            "zh-min-nan" to null, "i-klingon" to null, "und-US" to null, "en" to null, "" to null, "-US" to null,
+        )
+        for ((tag, region) in vectors) {
+            assertEquals(region, weekRegion(tag), "[$tag]")
+        }
+        assertNull(weekRegion(null))
+        // The liaison's ruling 5: the -u-fw- extension is not read; the week is the region's
+        assertEquals(7, schoolWeekStart("en-US-u-fw-mon"))
+    }
+
     @Test
     fun aTagWithNoLanguageTakesThePhonesWeekAsNoTagDoes() {
         // The liaison's ruling 1 on I10b: the fallback is Android's rule (forLanguageTag gives no language), not
@@ -74,12 +125,6 @@ class SchoolWeekTest {
         for (tag in listOf("a", "e1", "i", "i-", "i-foo", "ée", "12-en", "i-\u212Alingon", "I-\u212ALINGON")) {
             assertFalse(weekTagUsable(tag), "[$tag] gives no language")
         }
-    }
-
-    @Test
-    fun foundationsWeekdaysReadAsIso() {
-        // Foundation counts Sunday 1 to Saturday 7.
-        assertEquals(listOf(7, 1, 2, 3, 4, 5, 6), (1..7).map(::isoWeekdayOfFoundation))
     }
 
     @Test
