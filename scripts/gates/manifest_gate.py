@@ -2460,14 +2460,17 @@ IOS_LOCK_PINS = {
     IOS_SESSION_LOCK_FILE: (
         # (1) the seal: wanted by the choice alone (H1 at R3's re-check: no layer failure takes the lock-off path until
         # D-401's supported()), no layer or a turn-on or seal that fails writes nothing; the open key's seal, or a new
-        # key in one hold; not wanted, the layer off and, when it was on, the copy cleared
+        # key in one hold; not wanted, the layer off and, when it was on, the copy cleared. forStore is pinned whole,
+        # up to the next declaration, as save is (L1 of R3's code review: a clear fallback after a failed new-key seal
+        # kept every shorter pin)
         "private fun wanted(role: Role): Boolean = choice.lockOn(role) private fun closeKey() {",
+        "override fun forStore(entry: String, s: SchoolSession, text: String): StoredSession? = accountLock.withLock { "
         "if (wanted(s.me.role)) { val layer = layer ?: return@withLock null val sealed = if (layer.isOpen()) "
-        "layer.sealWords(entry, text) else null if (sealed != null) return@withLock StoredSession(sealed, sealed = true)",
-        "val fresh = layer.sealWords(entry, text) runCatching { clearOfflineCopy() } return@withLock fresh?.let { "
-        "StoredSession(it, sealed = true) }",
+        "layer.sealWords(entry, text) else null if (sealed != null) return@withLock StoredSession(sealed, sealed = true) "
+        "if (!layer.turnOn()) return@withLock null val fresh = layer.sealWords(entry, text) "
+        "runCatching { clearOfflineCopy() } return@withLock fresh?.let { StoredSession(it, sealed = true) } } "
         "val wasActive = layer?.holdsWrappedKey() == true turnOffLayer() if (wasActive) clearOfflineCopy() "
-        "StoredSession(text, sealed = false) }",
+        "StoredSession(text, sealed = false) } override fun fromStore(",
         # (2) the copy, sealed while the layer is on: nothing written while closed, nothing read in the clear
         "if (layer != null && layer.holdsWrappedKey()) layer.sealWords(entry, value) else value",
         "isSealed(raw) -> layer?.openWords(entry, raw) layer?.holdsWrappedKey() == true -> null else -> raw",

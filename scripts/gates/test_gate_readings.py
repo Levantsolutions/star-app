@@ -7738,6 +7738,14 @@ class D400SessionLockTest(unittest.TestCase):
         self.planted(self.STORE, "        val stored = text.forStore(SESSIONS, s, savedText(s)) ?: return@save\n",
                      "        val found = text.forStore(SESSIONS, s, savedText(s))\n        session.delete(SESSIONS)\n"
                      "        val stored = found ?: return@save\n", rule)
+        # L1 of R3's code review: the clear text after a failed seal under a new key (behaviour 1's fail-open)
+        self.planted(self.LOCK, "return@withLock fresh?.let { StoredSession(it, sealed = true) }\n",
+                     "return@withLock fresh?.let { StoredSession(it, sealed = true) } ?: StoredSession(text, sealed = false)\n",
+                     "the app lock keeps D-333's conditions as written")
+        # and anything added at forStore's end is found, as the whole body is pinned
+        self.planted(self.LOCK, "        StoredSession(text, sealed = false)\n    }\n\n    override fun fromStore(",
+                     "        StoredSession(text, sealed = false)\n    }\n\n    private fun spare() = Unit\n\n    override fun fromStore(",
+                     "the app lock keeps D-333's conditions as written")
         # M2: the flag set before the write landed
         self.planted(self.STORE, "&& writeSessions(store, stored)) text.noteStored(stored.sealed)",
                      ") text.noteStored(stored.sealed).also { writeSessions(store, stored) }", rule)
