@@ -212,6 +212,9 @@ class IosSessionStoreTest {
 
     @Test
     fun signOutKeepsThePendingTokenWipesAndSendsNothing() {
+        // L5 of R3's review: the app's transport is the held one, so an offline answer below is the switch, never a
+        // switched-on transport that found no network
+        assertSame<Any>(HeldTransport, StarCoreBridge.transport(), "the app's transport is held (D-339)")
         val a = demoSession("a")
         // The app's own transport, recorded (the #296 race, D-400): the checks follow the platform's part settling
         val transport = AppTransportRecord()
