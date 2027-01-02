@@ -289,6 +289,16 @@ phone's Android version and zone-data version (Settings > About phone, where it 
 dates and times. Expected: on a phone that knows the name, dates and times as on a newer phone; on one that does not,
 none, and never a date or time in the phone's own zone. Which names the oldest phones lack is **Unverified**.
 
+### 6.8 A school locale tag with no region on an Android phone (D-373, Unverified)
+
+**Steps:** on a phone whose platform ICU data is current (Android 14 or later), sign in to a school whose capability
+answer gives `school.locale` with no region ("ar", "en"), or set such a tag on a test school; open Timetable with a
+timetable whose days include Saturday and Sunday. **Pass:** the day chips start on the day recorded for that tag, with
+the phone's result written down beside the JVM's (Sunday for "ar", "en" and "xx") and iOS's (Saturday for "ar", Monday
+for "xx"). **Why:** the JVM tests read the JDK's data, while an Android phone reads its platform's own (ICU), so a bare
+tag's week on a phone is Unverified; a school that sends one may start its week on another day on each platform
+(D-373). No code change until the owner rules on it.
+
 ## 7. iPhone and iPad: the app switcher's cover (D-327)
 
 These need an iPhone and an iPad on iOS 16 or later, with a build the owner asks for, and demo data only. The cover is
