@@ -4098,7 +4098,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(26, len(app))  # D-355: Sign in; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
+        self.assertEqual(28, len(app))  # D-372: Announcements and the kit's loading block; D-355: Sign in; D-354: the onboarding pages and the form screen; D-353: the appearance and its sheet; D-352: the kit choices; D-351: the Language screen; D-332: Platform/LockKeys; D-330: Platform/EncryptedFiles; D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker; D-348: the demo shell and Today; D-349: More and Notifications
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api, exact = set(), set()
         for r, s in app:
@@ -6626,8 +6626,43 @@ class D346WordsTest(unittest.TestCase):
         through_core |= D348TodayTest.core_keys()[0]
         # D-354: the onboarding pages' words reach it through the shared core's OnboardingFrame, held by D354OnboardingTest
         through_core |= D354OnboardingTest.core_keys()
+        # D-372: the announcements' problem words reach it through the shared core's AnnouncementsFrame, held by D372AnnouncementsWordsTest
+        through_core |= D372AnnouncementsWordsTest.core_keys()
         unused = [n for n, k in names.items() if k not in through_core and not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
         self.assertEqual([], unused)
+
+
+class D372AnnouncementsWordsTest(unittest.TestCase):
+    """I10a (D-372): every key the shared core's AnnouncementsFrame names is one of StarWordKey's, in the iOS catalogue
+    and in Android's English and Arabic strings, so a problem's words on the screen are never the key's name."""
+
+    FRAME = "shared/src/commonMain/kotlin/com/starucation/core/state/AnnouncementsFrame.kt"
+
+    @staticmethod
+    def core_keys(frame: str = "") -> set:
+        text = frame or common.read_text(common.ROOT / D372AnnouncementsWordsTest.FRAME)
+        return set(re.findall(r'Words\("(\w+)"\)', text))
+
+    @staticmethod
+    def missing(keys: set) -> list:
+        """The keys StarWordKey, the iOS catalogue or Android's English or Arabic strings do not hold."""
+        words = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+        cased = set(re.findall(r'^    case \w+ = "([\w.]+)"$', words, re.M))
+        catalogue = json.loads(common.read_text(common.ROOT / "iosApp/StarApp/Localizable.xcstrings"))["strings"]
+        english = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+        arabic = common.read_text(common.ROOT / "androidApp/src/main/res/values-ar/strings.xml")
+        return sorted(k for k in keys if k not in cased or k not in catalogue
+                      or f'<string name="{k}">' not in english or f'<string name="{k}">' not in arabic)
+
+    def test_the_frames_keys_are_closed_and_catalogued(self):
+        keys = self.core_keys()
+        self.assertEqual({"module_screen_pending", "family_page_missing"}, keys)
+        self.assertEqual([], self.missing(keys | {"module_announcements", "announcements_none", "announcements_pinned", "kept_note"}))
+
+    def test_a_key_outside_the_list_is_found(self):
+        # planted: the real frame with one more key, which StarWordKey does not hold, is caught by the same check
+        frame = common.read_text(common.ROOT / self.FRAME) + '\nfun planted() = Words("no_such_announcement_key")\n'
+        self.assertEqual(["no_such_announcement_key"], self.missing(self.core_keys(frame)))
 
 
 class D327CoverWindowTest(unittest.TestCase):
