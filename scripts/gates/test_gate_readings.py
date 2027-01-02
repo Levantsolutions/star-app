@@ -7686,6 +7686,13 @@ class D403SealedFlagTest(unittest.TestCase):
                 (self.GRAPH, "isSealed) == true }.getOrDefault(true)", "isSealed) }.getOrNull() == true"),
                 # L2: an unreadable lock store answers "not sealed", as before D-403
                 (self.STORES, ".getOrDefault(true)", ".getOrDefault(false)"),
+                # R3's M2: the save's clear after its delete dropped
+                (self.GRAPH, "                sessionLock.savedSealed = false\n                sessionStore.delete(AppLockStores.SESSION_KEY)\n",
+                 "                sessionStore.delete(AppLockStores.SESSION_KEY)\n"),
+                # the test seam reached from main code
+                (self.STORES, "    override fun sessionLive(token: String)",
+                 "    fun queued(graph: AppGraph) = graph.accountLockQueuedForTest(Thread.currentThread())\n\n"
+                 "    override fun sessionLive(token: String)"),
                 # a second copy of sealsSession's line: each pin is found exactly once
                 (self.STORES, "    override fun sessionLive(token: String)",
                  "    private val spare = object { override fun sealsSession(): Boolean = savedSealed && runCatching { lock.active() }"

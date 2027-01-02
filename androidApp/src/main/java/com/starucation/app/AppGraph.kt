@@ -362,6 +362,9 @@ class AppGraph internal constructor(
                 // any step leaves the earlier session with its key, a key alone (no session), nothing, or the new session
                 // with its key; never a session beside the wrong key, nor one without its key.
                 sessionStore.delete(SESSIONS)
+                // No session is kept now: a write below that fails leaves none sealed, so a lock never drops the only copy
+                // of this session from memory (E2, R3's M2 on D-403); the flag is set again once the write lands.
+                sessionLock.savedSealed = false
                 sessionStore.delete(AppLockStores.SESSION_KEY)
                 // The earlier token's session is gone: its windows are told now, even if a write below fails.
                 if (earlierKey != null && earlierKey != key) sessionLock.noteSessionEnd(earlierKey, SessionEnd.Cause.ENDED)

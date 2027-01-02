@@ -19,9 +19,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.security.GeneralSecurityException
 import java.security.KeyStoreException
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -45,12 +47,19 @@ class SavedSealedTest {
 
     /**
      * The session store's key, whose decrypt of [SESSIONS] on [on]'s thread is held once, or fails once when [fails]
-     * (a busy Keystore), at [holdAt]: the start's reads after its open are its reseal's first, then the flag's.
+     * (a busy Keystore), at [holdAt]: after the start's open, its reads are its reseal's first (when a session opened),
+     * then the flag's. The failure is error(...), an IllegalStateException, which SecureStore.read does not catch, so the
+     * read throws as a busy Keystore's does; a GeneralSecurityException would be taken for a damaged entry, which read
+     * deletes and answers null. While [refusesWrites], an encrypt of the session fails, as a write that does not land.
      */
-    private class HeldSessionsRead(private val inner: Aead, private val fails: Boolean = false) : Aead by inner {
+    private class HeldSessionsRead(
+        private val inner: Aead,
+        private val fails: Boolean = false,
+        private val holdAt: Int = 2,
+    ) : Aead by inner {
         @Volatile var on: Thread? = null
+        @Volatile var refusesWrites = false
         @Volatile private var seen = 0
-        private val holdAt = 2
         val reading = CountDownLatch(1)
         val release = CountDownLatch(1)
 
@@ -62,7 +71,17 @@ class SavedSealedTest {
             }
             return inner.decrypt(ciphertext, associatedData)
         }
+
+        override fun encrypt(plaintext: ByteArray, associatedData: ByteArray): ByteArray {
+            if (refusesWrites && associatedData.decodeToString() == AppLockStores.SESSIONS) {
+                throw GeneralSecurityException("the write does not land")
+            }
+            return inner.encrypt(plaintext, associatedData)
+        }
     }
+
+    /** The store as it is on disk, read with the stores' key. */
+    private fun raw(name: String) = SecureStore(app, name, null) { SecureStore.OpenedKeyset(key, usingKeystore = true) }
 
     private fun graph(sessionKey: Aead = key, lockBusy: Boolean = false) = AppGraph(app, keys) { name, exposed ->
         SecureStore(app, name, exposed) {
@@ -115,6 +134,24 @@ class SavedSealedTest {
         relaunched.afterOpenForTest = { held.on = Thread.currentThread() }
         assertNotNull(relaunched.savedSession(), "the sealed session opens under the open key")
         assertTrue(relaunched.sessionLock.sealsSession(), "a flag read that fails reads as sealed")
+    }
+
+    @Test
+    fun aSaveThatDoesNotLandAfterItsDeleteLeavesNoneSealed() {
+        // R3's M2 on D-403: a start that opened nothing (sealed and locked) but whose flag read failed reads as sealed;
+        // the person signs in, the save deletes the earlier session and its write does not land, so none is kept: a
+        // lock must not drop the only copy of the session from memory (E2)
+        val first = graph()
+        first.saveSession(session(first, "token-staff", Role.TEACHER))
+        val held = HeldSessionsRead(key, fails = true, holdAt = 1)
+        val relaunched = graph(sessionKey = held)
+        relaunched.afterOpenForTest = { held.on = Thread.currentThread() }
+        assertNull(relaunched.savedSession(), "sealed and locked: no session read")
+        assertTrue(relaunched.sessionLock.sealsSession(), "the failed flag read answers sealed (R3's M1)")
+        held.refusesWrites = true
+        relaunched.saveSession(session(relaunched, "token-staff-again", Role.TEACHER))
+        assertNull(raw("session").read(AppLockStores.SESSIONS), "the earlier session went and the new one did not land")
+        assertFalse(relaunched.sessionLock.sealsSession(), "none kept: nothing sealed to drop the session for")
     }
 
     @Test
