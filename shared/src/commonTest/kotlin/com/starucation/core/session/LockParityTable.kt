@@ -38,7 +38,6 @@ internal interface LockParityRig {
 }
 
 /** A start's answer, as the model's openAtStart reads it: the lock first, then the saved session. */
-@Suppress("TooGenericExceptionCaught")
 internal fun startAnswer(rig: LockParityRig): String {
     val g = rig.services()
     val locked = try { g.sessionLock.lockedSession() } catch (ignored: Exception) { return "sign-in-again" }
