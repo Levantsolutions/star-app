@@ -50,6 +50,8 @@ internal fun claimOfflineCopy(
     live: () -> Boolean,
     nowMillis: () -> Long,
     lock: PlatformLock,
+    /** The app lock's seal of each copy (D-142, D-400): sealed while the layer is on. */
+    seal: CopySeal = CopySeal.Clear,
 ): OfflineStore? = lock.withLock {
     if (!live()) return@withLock null
     val owner = stableHash(AccountScope.owner(s))
@@ -62,7 +64,7 @@ internal fun claimOfflineCopy(
         }
         else -> return@withLock null
     }
-    OwnedOfflineCopy(entries, owner, live, nowMillis, lock)
+    OwnedOfflineCopy(entries, owner, live, nowMillis, lock, seal)
 }
 
 private class OwnedOfflineCopy(
@@ -71,16 +73,21 @@ private class OwnedOfflineCopy(
     private val live: () -> Boolean,
     private val nowMillis: () -> Long,
     private val lock: PlatformLock,
+    private val seal: CopySeal,
 ) : OfflineStore {
     /** An answer that lands after sign-out, or after another account claimed the copy, reads and writes nothing. */
     private fun mine(): Boolean = live() && entries.found(OWNER) == owner
 
-    override fun read(name: String): String? = lock.withLock { if (mine()) entries.found(COPY + name) else null }
+    override fun read(name: String): String? = lock.withLock {
+        if (mine()) entries.found(COPY + name)?.let { seal.copyFromStore(COPY + name, it) } else null
+    }
 
     override fun write(name: String, value: String) {
         lock.withLock {
             // When the copy was last written, so a copy no one signs in to read again can go after 7 days (D-139).
-            if (mine() && entries.put(COPY + name, value)) entries.put(WRITTEN, nowMillis().toString())
+            // With the app lock on, each copy is sealed under its key too (D-142): not written while locked.
+            val kept = seal.copyToStore(COPY + name, value)
+            if (mine() && kept != null && entries.put(COPY + name, kept)) entries.put(WRITTEN, nowMillis().toString())
         }
     }
 
