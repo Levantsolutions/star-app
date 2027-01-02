@@ -43,8 +43,7 @@ import com.starucation.core.data.Timetable
 import com.starucation.core.data.TimetableDays
 import com.starucation.core.data.TimetableEntry
 import com.starucation.core.format.isoDayOfWeek
-import java.time.temporal.WeekFields
-import java.util.Locale
+import com.starucation.core.platform.schoolWeekStart
 
 /**
  * The children's published timetable (step 1.2, feature `timetable`; wiring step 3c-1): one day at a time, for one
@@ -78,11 +77,11 @@ fun TimetableScreen(padding: PaddingValues, model: ShellModel) {
     }
 }
 
-/** The first day of the school's week (ISO) from its locale; the phone's locale until the school's is known. */
-internal fun weekStartOf(schoolLocale: String?): Int {
-    val locale = schoolLocale?.let { Locale.forLanguageTag(it) }?.takeIf { it.language.isNotEmpty() } ?: Locale.getDefault()
-    return WeekFields.of(locale).firstDayOfWeek.value
-}
+/**
+ * The first day of the school's week (ISO) from its locale, by the app's own CLDR 49 table, the same on every phone
+ * (I10b, D-373): Monday while the school's locale is not known, and for a tag with no region. No phone data is read.
+ */
+internal fun weekStartOf(schoolLocale: String?): Int = schoolWeekStart(schoolLocale)
 
 /** The day and child chosen on screen, with what they start as: today (else the first school day) and home's child. */
 internal class TimetablePick(

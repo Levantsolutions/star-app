@@ -107,10 +107,14 @@ data class DemoDataset(
     }
 }
 
-/** [language] is the interface language; [dataLanguage] the records' (the Lycée: English labels, French data). */
+/**
+ * [language] is the interface language; [dataLanguage] the records' (the Lycée: English labels, French data); [locale]
+ * the school's locale tag from the platform's own demo file, as a real school's capability answer gives `school.locale`
+ * (I10b, D-373: the timetable's week starts by it).
+ */
 data class DemoSchool(
     val id: String, val name: String, val language: String, val dataLanguage: String, val rtl: Boolean,
-    val timeZone: String, val currency: String, val theme: String, val modules: Set<Module>,
+    val timeZone: String, val currency: String, val theme: String, val modules: Set<Module>, val locale: String? = null,
 ) {
     companion object {
         fun from(o: JsonObject) = DemoSchool(
@@ -118,6 +122,7 @@ data class DemoSchool(
             dataLanguage = o.strOrNull("dataLanguage") ?: o.str("language"), rtl = o.boolOrFalse("rtl"),
             timeZone = o.str("timeZone"), currency = o.str("currency"), theme = o.str("theme"),
             modules = o.arr("modules").strings().mapNotNull(Module::fromKey).toSet(),
+            locale = o.strOrNull("locale"),
         )
     }
 }

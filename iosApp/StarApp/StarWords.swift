@@ -107,6 +107,18 @@ enum StarWordKey: String, CaseIterable {
     case keptNote = "kept_note"
     case moduleScreenPending = "module_screen_pending"
     case familyPageMissing = "family_page_missing"
+    // D-373: the timetable (Timetable.kt's TimetableScreen) and the names of the week's days
+    case moduleTimetable = "module_timetable"
+    case timetableNone = "timetable_none"
+    case timetableNoLessons = "timetable_no_lessons"
+    case timetableTimes = "timetable_times"
+    case weekdaysLong0 = "weekdays_long.0"
+    case weekdaysLong1 = "weekdays_long.1"
+    case weekdaysLong2 = "weekdays_long.2"
+    case weekdaysLong3 = "weekdays_long.3"
+    case weekdaysLong4 = "weekdays_long.4"
+    case weekdaysLong5 = "weekdays_long.5"
+    case weekdaysLong6 = "weekdays_long.6"
     // D-351: More > Language
     case settingsLanguage = "settings_language"
     case languageNote = "language_note"

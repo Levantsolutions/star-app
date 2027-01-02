@@ -8,6 +8,7 @@
    "dataLanguage": "en",
    "rtl": false,
    "timeZone": "America/Vancouver",
+   "locale": "en-CA",
    "currency": "CAD",
    "theme": "classic",
    "modules": [
@@ -45,6 +46,7 @@
    "dataLanguage": "fr",
    "rtl": false,
    "timeZone": "Europe/Paris",
+   "locale": "en-IE",
    "currency": "EUR",
    "theme": "ocean",
    "modules": [
@@ -82,6 +84,7 @@
    "dataLanguage": "ar",
    "rtl": true,
    "timeZone": "Asia/Qatar",
+   "locale": "en-AE",
    "currency": "QAR",
    "theme": "classic",
    "modules": [

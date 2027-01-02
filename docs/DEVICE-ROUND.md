@@ -289,6 +289,13 @@ phone's Android version and zone-data version (Settings > About phone, where it 
 dates and times. Expected: on a phone that knows the name, dates and times as on a newer phone; on one that does not,
 none, and never a date or time in the phone's own zone. Which names the oldest phones lack is **Unverified**.
 
+### 6.8 A school locale tag with no region on an Android phone (D-373): closed by D-373
+
+Closed, no step left. The school's first weekday is now the app's own CLDR 49 table, the same on every phone (D-373, G13
+attempt 2 on #300): phones' ICU week data is no longer used, and neither is Foundation's on iOS. A tag with no region,
+no tag and a tag with no language read Monday (CLDR "001") on every phone. The Emirates (AE), where iOS 18.5 and JDK 21
+had disagreed, reads Monday from the table on both.
+
 ## 7. iPhone and iPad: the app switcher's cover (D-327)
 
 These need an iPhone and an iPad on iOS 16 or later, with a build the owner asks for, and demo data only. The cover is
