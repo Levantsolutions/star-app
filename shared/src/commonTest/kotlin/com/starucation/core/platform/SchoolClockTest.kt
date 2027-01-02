@@ -49,12 +49,12 @@ class SchoolClockTest {
 
     @Test
     fun theInstantOfASchoolTime() {
-        assertEquals("2026-12-29T04:30:00Z", clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), "07:30"))
-        assertEquals("2026-07-01T12:00:00Z", clock.instantOf("America/New_York", CalendarDate(2026, 7, 1), "08:00"))
-        assertEquals("2026-01-15T07:15:00Z", clock.instantOf("Europe/Berlin", CalendarDate(2026, 1, 15), "08:15"))
-        assertEquals("2026-03-01T04:15:00Z", clock.instantOf("Asia/Kolkata", CalendarDate(2026, 3, 1), "09:45"))
+        assertEquals("2026-12-29T04:30:00Z", clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), "07:30"), "instantOf in Asia/Qatar")
+        assertEquals("2026-07-01T12:00:00Z", clock.instantOf("America/New_York", CalendarDate(2026, 7, 1), "08:00"), "instantOf in America/New_York")
+        assertEquals("2026-01-15T07:15:00Z", clock.instantOf("Europe/Berlin", CalendarDate(2026, 1, 15), "08:15"), "instantOf in Europe/Berlin")
+        assertEquals("2026-03-01T04:15:00Z", clock.instantOf("Asia/Kolkata", CalendarDate(2026, 3, 1), "09:45"), "instantOf in Asia/Kolkata")
         // Adelaide in summer (+10:30): the instant falls on the previous UTC day.
-        assertEquals("2026-12-28T21:30:00Z", clock.instantOf("Australia/Adelaide", CalendarDate(2026, 12, 29), "08:00"))
+        assertEquals("2026-12-28T21:30:00Z", clock.instantOf("Australia/Adelaide", CalendarDate(2026, 12, 29), "08:00"), "instantOf in Australia/Adelaide")
     }
 
     @Test
@@ -87,25 +87,25 @@ class SchoolClockTest {
         )) {
             val c = schoolClockAt { millis }
             assertEquals(time, c.timeOfDay(zone), "$zone $millis")
-            assertEquals(if (zone == "Europe/London") CalendarDate(2026, 10, 25) else CalendarDate(2026, 3, 8), c.today(zone))
+            assertEquals(if (zone == "Europe/London") CalendarDate(2026, 10, 25) else CalendarDate(2026, 3, 8), c.today(zone), "today in $zone at $millis")
         }
         val ny = "America/New_York"
-        assertEquals("2026-03-07T13:00:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 7), "08:00"))
-        assertEquals("2026-03-08T12:00:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 8), "08:00"))
+        assertEquals("2026-03-07T13:00:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 7), "08:00"), "instantOf in " + ny)
+        assertEquals("2026-03-08T12:00:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 8), "08:00"), "instantOf in " + ny)
         // A skipped time moves later by the gap (02:30 reads as 03:30 EDT); a repeated one takes the earlier offset.
-        assertEquals("2026-03-08T07:30:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 8), "02:30"))
-        assertEquals("2026-11-01T05:30:00Z", clock.instantOf(ny, CalendarDate(2026, 11, 1), "01:30"))
-        assertEquals("2026-10-25T00:30:00Z", clock.instantOf("Europe/London", CalendarDate(2026, 10, 25), "01:30"))
+        assertEquals("2026-03-08T07:30:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 8), "02:30"), "instantOf in " + ny)
+        assertEquals("2026-11-01T05:30:00Z", clock.instantOf(ny, CalendarDate(2026, 11, 1), "01:30"), "instantOf in " + ny)
+        assertEquals("2026-10-25T00:30:00Z", clock.instantOf("Europe/London", CalendarDate(2026, 10, 25), "01:30"), "instantOf in Europe/London")
         // Lord Howe goes forward by half an hour (02:00 to 02:30, 4 Oct 2026); Samoa skipped all of 30 Dec 2011.
         val lordHowe = "Australia/Lord_Howe"
-        assertEquals("2026-10-02T21:30:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 3), "08:00"))
-        assertEquals("2026-10-03T21:00:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 4), "08:00"))
-        assertEquals("2026-10-03T15:45:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 4), "02:15"))
-        assertEquals("2011-12-30T20:00:00Z", clock.instantOf("Pacific/Apia", CalendarDate(2011, 12, 30), "10:00"))
+        assertEquals("2026-10-02T21:30:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 3), "08:00"), "instantOf in " + lordHowe)
+        assertEquals("2026-10-03T21:00:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 4), "08:00"), "instantOf in " + lordHowe)
+        assertEquals("2026-10-03T15:45:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 4), "02:15"), "instantOf in " + lordHowe)
+        assertEquals("2011-12-30T20:00:00Z", clock.instantOf("Pacific/Apia", CalendarDate(2011, 12, 30), "10:00"), "instantOf in Pacific/Apia")
         // Before 1970: 29 Dec 1969, 06:30 in Kolkata.
         val early = schoolClockAt { -255_600_000L }
-        assertEquals(CalendarDate(1969, 12, 29), early.today("Asia/Kolkata"))
-        assertEquals("06:30", early.timeOfDay("Asia/Kolkata"))
+        assertEquals(CalendarDate(1969, 12, 29), early.today("Asia/Kolkata"), "today in Asia/Kolkata, 1969")
+        assertEquals("06:30", early.timeOfDay("Asia/Kolkata"), "timeOfDay in Asia/Kolkata, 1969")
     }
 
     @Test
@@ -140,7 +140,7 @@ class SchoolClockTest {
         for (bad in listOf("7:30", "07:30:00", "24:00", "07:60", "٠٧:٣٠", "", " 07:30")) {
             assertFailsWith<IllegalArgumentException>(bad) { clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), bad) }
         }
-        assertEquals("2026-12-29T20:59:00Z", clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), "23:59"))
-        assertEquals("2026-12-28T21:00:00Z", clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), "00:00"))
+        assertEquals("2026-12-29T20:59:00Z", clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), "23:59"), "instantOf in Asia/Qatar")
+        assertEquals("2026-12-28T21:00:00Z", clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), "00:00"), "instantOf in Asia/Qatar")
     }
 }

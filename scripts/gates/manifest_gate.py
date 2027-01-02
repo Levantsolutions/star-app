@@ -1078,6 +1078,9 @@ def main() -> None:
     problems += ios_config_swift_problems({name: read_text(path) for name, path in files.items()
                                            if name.startswith("iosApp/") and name.endswith(".swift")})
     problems += ios_record_problems({name: read_text(path) for name, path in files.items() if name in IOS_RECORD_FILES})
+    problems += ios_session_store_problems({name: read_text(path) for name, path in files.items()
+                                            if (name.startswith("shared/src/ios") and name.endswith(".kt"))
+                                            or (name.startswith("iosApp/") and name.endswith(".swift"))})
     problems += ios_request_hold_problems({name: read_text(path) for name, path in files.items()
                                            if (name.startswith("shared/src/") and "Main/" in name and name.endswith(".kt"))
                                            or (name.startswith("iosApp/") and name.endswith(".swift"))})
@@ -2206,6 +2209,138 @@ def ios_record_problems(files: dict) -> list:
                 out.append(f"{name}: {label!r} cites no decision (D-336)")
             for d in sorted(cited - taken):
                 out.append(f"{name}: {label!r} cites {d}, which is no row of DECISIONS.md (D-336)")
+    return out
+
+# D-338 (I8b1, the liaison's terms): the one session store on iOS. The `sessions` entry is read at keptSessions and
+# written at writeSessions alone, each through the session's text seam; the session's entries are IosSessionStore's
+# alone; the process's one run is made in IosSessions.kt alone, handed over once by IosApp, and named by no test; no
+# iOS source overrides the session lock (SessionLock.None until I5f2b); the wipe and the save keep their order; the
+# app's Swift hands the Keychain over once, where its state is made, and the seam's Swift names no Security API.
+IOS_SESSION_STORE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosSessionStore.kt"
+IOS_SESSIONS_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosSessions.kt"
+IOS_APP_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosApp.kt"
+IOS_SESSION_SWIFT = "iosApp/StarApp/Platform/SessionEntries.swift"
+IOS_SESSION_HANDOVER = "iosApp/StarApp/StarAppState.swift"
+IOS_SESSIONS_READ = "private fun keptSessions(): String? = session.readWords(SESSIONS)"
+IOS_SESSIONS_OPEN = "private fun readSessions(): String? = keptSessions()?.let(text::fromStore)"
+IOS_SESSIONS_WRITE = "private fun writeSessions(store: IosSecureStore, stored: StoredSession): Boolean = store.put(SESSIONS, stored.text)"
+IOS_SESSION_SAVE = ("fun save(s: SchoolSession): Boolean = saves.save(s.token) { val stored = text.forStore(s, savedText(s)) "
+                    "val store = session if (stored.sealed) store.put(LOCK_INFO, \"${s.me.role.wire}|${s.expiresAtMillis}\") "
+                    "else store.delete(LOCK_INFO) store.delete(SESSIONS) store.delete(SESSION_KEY) "
+                    "if (store.put(SESSION_KEY, Refusals.tokenKey(s.token))) writeSessions(store, stored) }")
+IOS_SESSION_WIPE = ("private fun wipeInOrder(forgetLock: () -> Unit, offline: () -> Unit, files: () -> Unit) { try { "
+                    "session.clearStore() } finally { try { forgetLock() } finally { try { offline() } finally { files() } } } }")
+IOS_SESSION_GRAPH = ("private val sessions: IosSessionRun = IosSessionRun.keepsNothing(),",
+                     "private fun wipeAccount() = store.wipe(forgetLock = {}, offline = { offlineFiles?.clear() }, files = {})",
+                     # the platform's part and the wait for it, over the graph's (held) transport, once #294 landed
+                     "sessions.signOutCall { signOutSteps.onPlatform(s.token, s.me.role) }",
+                     "override suspend fun awaitSignOutsSettled() = sessions.signOuts.awaitSettled()")
+IOS_SESSION_HANDOVER_TEXT = "demoStore: MemoryDemoProgressStore(), keychain: StarSessionEntries.stores)"
+# R3's L1 on #296 (children's-safety insurance): the seam's allowed entries and its main-thread refusals, as whole lines
+IOS_SESSION_SWIFT_PINS = (
+    # R3's low on #296 at 2f0bdafd: the store the seam opens is the one named, and only while it has listed entries
+    ("    init(store: String) {",
+     "        let named: StarStoreName? = StarStoreName(rawValue: store)",
+     "        allowed = StarSessionEntries.entries(named)",
+     "        kind = allowed.isEmpty ? nil : named",
+     "    }"),
+    ("    static func entries(_ kind: StarStoreName?) -> [StarStoreEntry] {",
+     "        guard let kind else {",
+     "            return []",
+     "        }",
+     "        switch kind {",
+     "        case StarStoreName.session:",
+     "            return [StarStoreEntry.sessions, StarStoreEntry.sessionKey, StarStoreEntry.lockInfo]",
+     "        case StarStoreName.pending:",
+     "            return [StarStoreEntry.pendingSignOut]",
+     "        default:",
+     "            return []",
+     "        }",
+     "    }"),
+    ("    private func known(_ entry: String) -> StarStoreEntry? {",
+     "        guard !Thread.isMainThread, let listed = StarStoreEntry(rawValue: entry) else {",
+     "            return nil",
+     "        }",
+     "        return allowed.contains(listed) ? listed : nil",
+     "    }"),
+    ("    func readWords(entry: String) -> String? {",
+     "        guard let kind, let listed = known(entry), case StarStoreRead.found(let words) = StarSecureStore(store: kind).read(listed) else {"),
+    ("    func put(entry: String, words: String) -> Bool {",
+     "        guard let kind, let listed = known(entry) else {"),
+    ("    func delete(entry: String) -> Bool {",
+     "        guard let kind, let listed = known(entry) else {"),
+    ("    func clearStore() -> Bool {",
+     "        guard let kind, !Thread.isMainThread else {",
+     "            return false",
+     "        }",
+     "        return StarSecureStore(store: kind).clear()",
+     "    }"),
+)
+IOS_SESSION_ENTRIES = re.compile(r'"(?:sessions|session-key|lock-info|pending-sign-out)"|(?<![\w$])(?:SESSIONS|SESSION_KEY|LOCK_INFO)(?![\w$])')
+
+
+def ios_session_store_problems(files: dict) -> list:
+    """The one session store (D-338). [files]: path to text for shared/'s iOS Kotlin and iosApp/'s Swift."""
+    store = files.get(IOS_SESSION_STORE_FILE)
+    if store is None and IOS_SESSIONS_FILE not in files:
+        return []
+    out = []
+    code = " ".join(code_only(store or "").split())
+    if any(code.count(t) != 1 for t in (IOS_SESSIONS_READ, IOS_SESSIONS_OPEN, IOS_SESSIONS_WRITE)) \
+            or code.count("session.readWords(SESSIONS)") != 1 or code.count("put(SESSIONS") != 1 \
+            or code.count("text.forStore(") != 1 or len(re.findall(r"(?<![\w$])SESSIONS(?![\w$])", code)) != 5:
+        out.append(f"{IOS_SESSION_STORE_FILE}: the sessions entry is read at keptSessions and written at writeSessions "
+                   f"alone, through the session's text seam (D-338)")
+    if code.count(IOS_SESSION_SAVE) != 1 or code.count(IOS_SESSION_WIPE) != 1:
+        out.append(f"{IOS_SESSION_STORE_FILE}: the save and the wipe keep Android's order (D-338)")
+    graph = " ".join(code_only(files.get(IOS_GRAPH_FILE) or "").split())
+    if any(graph.count(t) != 1 for t in IOS_SESSION_GRAPH):
+        out.append(f"{IOS_GRAPH_FILE}: the graph's session is its run's, wiped in one order (D-338)")
+    made = {"IosSessionStore(": 1, "SessionSaves(": 1, "IosSessionRun(": 2, "LockRun(": 1}
+    for name, text in sorted(files.items()):
+        if name.endswith(".swift"):
+            continue
+        kept = code_only(text)
+        main = name.startswith("shared/src/iosMain/")
+        if main and name != IOS_SESSION_STORE_FILE and IOS_SESSION_ENTRIES.search(kept):
+            out.append(f"{name}: names the session's entries; they are IosSessionStore's alone (D-338)")
+        for call, times in made.items():
+            found = len(re.findall(r"(?<![\w$.])(?<!class )" + re.escape(call), kept)) if main else 0
+            if found != (times if name == IOS_SESSIONS_FILE else 0):
+                out.append(f"{name}: makes {call.rstrip('(')} {found} time(s); the process's one session run is made in "
+                           f"IosSessions.kt alone (D-338)")
+        named = len(re.findall(r"(?<![\w$])IosSessions(?![\w$])", kept))
+        if named != {IOS_SESSIONS_FILE: 1, IOS_APP_FILE: 1}.get(name, 0):
+            out.append(f"{name}: names IosSessions {named} time(s); IosApp hands the Keychain over once, and no test names "
+                       f"the process's run (D-338)")
+        retries = len(re.findall(r"(?<![\w$])retryPendingSignOut(?![\w$])", kept))
+        if main and retries != (1 if name in (IOS_GRAPH_FILE, IOS_APP_FILE) else 0):
+            out.append(f"{name}: names retryPendingSignOut {retries} time(s); IosApp retries the pending sign-outs once, "
+                       f"when its graph is made (D-338)")
+        if main and re.search(r"\boverride\s+val\s+sessionLock\b", kept):
+            out.append(f"{name}: overrides the session lock; it is SessionLock.None until I5f2b (D-338)")
+    swift = {n: swift_code_text(t or "") for n, t in files.items() if n.startswith("iosApp/StarApp/") and n.endswith(".swift")}
+    if IOS_SESSION_SWIFT in swift or IOS_SESSION_HANDOVER in swift:
+        seam = swift.get(IOS_SESSION_SWIFT, "")
+        if re.search(r"\bimport\s+Security\b|\bSecItem|\bkSec|\bSecKey", seam) \
+                or "final class StarSessionEntries: NSObject, IosSecureStore {" not in seam:
+            out.append(f"{IOS_SESSION_SWIFT}: the session's seam calls StarSecureStore's own API alone (D-338)")
+        # each pin once, as whole lines of code (a comment is blanked, so a pin moved into one is missing), every store
+        # the seam opens its own (`kind`), and no store's or entry's whole list
+        lines = seam.split("\n")
+        pinned = [sum(lines[i:i + len(pin)] == list(pin) for i in range(len(lines))) for pin in IOS_SESSION_SWIFT_PINS]
+        guards = [line for line in lines if "Thread.isMainThread" in line]
+        if any(n != 1 for n in pinned) or len(guards) != 2 or len(set(guards)) != 2 or seam.count("StarSecureStore(") != 4 \
+                or seam.count("StarSecureStore(store: kind)") != 4 or re.search(r"\ballCases\b", seam):
+            out.append(f"{IOS_SESSION_SWIFT}: the seam keeps its own store's listed entries alone, and refuses the main "
+                       f"thread (D-338)")
+        handed = sum(t.count("keychain:") for t in swift.values())
+        if handed != 1 or swift.get(IOS_SESSION_HANDOVER, "").count(IOS_SESSION_HANDOVER_TEXT) != 1:
+            out.append(f"{IOS_SESSION_HANDOVER}: the Keychain's session entries are handed to IosApp once, where the app's "
+                       f"state is made (D-338)")
+        for name, text in sorted(swift.items()):
+            if name not in (IOS_SESSION_SWIFT, IOS_SESSION_HANDOVER) and re.search(r"(?<![\w$])StarSessionEntries(?![\w$])", text):
+                out.append(f"{name}: names StarSessionEntries; the seam is handed over where the app's state is made alone (D-338)")
     return out
 
 

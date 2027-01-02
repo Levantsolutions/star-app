@@ -17,9 +17,10 @@ final class StarAppState: ObservableObject {
     private let ending: StarWindowEnd
 
     init() {
-        // The bundled demo (shared/demo/demo-v1.json), or none; its progress lives in memory until I5e.
+        // The bundled demo (shared/demo/demo-v1.json), or none; its progress lives in memory (D-330). The Keychain's
+        // session entries go to the process's one session run (D-338); a later window's are not used.
         let made: IosApp = IosApp(demoText: DemoBundleKt.bundledDemoText(), appVersion: StarAppState.marketingVersion,
-                                  demoStore: MemoryDemoProgressStore())
+                                  demoStore: MemoryDemoProgressStore(), keychain: StarSessionEntries.stores)
         let closer: StarWindowEnd = StarWindowEnd(app: made)
         app = made
         ending = closer

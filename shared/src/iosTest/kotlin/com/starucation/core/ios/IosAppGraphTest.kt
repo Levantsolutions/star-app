@@ -71,9 +71,9 @@ class IosAppGraphTest {
     fun theKeychainSeamKeepsNothingUntilI5d() {
         val store = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0").secureStore("session")
         assertFalse(store.put("sessions", "x"))
-        assertNull(store.read("sessions"))
+        assertNull(store.readWords("sessions"))
         assertFalse(store.delete("sessions"))
-        assertFalse(store.clear())
+        assertFalse(store.clearStore())
     }
 
     @Test

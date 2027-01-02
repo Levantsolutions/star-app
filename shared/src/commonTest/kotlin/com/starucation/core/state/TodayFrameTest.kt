@@ -227,6 +227,8 @@ class TodayFrameTest {
         val at = 1_798_527_900_000L  // 2026-12-29T07:05:00Z
         assertEquals(listOf("29 Dec 2026", "07:05"), savedAtParts(at, months, "UTC"))
         assertEquals(listOf("29 Dec 2026", "10:05"), savedAtParts(at, months, "Asia/Qatar"))
+        // D-371: an instant's reading; a zone text that is not a region name gives no parts, never the phone's zone.
+        assertEquals(emptyList(), savedAtParts(at, months, "GMT+3"))
         assertEquals(listOf("29. Dec 2026", "07:05"), savedAtParts(at, MonthNames(months.short, "{d}. {m} {y}"), "UTC"))
     }
 }
