@@ -110,6 +110,35 @@ final class StarTimetableRenderTests: XCTestCase {
         }
     }
 
+    /// The bar is barModules() (D-373, the liaison's ruling 3): the student's holds Today then the timetable, whose item
+    /// shows chosen on the timetable while More does not; every other role's bar is Today alone, and More shows chosen
+    /// when it opened the timetable.
+    func testTheBarIsTheRolesBuiltModules() async throws {
+        let bars: [String: [Module]] = [
+            "river-student": [Module.today, Module.timetable], "river-guardian": [Module.today], "river-tch-3": [Module.today],
+            "river-principal": [Module.today], "river-office": [Module.today], "arabic-guardian": [Module.today],
+        ]
+        for (persona, bar) in bars {
+            let core = try makeApp()
+            defer { core.close() }
+            let shell = try await openTimetable(core, persona)
+            defer { shell.close() }
+            XCTAssertEqual(bar, shell.barModules(), persona)
+            let tabs = StarShellTab.barTabs(shell)
+            XCTAssertEqual(bar.count, tabs.count, persona)
+            XCTAssertEqual(StarShellTab.homeTab, tabs.first, persona)
+            let timetableInBar: Bool = tabs.contains(StarShellTab.timetableTab)
+            XCTAssertEqual(persona == "river-student", timetableInBar, persona)
+            XCTAssertEqual(!timetableInBar, StarShellTab.choosesMore(StarShellTab.timetableTab, tabs),
+                           "\(persona): More shows chosen on the timetable only when it is in no bar item")
+            XCTAssertTrue(StarShellTab.choosesMore(StarShellTab.announcementsTab, tabs), persona)
+            XCTAssertFalse(StarShellTab.choosesMore(StarShellTab.homeTab, tabs), persona)
+            for module in bar {
+                XCTAssertFalse(StarShellNames.moduleName(module, nil).isEmpty, "\(persona): a bar item with no name")
+            }
+        }
+    }
+
     /// The day names are the catalogue's weekdays_long, Monday first, in the shown language; none past the seventh.
     func testTheDayNamesAreTheCataloguesWeek() {
         XCTAssertEqual("Monday", StarTimetable.dayName(0, .english))

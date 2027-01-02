@@ -1483,7 +1483,7 @@ SWIFT_ALLOWED_API = frozenset({
     # D-373: the timetable (I10b), the shared core's frame, the shell's two readings and Kotlin's Int as Swift sees it
     "Int32", "TimetableChildChip", "TimetableDayChip", "TimetableFrame", "TimetableFrameKt", "TimetableLessonLine",
     "TimetableSlot", "childChips", "childId", "chosenChild", "chosenDay", "classText", "dayChips", "endText", "isBreak",
-    "isPicked", "isoDay", "labelText", "nameIndex", "nameText", "noLessons", "periodHeading", "periodId", "published",
+    "barModules", "isPicked", "isoDay", "labelText", "nameIndex", "nameText", "noLessons", "periodHeading", "periodId", "published",
     "periodSlots", "refreshTimetable", "startText", "termText", "timetable",
     # D-372: Announcements (I10a), the shared core's frame and the shell's two readings
     "AnnouncementLine", "AnnouncementsFrame", "announcements", "byLine", "cards", "keptIsRefusal", "keptProblem",
@@ -2030,7 +2030,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "hold", "languageNote", "used",  # D-351: More > Language
         "app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
     "StarShellState": frozenset({"ending", "shell", "tick",}),
-    "StarShellTab": frozenset({"timetableTab",  # D-373: the timetable (I10b)
+    "StarShellTab": frozenset({"barTabs", "timetableTab",  # D-373: the timetable (I10b) and the bar from barModules()
         "announcementsTab", "choosesMore",  # D-372: Announcements, opened from More (I10a)
         "languageTab",  # D-351: More > Language
         "homeTab", "moreTab", "noticesTab", "of",}),
@@ -2101,7 +2101,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
 }
 SWIFT_APP_LOCALS = frozenset({
     # D-373: the timetable (I10b)
-    "chip", "lesson", "shownChip", "shownLesson", "shownSlot", "term", "times", "week",
+    "barHeld", "chip", "lesson", "shownChip", "shownLesson", "shownSlot", "tabs", "term", "times", "week",
     # D-372: Announcements (I10a)
     "loadedAt", "shownTab", "time",
     # D-355: Sign in, drawn and inert (I8b2b)
