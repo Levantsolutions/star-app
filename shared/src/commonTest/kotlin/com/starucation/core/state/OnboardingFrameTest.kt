@@ -1,5 +1,6 @@
 package com.starucation.core.state
 
+import com.starucation.core.api.ApiError
 import com.starucation.core.api.Refusal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,9 +60,38 @@ class OnboardingFrameTest {
 
     @Test
     fun theScreensThatSendHaveNoPageYet() {
-        for (screen in listOf(Screen.Starting, Screen.SignIn(), Screen.TwoStep(3, wrong = false),
+        for (screen in listOf(Screen.Starting, Screen.TwoStep(3, wrong = false),
                               Screen.NewPassword(rejected = null), Screen.DemoPicker())) {
             assertNull(onboardingFrame(screen, demoEnabled = true, appVersion = "1"), screen.toString())
+        }
+    }
+
+    @Test
+    fun signInShowsItsNoticesInAndroidsOrderAndNoBody() {
+        val plain = assertNotNull(onboardingFrame(Screen.SignIn(), demoEnabled = true, appVersion = "1"))
+        assertEquals(OnboardingPage.SIGN_IN, plain.page)
+        assertEquals("sign_in_title", plain.pageTitle.stringName)
+        assertEquals("", plain.pageBody.stringName)
+        assertTrue(plain.backToWelcome)
+        assertFalse(plain.backToSignIn)
+        assertFalse(plain.offersDemo)
+        val parts = assertNotNull(plain.signInParts)
+        assertNull(parts.againNotice)
+        assertTrue(parts.errors.isEmpty())
+        assertFalse(parts.busy)
+        val again = assertNotNull(assertNotNull(onboardingFrame(Screen.SignIn(again = true), true, "1")).signInParts)
+        assertEquals("sign_in_again_body", assertNotNull(again.againNotice).stringName)
+        assertEquals("sign_in_again_title", assertNotNull(onboardingFrame(Screen.SignIn(again = true), true, "1")).pageTitle.stringName)
+        val all = assertNotNull(assertNotNull(onboardingFrame(
+            Screen.SignIn(wrong = true, busy = true, problem = ApiError.Offline, checkDetails = true), true, "1")).signInParts)
+        assertEquals(listOf("sign_in_wrong", "sign_in_check_details", "problem_offline"), all.errors.map { it.stringName })
+        assertTrue(all.busy)
+    }
+
+    @Test
+    fun noOtherPageHasSignInParts() {
+        for (screen in listOf(Screen.Welcome, Screen.ChallengeEnded, Screen.UpdateRequired, Screen.Refused(Refusal.UNKNOWN))) {
+            assertNull(assertNotNull(onboardingFrame(screen, true, "1")).signInParts, screen.toString())
         }
     }
 }

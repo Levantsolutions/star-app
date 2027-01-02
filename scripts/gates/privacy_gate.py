@@ -1472,6 +1472,8 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-355: Sign in, drawn and inert (I8b2b)
+    "SignInParts", "againNotice", "element", "errors", "signInParts",
     # D-354: the onboarding pages that send nothing (I8b2a)
     "OnboardingFrame", "OnboardingPage", "backToSignIn", "backToWelcome", "challengeEnded", "offersDemo", "onboarding", "page", "pageBody", "pageTitle", "startAgain", "translateBy", "version", "welcome",
     # D-353: the Appearance sheet (I9c2b)
@@ -1831,6 +1833,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-355: Sign in, drawn and inert (I8b2b)
+    "StarSignInPage",
     # D-354: the onboarding pages that send nothing (I8b2a)
     "StarBrandLockup", "StarFormScreen", "StarOnboardingView", "StarWelcomePicture",
     # D-353: the Appearance sheet (I9c2b)
@@ -1853,6 +1857,7 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "StarSignInPage": frozenset({"account", "body", "parts", "region", "secret", "shown",}),  # D-355: Sign in, drawn and inert (I8b2b)
     "StarWelcomePicture": frozenset({"across", "body",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarOnboardingView": frozenset({"body", "chosenTheme", "onBackToSignIn", "onBackToWelcome", "onDemo", "region", "say", "scheme", "shown", "shownPage",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarFormScreen": frozenset({"backWords", "body", "chosenTheme", "onBack", "region", "scheme", "title",}),  # D-354: the onboarding pages that send nothing (I8b2a)
@@ -2031,7 +2036,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"refusalClosedBody", "refusalClosedTitle", "refusalPasswordBody", "refusalPasswordTitle", "refusalPlatformBody", "refusalPlatformTitle", "refusalStudentBody", "refusalStudentTitle", "refusalTwoStepBody", "refusalTwoStepTitle", "refusalUnknownBody", "refusalUnknownTitle", "startAgainWords", "twoStepEnded", "twoStepTitle", "updateRequiredBody", "updateRequiredTitle", "versionLine", "welcomeBody", "welcomeExploreDemo", "welcomeTitle",  # D-354: the onboarding pages that send nothing (I8b2a)
+    "StarWordKey": frozenset({"poweredBy", "signInAgainBody", "signInAgainTitle", "signInButton", "signInCheckDetails", "signInEmailLabel", "signInHidePassword", "signInPasswordLabel", "signInShowPassword", "signInTitle", "signInWrong",  # D-355: Sign in, drawn and inert (I8b2b)
+        "refusalClosedBody", "refusalClosedTitle", "refusalPasswordBody", "refusalPasswordTitle", "refusalPlatformBody", "refusalPlatformTitle", "refusalStudentBody", "refusalStudentTitle", "refusalTwoStepBody", "refusalTwoStepTitle", "refusalUnknownBody", "refusalUnknownTitle", "startAgainWords", "twoStepEnded", "twoStepTitle", "updateRequiredBody", "updateRequiredTitle", "versionLine", "welcomeBody", "welcomeExploreDemo", "welcomeTitle",  # D-354: the onboarding pages that send nothing (I8b2a)
         "appearance", "appearancePreview", "appearancePreviewText", "appearanceTheme", "coloursDark", "coloursLight", "coloursMode", "coloursSystem", "displayDefault", "displayExtraLarge", "displayLarge", "displaySize", "displaySizeNote", "displaySmall", "moduleHomework", "themeClassic", "themeGraphite", "themeOcean", "themePlum",  # D-353: the Appearance sheet (I9c2b)
         "badgeOverflow",  # D-352: the kit choices
         "languageAr", "languageDe", "languageEn", "languageFr", "languageNote", "languageSystem", "settingsLanguage",  # D-351: More > Language
@@ -2056,6 +2062,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-355: Sign in, drawn and inert (I8b2b)
+    "hideSaying", "ready", "showSaying", "signing", "topNotice",
     # D-354: the onboarding pages that send nothing (I8b2a)
     "back", "backSaying", "classic", "ended", "fromLeft", "fromTop", "gable", "isWelcome", "onBackToSignIn", "onBackToWelcome", "onDemo", "onboard", "showing", "tall", "versionWords", "whenBack", "wide",
     # D-353: the Appearance sheet (I9c2b)
