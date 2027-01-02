@@ -3,10 +3,10 @@ package com.starucation.core.state
 import com.starucation.core.api.Refusal
 
 /**
- * The onboarding page a platform draws: the pages that send nothing (I8b2a, D-354), and Sign in (I8b2b, D-355). Two-step,
- * set-up, recovery codes and the new password come with I8b2b's later steps.
+ * The onboarding page a platform draws: the pages that send nothing (I8b2a, D-354), Sign in (D-355) and the two-step page
+ * (D-356). Set-up, recovery codes and the new password come with D-357.
  */
-enum class OnboardingPage { WELCOME, CHALLENGE_ENDED, REFUSED, UPDATE_REQUIRED, SIGN_IN }
+enum class OnboardingPage { WELCOME, CHALLENGE_ENDED, REFUSED, UPDATE_REQUIRED, SIGN_IN, TWO_STEP }
 
 /**
  * Sign in's notices, in Android's order (SignInContent, Onboarding.kt): "sign in again" above the fields, then each
@@ -14,6 +14,18 @@ enum class OnboardingPage { WELCOME, CHALLENGE_ENDED, REFUSED, UPDATE_REQUIRED, 
  * runs, so the button waits.
  */
 class SignInParts(val againNotice: Words?, val errors: List<Words>, val busy: Boolean)
+
+/**
+ * The two-step page's parts (D-356; Android's TwoStepContent, Onboarding.kt): the wrong code's notice with the attempts
+ * left (a count, shown by the platform's one count helper), a problem's kind, and whether a request runs.
+ */
+class TwoStepParts(val wrongCode: Words?, val problem: Words?, val busy: Boolean)
+
+/**
+ * The page's way back (detekt's LongParameterList, D-356): whether it offers "Back to sign in" and Back to Welcome.
+ * The frame reads them as [OnboardingFrame.backToSignIn] and [OnboardingFrame.backToWelcome], as before.
+ */
+class OnboardingBack(val toSignIn: Boolean, val toWelcome: Boolean)
 
 /**
  * What one onboarding page shows, in Android's words and order (Onboarding.kt): its title, its body (a notice on the
@@ -28,36 +40,51 @@ class OnboardingFrame(
     val offersDemo: Boolean,
     /** "Version %1$s", the version set left to right; null on every page but Welcome. */
     val version: Words?,
-    val backToSignIn: Boolean,
-    val backToWelcome: Boolean,
+    /** "Back to sign in" and Back to Welcome, read through [backToSignIn] and [backToWelcome]. */
+    val back: OnboardingBack,
     /** Sign in's own parts (D-355), on that page alone. */
     val signInParts: SignInParts? = null,
-)
+    /** The two-step page's own parts (D-356), on that page alone. */
+    val twoStepParts: TwoStepParts? = null,
+    /**
+     * Whether Welcome offers Sign in (D-356): only while the platform may send requests, so a button that can only
+     * fail is never shown.
+     */
+    val offersSignIn: Boolean = false,
+) {
+    val backToSignIn: Boolean get() = back.toSignIn
+    val backToWelcome: Boolean get() = back.toWelcome
+}
 
 /**
  * The frame of [screen], or null when it is not one of [OnboardingPage]'s pages. [demoEnabled] and [appVersion] are the
  * model's and the app's own.
  */
-fun onboardingFrame(screen: Screen, demoEnabled: Boolean, appVersion: String): OnboardingFrame? = when (screen) {
+fun onboardingFrame(
+    screen: Screen, demoEnabled: Boolean, appVersion: String, signInOffered: Boolean = false,
+): OnboardingFrame? = when (screen) {
     Screen.Welcome -> OnboardingFrame(
         OnboardingPage.WELCOME, Words("welcome_title"), Words("welcome_body"), offersDemo = demoEnabled,
-        version = Words("app_version", listOf(leftToRight(appVersion))), backToSignIn = false, backToWelcome = false,
+        version = Words("app_version", listOf(leftToRight(appVersion))), back = OnboardingBack(toSignIn = false, toWelcome = false),
+        offersSignIn = signInOffered,
     )
     Screen.ChallengeEnded -> OnboardingFrame(
         OnboardingPage.CHALLENGE_ENDED, Words("two_step_title"), Words("two_step_ended"), offersDemo = false,
-        version = null, backToSignIn = true, backToWelcome = true,
+        version = null, back = OnboardingBack(toSignIn = true, toWelcome = true),
     )
     is Screen.Refused -> {
         val (title, body) = refusalWords(screen.refusal)
         OnboardingFrame(
             OnboardingPage.REFUSED, Words(title), Words(body), offersDemo = false, version = null,
-            backToSignIn = screen.refusal == Refusal.TWO_STEP_SETUP_REQUIRED || screen.refusal == Refusal.PASSWORD_CHANGE_REQUIRED,
-            backToWelcome = true,
+            back = OnboardingBack(
+                toSignIn = screen.refusal == Refusal.TWO_STEP_SETUP_REQUIRED || screen.refusal == Refusal.PASSWORD_CHANGE_REQUIRED,
+                toWelcome = true,
+            ),
         )
     }
     is Screen.SignIn -> OnboardingFrame(
         OnboardingPage.SIGN_IN, Words(if (screen.again) "sign_in_again_title" else "sign_in_title"), Words(""),
-        offersDemo = false, version = null, backToSignIn = false, backToWelcome = true,
+        offersDemo = false, version = null, back = OnboardingBack(toSignIn = false, toWelcome = true),
         signInParts = SignInParts(
             againNotice = if (screen.again) Words("sign_in_again_body") else null,
             errors = listOfNotNull(
@@ -68,12 +95,38 @@ fun onboardingFrame(screen: Screen, demoEnabled: Boolean, appVersion: String): O
             busy = screen.busy,
         ),
     )
+    is Screen.TwoStep -> OnboardingFrame(
+        // Back starts again at Sign in (Android's TwoStepContent onBack = startAgain), drawn by the page's own Back
+        OnboardingPage.TWO_STEP, Words("two_step_title"), Words("two_step_body"), offersDemo = false, version = null,
+        back = OnboardingBack(toSignIn = false, toWelcome = false),
+        twoStepParts = TwoStepParts(
+            wrongCode = if (screen.wrong) Words("two_step_wrong", count = screen.attemptsLeft) else null,
+            problem = screen.problem?.let { problemWords(it) },
+            busy = screen.busy,
+        ),
+    )
     Screen.UpdateRequired -> OnboardingFrame(
         OnboardingPage.UPDATE_REQUIRED, Words("update_required_title"), Words("update_required_body"), offersDemo = false,
-        version = null, backToSignIn = false, backToWelcome = false,
+        version = null, back = OnboardingBack(toSignIn = false, toWelcome = false),
     )
     else -> null
 }
+
+/**
+ * Whether a sign-in field is within Android's cap (D-356, the liaison's ruling: the email or sign-in ID at 254, the
+ * password at 256, a two-step code at 64; Onboarding.kt's `take`), counted as Android counts, so a platform whose
+ * fields do not stop the typing holds its button instead, and never sends text the person did not type.
+ */
+fun withinCap(typed: String, most: Int): Boolean = typed.length <= most
+
+/**
+ * Whether a field holds more than blanks (R2's L1 on #297): Android's `isNotBlank()`, so a line break, a tab or any
+ * Unicode space alone leaves a sign-in button not ready, exactly as Android's.
+ */
+fun filledIn(typed: String): Boolean = typed.isNotBlank()
+
+/** The backstop at send (D-356): never more than the cap, though the button is ready only [withinCap]. */
+fun typedUpTo(typed: String, most: Int): String = typed.take(most)
 
 /** Android's RefusalContent (Onboarding.kt): one title and body per refusal code of contract v1. */
 fun refusalWords(refusal: Refusal): Pair<String, String> = when (refusal) {
