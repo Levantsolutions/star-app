@@ -1473,7 +1473,9 @@ SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry
 
 SWIFT_ALLOWED_API = frozenset({
     # D-357: set-up, the recovery codes and the new password (I8b2b)
-    "CodesParts", "NSCoder", "OnboardingFrameKt", "PasswordParts", "SetupParts", "TwoStepParts", "UIView", "backStartsAgain", "busy", "codes", "codesKept", "codesParts", "groupedKey", "most", "offersSignIn", "override", "passwordParts", "rejected", "required", "setupCodeReady", "setupParts", "signInAgain", "trimmingCharacters", "twoStepParts", "typedUpTo", "whitespaces", "withinCap", "wrongCode",
+    "CodesParts", "NSCoder", "PasswordParts", "SetupParts", "UIView", "backStartsAgain", "codes", "codesKept", "codesParts", "groupedKey", "override", "passwordParts", "rejected", "required", "setupCodeReady", "setupParts", "signInAgain",
+    # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "OnboardingFrameKt", "TwoStepParts", "busy", "filledIn", "most", "offersSignIn", "twoStepParts", "typedUpTo", "withinCap", "wrongCode",
     # D-355: Sign in, drawn and inert (I8b2b)
     "SignInParts", "againNotice", "element", "errors", "signInParts",
     # D-354: the onboarding pages that send nothing (I8b2a)
@@ -1854,7 +1856,9 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
     # D-357: set-up, the recovery codes and the new password (I8b2b)
-    "StarCaptureProbe", "StarCaptureWatch", "StarNewPasswordPage", "StarRecoveryCodesPage", "StarSetUpTwoStepPage", "StarTwoStepPage", "StarWelcomeSignIn",
+    "StarCaptureProbe", "StarCaptureWatch", "StarNewPasswordPage", "StarRecoveryCodesPage", "StarSetUpTwoStepPage",
+    # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "StarTwoStepPage", "StarWelcomeSignIn",
     # D-355: Sign in, drawn and inert (I8b2b)
     "StarSignInPage",
     # D-354: the onboarding pages that send nothing (I8b2a)
@@ -1879,17 +1883,18 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
-    "StarWelcomeSignIn": frozenset({"body", "onSignIn", "shown",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
-    "StarTwoStepPage": frozenset({"body", "chosenTheme", "code", "lead", "parts", "recovery", "region", "scheme", "shown", "whenSent",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarSetUpTwoStepPage": frozenset({"body", "captured", "chosenTheme", "code", "lead", "parts", "region", "scheme", "shown", "whenKey", "whenSent",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarRecoveryCodesPage": frozenset({"body", "captured", "chosenTheme", "lead", "parts", "region", "scheme", "shown", "whenKept",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarNewPasswordPage": frozenset({"body", "chosenTheme", "lead", "parts", "region", "scheme", "secret", "shown", "whenSent",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarCaptureWatch": frozenset({"makeUIView", "tell", "updateUIView",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarCaptureProbe": frozenset({"didMoveToWindow", "look", "told", "watching",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
-    "StarSignInPage": frozenset({"whenSent",  # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarWelcomeSignIn": frozenset({"body", "onSignIn", "shown",}),  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "StarTwoStepPage": frozenset({"body", "chosenTheme", "code", "lead", "parts", "recovery", "region", "scheme", "shown", "whenSent",}),  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "StarSignInPage": frozenset({"whenSent",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
         "account", "body", "parts", "region", "secret", "shown",}),  # D-355: Sign in, drawn and inert (I8b2b)
     "StarWelcomePicture": frozenset({"across", "body",}),  # D-354: the onboarding pages that send nothing (I8b2a)
-    "StarOnboardingView": frozenset({"givenCapture", "onCodesKept", "onShowKey", "onSignIn", "onSubmitCode", "onSubmitPassword", "onSubmitSignIn", "onTurnOn", "watchedCapture",  # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarOnboardingView": frozenset({"givenCapture", "onCodesKept", "onShowKey", "onSubmitPassword", "onTurnOn", "watchedCapture",  # D-357: set-up, the recovery codes and the new password (I8b2b)
+        "onSignIn", "onSubmitCode", "onSubmitSignIn",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
         "body", "chosenTheme", "onBackToSignIn", "onBackToWelcome", "onDemo", "region", "say", "scheme", "shown", "shownPage",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarFormScreen": frozenset({"backWords", "body", "chosenTheme", "onBack", "region", "scheme", "title",}),  # D-354: the onboarding pages that send nothing (I8b2a)
     "StarBrandLockup": frozenset({"body", "chosenTheme", "region", "scheme",}),  # D-354: the onboarding pages that send nothing (I8b2a)
@@ -2067,7 +2072,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"newPasswordBody", "newPasswordLabel", "newPasswordSave", "newPasswordTitle", "passwordRejectedPersonal", "passwordRejectedWeak", "passwordRules", "recoveryCodesBody", "recoveryCodesKept", "recoveryCodesOnce", "recoveryCodesSignInAgain", "recoveryCodesTitle", "setupTwoStepBody", "setupTwoStepKeyHint", "setupTwoStepKeyLabel", "setupTwoStepNewKey", "setupTwoStepShowKey", "setupTwoStepTitle", "setupTwoStepTurnOn", "twoStepBody", "twoStepCodeLabel", "twoStepRecoveryLabel", "twoStepUseAuthenticator", "twoStepUseRecovery", "twoStepVerify",  # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarWordKey": frozenset({"newPasswordBody", "newPasswordLabel", "newPasswordSave", "newPasswordTitle", "passwordRejectedPersonal", "passwordRejectedWeak", "passwordRules", "recoveryCodesBody", "recoveryCodesKept", "recoveryCodesOnce", "recoveryCodesSignInAgain", "recoveryCodesTitle", "setupTwoStepBody", "setupTwoStepKeyHint", "setupTwoStepKeyLabel", "setupTwoStepNewKey", "setupTwoStepShowKey", "setupTwoStepTitle", "setupTwoStepTurnOn",  # D-357: set-up, the recovery codes and the new password (I8b2b)
+        "twoStepBody", "twoStepCodeLabel", "twoStepRecoveryLabel", "twoStepUseAuthenticator", "twoStepUseRecovery", "twoStepVerify",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
         "poweredBy", "signInAgainBody", "signInAgainTitle", "signInButton", "signInCheckDetails", "signInEmailLabel", "signInHidePassword", "signInPasswordLabel", "signInShowPassword", "signInTitle", "signInWrong",  # D-355: Sign in, drawn and inert (I8b2b)
         "refusalClosedBody", "refusalClosedTitle", "refusalPasswordBody", "refusalPasswordTitle", "refusalPlatformBody", "refusalPlatformTitle", "refusalStudentBody", "refusalStudentTitle", "refusalTwoStepBody", "refusalTwoStepTitle", "refusalUnknownBody", "refusalUnknownTitle", "startAgainWords", "twoStepEnded", "twoStepTitle", "updateRequiredBody", "updateRequiredTitle", "versionLine", "welcomeBody", "welcomeExploreDemo", "welcomeTitle",  # D-354: the onboarding pages that send nothing (I8b2a)
         "appearance", "appearancePreview", "appearancePreviewText", "appearanceTheme", "coloursDark", "coloursLight", "coloursMode", "coloursSystem", "displayDefault", "displayExtraLarge", "displayLarge", "displaySize", "displaySizeNote", "displaySmall", "moduleHomework", "themeClassic", "themeGraphite", "themeOcean", "themePlum",  # D-353: the Appearance sheet (I9c2b)
@@ -2095,7 +2101,9 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
 }
 SWIFT_APP_LOCALS = frozenset({
     # D-357: set-up, the recovery codes and the new password (I8b2b)
-    "broke", "captured", "changing", "coder", "coding", "entered", "fresh", "givenCapture", "keyed", "keying", "lead", "miss", "onCodesKept", "onShowKey", "onSignIn", "onSubmit", "onSubmitCode", "onSubmitPassword", "onSubmitSignIn", "onTurnOn", "ownPage", "told", "uiView", "watching", "whenChanged", "whenKept", "whenKey", "whenSent", "word",
+    "broke", "captured", "changing", "coder", "fresh", "givenCapture", "keyed", "keying", "onCodesKept", "onShowKey", "onSubmitPassword", "onTurnOn", "ownPage", "told", "uiView", "watching", "whenChanged", "whenKept", "whenKey", "whenSent",
+    # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
+    "coding", "entered", "lead", "miss", "onSignIn", "onSubmit", "onSubmitCode", "onSubmitSignIn", "word",
     # D-355: Sign in, drawn and inert (I8b2b)
     "hideSaying", "ready", "showSaying", "signing", "topNotice",
     # D-354: the onboarding pages that send nothing (I8b2a)

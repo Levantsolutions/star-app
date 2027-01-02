@@ -193,4 +193,13 @@ class OnboardingFrameTest {
         assertFalse(setupCodeReady("12345a"))
         assertFalse(setupCodeReady(""))
     }
+
+    @Test
+    fun aFieldOfBlanksIsNotFilledIn() {
+        for (blank in listOf("", " ", "\n", "\t", " \n\t ", "\u00A0", "\u2003")) {
+            assertFalse(filledIn(blank), blank)
+        }
+        assertTrue(filledIn(" a "))
+        assertTrue(filledIn("\na"))
+    }
 }

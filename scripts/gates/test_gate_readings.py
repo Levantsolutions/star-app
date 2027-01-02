@@ -8544,8 +8544,11 @@ class D355SignInTest(unittest.TestCase):
                                   "sends the capped email and password"),
             "a larger cap": ("typedUpTo(typed: word, most: 256)", "typedUpTo(typed: word, most: 4096)",
                              "sends the capped email and password"),
-            "always ready": ("ready: !given.busy && !entered", "ready: true || !given.busy && !entered",
+            "always ready": ("ready: !given.busy && OnboardingFrameKt", "ready: true || !given.busy && OnboardingFrameKt",
                              "sends the capped email and password"),
+            # R2's L1 on #297: a blank check that lets a line break through
+            "spaces only": ("OnboardingFrameKt.filledIn(typed: entered)", "!entered.trimmingCharacters(in: .whitespaces).isEmpty",
+                            "sends the capped email and password"),
             "no email cap": ("&& OnboardingFrameKt.withinCap(typed: entered, most: 254)", "", "sends the capped email and password"),
             "a wider password cap": ("withinCap(typed: word, most: 256)", "withinCap(typed: word, most: 257)",
                                      "sends the capped email and password"),
@@ -8731,6 +8734,8 @@ class D356WiringTest(unittest.TestCase):
                  "keeps nothing it is typed"),
                 ("typedUpTo(typed: digits, most: 64)", "typedUpTo(typed: digits, most: 640)", "sends the capped code"),
                 ("&& OnboardingFrameKt.withinCap(typed: digits, most: 64)", "", "sends the capped code"),
+                ("OnboardingFrameKt.filledIn(typed: digits)", "!digits.trimmingCharacters(in: .whitespaces).isEmpty",
+                 "sends the capped code"),
                 ("withinCap(typed: digits, most: 64)", "withinCap(typed: digits, most: 65)", "sends the capped code"),
                 ("whenSent(OnboardingFrameKt.typedUpTo(typed: digits, most: 64))", "whenSent(digits)", "sends the capped code"),
                 ("    var body: some View {\n", "    var body: some View {\n        let _ = { whenSent(\"1\") }\n",
@@ -8906,6 +8911,16 @@ class D357AccountSetupTest(unittest.TestCase):
                          ("isUserInteractionEnabled = false", "isUserInteractionEnabled = true"),
                          ("queue: OperationQueue.main", "queue: nil")):
             with self.subTest(new=new):
+                self.assertIn("must hold, as pinned, the whole capture reader", self.cover(self.planted(files, self.CAPTURE, old, new)))
+        # the liaison's condition: no observer outlives the probe: removed in deinit, and both closures hold it weakly
+        flat = " ".join(files[self.CAPTURE].split())
+        self.assertIn("deinit { if let watching { NotificationCenter.default.removeObserver(watching) } }", flat)
+        self.assertEqual(2, flat.count("[weak self]"))
+        self.assertNotIn("probe.look()", flat)
+        for old, new in (("NotificationCenter.default.removeObserver(watching)", "_ = watching"),
+                         ("queue: OperationQueue.main) { [weak self] _ in", "queue: OperationQueue.main) { _ in"),
+                         ("{ [weak self] (_: StarCaptureProbe, _: UITraitCollection) in", "{ (_: StarCaptureProbe, _: UITraitCollection) in")):
+            with self.subTest(leak=new):
                 self.assertIn("must hold, as pinned, the whole capture reader", self.cover(self.planted(files, self.CAPTURE, old, new)))
         # its names stay in its file, and the watch is read by the onboarding pages alone
         planted = dict(files)

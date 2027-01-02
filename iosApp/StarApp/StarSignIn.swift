@@ -39,7 +39,7 @@ struct StarSignInPage: View {
                 StarNotice(words: StarOnboardingView.say(item.element, words, region), tone: StarTone.error)
             }
             StarPrimaryButton(saying: StarWords.phrase(StarWordKey.signInButton, shown: words), amber: false,
-                              ready: !given.busy && !entered.trimmingCharacters(in: .whitespaces).isEmpty && !word.isEmpty
+                              ready: !given.busy && OnboardingFrameKt.filledIn(typed: entered) && !word.isEmpty
                                   && OnboardingFrameKt.withinCap(typed: entered, most: 254)
                                   && OnboardingFrameKt.withinCap(typed: word, most: 256)) {
                 whenSent(OnboardingFrameKt.typedUpTo(typed: entered, most: 254), OnboardingFrameKt.typedUpTo(typed: word, most: 256))

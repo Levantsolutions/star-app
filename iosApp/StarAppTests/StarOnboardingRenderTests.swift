@@ -117,6 +117,15 @@ final class StarOnboardingRenderTests: XCTestCase {
         try draw("two_step_wrong", try frame(ScreenTwoStep(attemptsLeft: 2, wrong: true, busy: false, problem: ApiErrorOffline.shared)))
     }
 
+    /// R2's L1 on #297: a line break, a tab or a space alone leaves Sign in and Continue not ready, through the bridge's
+    /// filledIn (Android's isNotBlank), the check both ready lines use.
+    func testBlanksAloneAreNotFilledIn() {
+        for blank in ["", " ", "\n", "\t", " \n\t ", "\u{00A0}"] {
+            XCTAssertFalse(OnboardingFrameKt.filledIn(typed: blank), blank.debugDescription)
+        }
+        XCTAssertTrue(OnboardingFrameKt.filledIn(typed: "\na"))
+    }
+
     /// D-356: each cap holds at its length and refuses one more, counted as Android counts (UTF-16), not as Swift's
     /// characters, so an emoji is two.
     func testTheCapsAreTheCoresCount() {
@@ -137,6 +146,16 @@ final class StarOnboardingRenderTests: XCTestCase {
         XCTAssertFalse(said.isEmpty)
         XCTAssertTrue(said.contains("2") || arabic, said)  // Arabic's dual form names no digit
         XCTAssertFalse(said.contains("\u{0662}"), said)
+    }
+
+    /// D-357 (the liaison's ruling): set-up's code follows Android's field: digits alone, six to eight, cut at eight.
+    func testTheSetUpCodeIsAndroids() {
+        XCTAssertFalse(OnboardingFrameKt.setupCodeReady(typed: "12345"))
+        XCTAssertTrue(OnboardingFrameKt.setupCodeReady(typed: "123456"))
+        XCTAssertTrue(OnboardingFrameKt.setupCodeReady(typed: "12345678"))
+        XCTAssertFalse(OnboardingFrameKt.setupCodeReady(typed: "123456789"))
+        XCTAssertFalse(OnboardingFrameKt.setupCodeReady(typed: "12345a"))
+        XCTAssertEqual("12345678", OnboardingFrameKt.typedUpTo(typed: "123456789", most: 8))
     }
 
     /// D-357: placeholders only, made up for the pictures: never a real key or real codes.
