@@ -7487,6 +7487,7 @@ class D336IosRecordTest(unittest.TestCase):
         masvs = manifest_gate._ios_record_section(self.docs()[self.MASVS], "iOS (M8)")
         self.assertEqual(24, len([r for r in masvs.splitlines() if r.startswith("| MASVS-")]))
         self.assertIn("53173348785", masvs)  # the run of record is named
+        self.assertIn("53279152110", masvs)  # D-358: I8b's run of record is named too
 
     def test_a_row_that_cites_no_decision_or_an_unknown_one_is_found(self):
         for name, old, new, rule in (
@@ -7683,6 +7684,51 @@ class D339RequestHoldTest(unittest.TestCase):
         for name in ("theSwitchIsOffAndTheAppsTransportIsTheHeldOne", "theHeldTransportSendsNothingAndAnswersNoNetwork",
                      "aSignInOverTheGraphsOwnDefaultIsRefusedAsOffline", "aFakeTransportStillReachesTheGraphThroughItsParameter"):
             self.assertIn(f"fun {name}()", tests)
+
+
+class D402LockActiveTest(unittest.TestCase):
+    """D-402: Android's lock flag, read without the layer's lock, is kept only through the generation compare. Each plant
+    is a mutant the liaison asked for (the flag cached without the compare) or one of its neighbours."""
+
+    NAME = manifest_gate.ANDROID_LOCK_LAYER_FILE
+    RULE = "the lock flag is kept only through the generation compare"
+
+    def text(self):
+        return common.read_text(common.ROOT / self.NAME)
+
+    def problems(self, text):
+        return "\n".join(manifest_gate.android_lock_active_problems({self.NAME: text}))
+
+    def test_the_real_file_passes(self):
+        self.assertEqual("", self.problems(self.text()))
+
+    def test_each_mutant_is_found(self):
+        for plant in (
+                # the liaison's mutant: cached without the compare
+                ("        if (activeKnown.compareAndSet(seen, Known(seen.generation, stored))) return stored\n"
+                 "        return activeKnown.get().active ?: stored\n",
+                 "        activeKnown.set(Known(seen.generation, stored))\n        return stored\n"),
+                # the raced read's own answer in place of the newer one
+                ("        return activeKnown.get().active ?: stored\n", "        return stored\n"),
+                # a turn-on or turn-off that does not move the generation
+                ("Known(it.generation + 1, active)", "Known(it.generation, active)"),
+                # the flag set before the write landed, or not at all
+                ("        knownNow(true)\n        replaceKey(key)\n", "        replaceKey(key)\n"),
+                ("        val key = ByteArray(KEY_BYTES).also(random::nextBytes)\n",
+                 "        val key = ByteArray(KEY_BYTES).also(random::nextBytes)\n        knownNow(true)\n"),
+                ("        entries.delete(WRAPPED)\n        knownNow(false)\n", "        knownNow(false)\n        entries.delete(WRAPPED)\n"),
+                # the turn-on's flag moved ahead of its write, the count kept
+                ("        var stored = false\n", "        knownNow(true)\n        var stored = false\n", "        knownNow(true)\n        replaceKey(key)\n",
+                 "        replaceKey(key)\n"),
+                # another writer of the flag
+                ("    fun supported(): Boolean = keys.supported()\n",
+                 "    fun supported(): Boolean = keys.supported()\n    fun forgetKnown() = activeKnown.set(Known(0, null))\n")):
+            with self.subTest(plant=plant[0]):
+                text = self.text()
+                for one, other in zip(plant[::2], plant[1::2]):
+                    self.assertEqual(1, text.count(one), one)
+                    text = text.replace(one, other)
+                self.assertIn(self.RULE, self.problems(text))
 
 
 class D400SessionLockTest(unittest.TestCase):

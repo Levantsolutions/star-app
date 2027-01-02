@@ -6,6 +6,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The Keystore key the app lock is bound to (MASVS-GAP-7, D-142). [AndroidLockKeys] is the real one; tests give a fake
@@ -55,11 +56,30 @@ interface LockEntries {
  */
 class LockLayer(private val keys: LockKeys, private val entries: LockEntries, private val random: SecureRandom = SecureRandom()) {
     @Volatile private var dataKey: ByteArray? = null
-    /** Whether a wrapped data key is stored, read once and then kept, so the main thread's lock check reads no file. */
-    @Volatile private var activeKnown: Boolean? = null
+    /**
+     * Whether a wrapped data key is stored, read once and then kept, so the main thread's lock check reads no file; with
+     * the generation every turn-on and turn-off moves (D-402), so a first read that raced one is never kept.
+     */
+    private val activeKnown = AtomicReference(Known(0, null))
 
-    /** True while values are sealed: a wrapped data key is stored. */
-    fun active(): Boolean = activeKnown ?: (entries.read(WRAPPED) != null).also { activeKnown = it }
+    /** What [active] knows, and the turn-ons and turn-offs so far. */
+    private data class Known(val generation: Int, val active: Boolean?)
+
+    /**
+     * True while values are sealed: a wrapped data key is stored. Read without the layer's lock (the main thread at a
+     * lock, D-402): the read is kept only when no turn-on or turn-off came between the snapshot and the keeping; else
+     * the newer answer stands.
+     */
+    fun active(): Boolean {
+        val seen = activeKnown.get()
+        seen.active?.let { return it }
+        val stored = entries.read(WRAPPED) != null
+        if (activeKnown.compareAndSet(seen, Known(seen.generation, stored))) return stored
+        return activeKnown.get().active ?: stored
+    }
+
+    /** Moves the generation and sets what is known, under the layer's lock (turnOn, turnOff). */
+    private fun knownNow(active: Boolean) = activeKnown.updateAndGet { Known(it.generation + 1, active) }
 
     /** True while the data key is in memory (the app is unlocked). */
     fun isOpen(): Boolean = dataKey != null
@@ -86,7 +106,7 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         } finally {
             if (!stored) key.fill(0)
         }
-        activeKnown = true
+        knownNow(true)
         replaceKey(key)
         return true
     }
@@ -96,7 +116,7 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     fun turnOff() {
         close()
         entries.delete(WRAPPED)
-        activeKnown = false
+        knownNow(false)
         keys.delete()
     }
 
