@@ -37,6 +37,27 @@ class D373WeekNamesTest(unittest.TestCase):
                     self.assertTrue(found)
                     self.assertTrue(all(f.startswith(f"{where}:3:") and "outside the week seam" in f for f in found), found)
 
+    def test_a_name_after_a_word_character_is_another_name(self):
+        # R1's L1 on #300: the lookbehind is pinned; a name joined to a word character or `$` is another identifier
+        for text in ("val xNSCalendar = 1\n", "val a = $currentLocale\n", "val b = my_firstWeekday\n", "val c = 1\n"):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.week_name_problems("shared/src/iosMain/kotlin/X.kt", code(text), True))
+        found = privacy_gate.week_name_problems("shared/src/iosMain/kotlin/X.kt", code("val x = (NSCalendar)\nval y = .firstWeekday\n"), True)
+        self.assertEqual(2, len(found), found)
+
+    def test_every_plant_is_reported_not_only_the_first(self):
+        # R1's L1 on #300: each use outside the home is its own finding, at its own line
+        text = "package p\n\nval a = NSCalendar\nval b = 1\nval c = NSLocale.currentLocale\nval d = cal.firstWeekday\n"
+        found = privacy_gate.week_name_problems("shared/src/commonMain/kotlin/X.kt", code(text), True)
+        self.assertEqual(4, len(found), found)
+        self.assertEqual([3, 5, 5, 6], [int(f.split(":")[1]) for f in found])
+        self.assertEqual(["NSCalendar", "NSLocale", "currentLocale", "firstWeekday"], [f.split("(")[1].split(")")[0] for f in found])
+
+    def test_the_homes_own_imports_are_exactly_the_four(self):
+        # R1's L1 on #300: the per-file list holds the seam's four imports and nothing more
+        self.assertEqual(frozenset({"Foundation.NSCalendar", "Foundation.NSCalendarIdentifierGregorian", "Foundation.NSLocale",
+                                    "Foundation.currentLocale"}), privacy_gate.IOS_PLATFORM_FILE_NAMES[HOME])
+
     def test_a_comment_or_a_longer_name_passes_and_a_test_is_not_asked(self):
         for text in ("// NSCalendar and firstWeekday are SchoolWeek.ios.kt's\nval weekStart = 1\n",
                      "/* currentLocale */ val myFirstWeekdayCount = 1\nval calendarIdentifiers = 2\n"):
