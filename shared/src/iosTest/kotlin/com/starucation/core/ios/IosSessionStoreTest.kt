@@ -1,13 +1,19 @@
 package com.starucation.core.ios
 
+import com.starucation.core.api.ContractV1
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
+import com.starucation.core.net.HttpRequest
+import com.starucation.core.net.HttpResponse
+import com.starucation.core.net.HttpTransport
+import com.starucation.core.net.NetworkUnavailable
 import com.starucation.core.session.Refusals
 import com.starucation.core.session.SchoolSession
 import com.starucation.core.session.SessionLock
 import com.starucation.core.session.parseSavedSession
 import com.starucation.core.state.MINIMAL_DEMO
 import com.starucation.core.state.RoutedTransport
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -30,7 +36,7 @@ class IosSessionStoreTest {
     private fun run(text: SessionText = SessionText.Clear, files: EncryptedEntries? = null) =
         IosSessionRun(stores::store, files, text = text)
 
-    private fun graph(run: IosSessionRun, transport: RoutedTransport = RoutedTransport()) =
+    private fun graph(run: IosSessionRun, transport: HttpTransport = RoutedTransport()) =
         IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0", transport = { transport }, sessions = run)
 
     /** Seals by marking the text, as I5f2b's will, and opens only while [open]. */
@@ -207,11 +213,19 @@ class IosSessionStoreTest {
     @Test
     fun signOutKeepsThePendingTokenWipesAndSendsNothing() {
         val a = demoSession("a")
-        val transport = RoutedTransport()
+        // The app's own transport, recorded (the #296 race, D-400): the checks follow the platform's part settling
+        val transport = AppTransportRecord()
         val files = RecordingEntries()
         val g = graph(run(files = files), transport)
         g.saveSession(a)
         g.signOut(a)
+        runBlocking { g.awaitSignOutsSettled() }
+        // A guardian's: the device's unregistering (a DELETE, tried again twice when offline: MobileApi's maxRetries),
+        // then the sessions' end (a POST, never repeated)
+        val device = ContractV1.DEVICE_DELETE.path
+        val end = ContractV1.SIGN_OUT.path
+        assertEquals(listOf(device, device, device, end), transport.attempts.map { it.first.substringAfter(ApiHost.production.origin) })
+        assertTrue(transport.attempts.all { it.second is NetworkUnavailable }, "each refused by the held switch (D-339)")
         assertNull(session.kept["sessions"])
         assertEquals(1, files.clears, "the offline copy goes with the account")
         assertEquals(listOf(a.token), run().store.pendingTokens(), "kept for the platform's part (D-030)")
@@ -243,6 +257,7 @@ class IosSessionStoreTest {
         first.saveSession(a)
         assertEquals(a, second.savedSession())
         second.signOut(a)
+        runBlocking { second.awaitSignOutsSettled() }
         assertNull(first.savedSession())
         first.saveSession(a)
         assertNull(session.kept["sessions"], "one generation: the other window's sign-out ends this window's saves")
@@ -279,5 +294,21 @@ class IosSessionStoreTest {
         g.saveSession(demoSession("a"))
         assertNull(g.savedSession())
         assertNotNull(g.secureStore("session"))
+    }
+}
+
+/**
+ * The app's own transport, StarCoreBridge.transport() (HeldTransport while IOS_REQUESTS_ALLOWED is false, D-339),
+ * recorded: every attempt with what it threw, and in [sent] only a request an answer came back for, so a request sent.
+ */
+private class AppTransportRecord : HttpTransport {
+    private val app = StarCoreBridge.transport()
+    val attempts = mutableListOf<Pair<String, Throwable?>>()
+    val sent = mutableListOf<String>()
+
+    override suspend fun execute(request: HttpRequest): HttpResponse {
+        val answer = runCatching { app.execute(request) }
+        attempts += request.url to answer.exceptionOrNull()
+        return answer.getOrThrow().also { sent += request.url }
     }
 }
