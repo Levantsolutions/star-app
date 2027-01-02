@@ -16,7 +16,7 @@ import com.starucation.core.platform.SchoolClock
  * The month bar (Android's MonthBar, Calendar.kt:134-150): the month's name and year for `calendar_month`, and whether
  * the arrows move, at most twelve months either side of the school's current month, as the platform serves.
  */
-class CalendarMonthBar(val monthWords: Words, val canGoBack: Boolean, val canGoOn: Boolean)
+class CalendarMonthBar(val monthNameWords: Words, val canGoBack: Boolean, val canGoOn: Boolean)
 
 /** A chip of the child filter (Android's ChildFilter): a child's name isolated, or every child when [childId] is null. */
 class CalendarChildChip(val childId: String?, val nameText: String?, val isPicked: Boolean)
@@ -34,7 +34,7 @@ class CalendarCollector(val nameText: String, val relationText: String?)
 class CalendarCardTail(val noteText: String?, val whoseText: String?, val collector: CalendarCollector?)
 
 /** A part of a card's line: words, and whether they read left to right as a whole (Android's leftToRight). */
-class CalendarPart(val words: Words, val leftToRight: Boolean)
+class CalendarPart(val partWords: Words, val leftToRight: Boolean)
 
 /**
  * One card of the agenda (Android's ItemCard, Calendar.kt:174-290): its kind's words, its title (the school's or the
@@ -131,7 +131,7 @@ fun calendarFrame(family: FamilyState, view: CalendarView): CalendarFrame {
         trouble = (load as? Load.Failed)?.error?.let { LoadTrouble(familyProblemWords(it), isRefusal(it), isRetryable(it)) },
         keptReading = keptReadingOf(load, view.months, view.zone),
         monthBar = CalendarMonthBar(
-            monthWords = Words("calendar_month", listOf(view.months.short[shown.month - 1], shown.year.toString())),
+            monthNameWords = Words("calendar_month", listOf(view.months.short[shown.month - 1], shown.year.toString())),
             canGoBack = current.monthsUntil(shown) > -MonthId.MONTHS,
             canGoOn = current.monthsUntil(shown) < MonthId.MONTHS,
         ),

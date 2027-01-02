@@ -195,6 +195,10 @@ enum StarShellNames {
         if module == Module.timetable {
             return StarWords.phrase(StarWordKey.moduleTimetable, shown: words)
         }
+        // D-374: the calendar, in the bar of a guardian, staff, a principal, a vice-principal and the board
+        if module == Module.calendar {
+            return StarWords.phrase(StarWordKey.moduleCalendar, shown: words)
+        }
         return ""
     }
 }

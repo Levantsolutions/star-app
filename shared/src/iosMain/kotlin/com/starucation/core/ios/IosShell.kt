@@ -61,6 +61,12 @@ class IosShell internal constructor(source: SchoolDataSource, private val role: 
     /** Guardians and students see the family face (Android's `usesFamilyFace`): bigger rows, friendlier type. */
     val familyFace: Boolean get() = role.usesFamilyFace
 
+    /**
+     * Whether the calendar shows the family's months (Android's Shell.kt:379-386): a guardian's alone; every other role
+     * sees the screen that says it is still to come (ModulePendingScreen), as Android's does (I10c, D-374).
+     */
+    val showsFamilyCalendar: Boolean get() = role == Role.GUARDIAN
+
     /** Today from the shell's state now, with the month names and date pattern of the shown language. */
     fun today(months: List<String>, datePattern: String): TodayFrame =
         todayFrame(model.state.value, role, model.hourOfDay(), monthNamesOf(months, datePattern), BUILT)
