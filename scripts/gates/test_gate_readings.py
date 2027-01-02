@@ -7448,6 +7448,7 @@ class D336IosRecordTest(unittest.TestCase):
         masvs = manifest_gate._ios_record_section(self.docs()[self.MASVS], "iOS (M8)")
         self.assertEqual(24, len([r for r in masvs.splitlines() if r.startswith("| MASVS-")]))
         self.assertIn("53173348785", masvs)  # the run of record is named
+        self.assertIn("53279152110", masvs)  # D-358: I8b's run of record is named too
 
     def test_a_row_that_cites_no_decision_or_an_unknown_one_is_found(self):
         for name, old, new, rule in (

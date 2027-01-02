@@ -362,3 +362,20 @@ checked only here.
 Phone: an iPhone with a passcode, and Face ID or Touch ID set up. On the iOS 18.5 simulator the system logs
 `SecKeyCreateRandomKey failed ... -25293` and the Enclave provider takes its "not made" branch (runs 53133693135 and
 53144729142). Run 7.6's test on the phone and report the branch it takes; a "made" branch here settles D-333's record.
+
+### 7.10 The set-up key and the recovery codes hide during a recording or mirroring (D-357, Unverified)
+Phones: an iPhone on iOS 17 or later and one on iOS 16, each with a build in which the owner has turned requests on
+(D-339), since the set-up and recovery-code pages are reached only through a real sign-in; a test account the owner
+chooses, with two-step sign-in not yet on. On each phone: sign in, open set-up and show the key, then start a screen
+recording from Control Centre, and separately mirror to a screen (AirPlay) or share the screen in a call. Expected:
+while any of these runs, the key and later the codes are a blank space, with nothing for VoiceOver to read, and they
+return when it stops; the recording holds no key and no code. The XCTest `testTheKeyAndCodesHideWhileCaptured` draws
+both states on the simulator from a given value; the system's own capture state, on iOS 17's trait and iOS 16's
+notification, is checked only here. Use made-up account data; never a pupil's.
+
+### 7.11 Nothing is sent from a device build while requests are held (D-339, Unverified)
+Phone: an iPhone with the app built as the owner asks, watched by a network view (Xcode's network instrument, or a
+proxy the owner chooses). Open the app, tap through Welcome and the demo, and leave and return to it. Expected: Welcome
+offers no Sign in, and the app makes no request at any point, because `IOS_REQUESTS_ALLOWED` is false. The test
+`theHeldTransportSendsNothingAndAnswersNoNetwork` holds the transport on the simulator; the absence of a request on a
+real network is checked only here.
