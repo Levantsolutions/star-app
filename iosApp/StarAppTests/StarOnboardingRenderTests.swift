@@ -163,8 +163,8 @@ final class StarOnboardingRenderTests: XCTestCase {
     }
 
     /// D-357: while captured, the key and the codes are not drawn: the captured picture differs from the shown one in the
-    /// secret's band, and VoiceOver finds none of the secret's text.
-    func testTheSecretsHideWhileCaptured() throws {
+    /// key's band, and VoiceOver finds none of the hidden text.
+    func testTheKeyAndCodesHideWhileCaptured() throws {
         let keyed = try frame(ScreenSetUpTwoStep(key: madeUpKey, wrong: false, attemptsLeft: 3, busy: false, problem: nil))
         let open = try StarScreenPicture.draw(page(keyed), width: 390, height: 844, isDark: false)
         let hidden = try StarScreenPicture.draw(page(keyed, captured: true), width: 390, height: 844, isDark: false)

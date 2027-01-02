@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The recovery codes, shown once (D-357; Android's RecoveryCodesContent, AccountSetup.kt): the body, the codes, the
 /// once-only warning, "sign in again" when sign-in starts again after, and "I have kept them", which only moves on and
-/// sends nothing. The codes are secrets: plain text, never selectable, with no copy or share, hidden while the screen is
+/// sends nothing. The codes are private: plain text, never selectable, with no copy or share, hidden while the screen is
 /// captured and then not read by VoiceOver; the cover hides them in the switcher (D-327).
 struct StarRecoveryCodesPage: View {
     let parts: CodesParts

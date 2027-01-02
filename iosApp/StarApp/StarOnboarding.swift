@@ -118,7 +118,7 @@ struct StarOnboardingView: View {
                                  backSaying: StarWords.phrase(StarWordKey.cdBack, shown: words),
                                  whenBack: onboard.backToWelcome ? onBackToWelcome
                                      : (onboard.backStartsAgain ? onBackToSignIn : nil)))
-        // D-357: the capture watch, behind the two pages that hold secrets
+        // D-357: the capture watch, behind the two pages that show a key or codes
         .background(StarCaptureWatch { now in
             watchedCapture = now
         })
