@@ -16,7 +16,8 @@ expect fun schoolWeekStart(tag: String?): Int
  */
 fun weekTagUsable(tag: String?): Boolean {
     if (tag == null) return false
-    if (tag.lowercase() in IRREGULAR_WITH_LANGUAGE) return true
+    // ASCII only, as java.util.Locale matches these tags: Kotlin's lowercase() would make the Kelvin sign a `k`.
+    if (tag.map { if (it in 'A'..'Z') it + ('a' - 'A') else it }.joinToString("") in IRREGULAR_WITH_LANGUAGE) return true
     val first = tag.substringBefore('-')
     return first.length in 2..8 && first.all { it in 'a'..'z' || it in 'A'..'Z' } && first != "und"
 }

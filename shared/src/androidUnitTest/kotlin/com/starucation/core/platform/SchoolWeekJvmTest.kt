@@ -21,10 +21,10 @@ class SchoolWeekJvmTest {
     @Test
     fun theUsableRuleIsForLanguageTagsOverManyTags() {
         val random = Random(2027)
-        val letters = "abcdeiuxzAEIUXZ-_0129 é"
+        val letters = "abcdeiuxzAEIUXZ-_0129 é\u212A\u0130\u0131"
         val tags = List(100_000) { String(CharArray(random.nextInt(12)) { letters[random.nextInt(letters.length)] }) } +
             listOf("i-ami", "i-bnn", "i-default", "i-enochian", "i-hak", "i-klingon", "i-lux", "i-mingo", "i-navajo",
-                "i-pwn", "i-tao", "i-tay", "i-tsu", "und", "UND", "und-US", "root")
+                "i-pwn", "i-tao", "i-tay", "i-tsu", "und", "UND", "und-US", "root", "i-\u212Alingon", "\u0130-default", "en\u0131")
         for (tag in tags) {
             assertEquals(Locale.forLanguageTag(tag).language.isNotEmpty(), weekTagUsable(tag), "[$tag]")
         }

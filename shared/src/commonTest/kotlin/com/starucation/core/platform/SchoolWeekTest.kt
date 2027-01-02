@@ -40,7 +40,8 @@ class SchoolWeekTest {
             assertTrue(weekTagUsable(tag), "[$tag] gives a language")
         }
         assertFalse(weekTagUsable(null))
-        for (tag in listOf("a", "e1", "i", "i-", "i-foo", "ée", "12-en")) {
+        // the reviewer's L1 on I10b: an irregular tag is matched in ASCII only, so the Kelvin sign is no `k`
+        for (tag in listOf("a", "e1", "i", "i-", "i-foo", "ée", "12-en", "i-\u212Alingon", "I-\u212ALINGON")) {
             assertFalse(weekTagUsable(tag), "[$tag] gives no language")
         }
     }

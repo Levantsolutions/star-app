@@ -21,6 +21,7 @@ class D373WeekNamesTest(unittest.TestCase):
         text = code(self.home_text())
         self.assertEqual(12, len(privacy_gate.WEEK_NAMES.findall(text)))
         self.assertEqual({HOME: 12}, privacy_gate.WEEK_NAMES_HOMES)
+        self.assertEqual(tuple(sorted(m.group(0) for m in privacy_gate.WEEK_NAMES.finditer(text))), privacy_gate.WEEK_NAMES_IN_HOME)
         self.assertEqual([], privacy_gate.week_name_problems(HOME, text, True))
 
     def test_a_week_name_anywhere_else_fails(self):
@@ -54,6 +55,16 @@ class D373WeekNamesTest(unittest.TestCase):
         self.assertNotEqual(text, fewer)
         self.assertEqual([f"{HOME}: Foundation's calendar and locale names are missing or moved (10 of 12); the week "
                           f"seam reads them here alone (D-373)"], privacy_gate.week_name_problems(HOME, code(fewer), True))
+
+    def test_a_name_swapped_in_the_home_at_the_same_count_fails(self):
+        # the reviewer's L3 on I10b: the count alone would pass a swap
+        text = self.home_text()
+        swapped = text.replace("calendar.firstWeekday.toInt()", "calendar.NSLocaleCountryCode.toInt()")
+        self.assertNotEqual(text, swapped)
+        found = privacy_gate.week_name_problems(HOME, code(swapped), True)
+        self.assertEqual(1, len(found), found)
+        self.assertIn("are not the week seam's", found[0])
+        self.assertIn("NSLocaleCountryCode", found[0])
 
     def test_the_imports_pass_in_the_home_alone(self):
         imports = "import platform.Foundation.NSCalendar\nimport platform.Foundation.NSLocale\nimport platform.Foundation.currentLocale\n"

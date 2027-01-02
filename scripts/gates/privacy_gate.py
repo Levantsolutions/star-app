@@ -2949,7 +2949,11 @@ def named_zone_problems(r: str, plain: str, shipped: bool) -> list:
 # comments out and strings kept, so a string that names one fails closed).
 WEEK_NAMES = re.compile(r"(?<![\w$])(?:NSCalendar\w*|NSLocale\w*|currentLocale|autoupdatingCurrentLocale|systemLocale|"
                         r"firstWeekday|localeIdentifier|localeWithLocaleIdentifier|calendarIdentifier)(?![\w$])")
-WEEK_NAMES_HOMES = {IOS_WEEK_FILE: 12}
+# The names themselves, not only their count (the reviewer's L3 on I10b): a swapped name at the same count fails.
+WEEK_NAMES_IN_HOME = ("NSCalendar", "NSCalendar", "NSCalendarIdentifierGregorian", "NSCalendarIdentifierGregorian",
+                      "NSLocale", "NSLocale", "NSLocale", "calendarIdentifier", "currentLocale", "currentLocale",
+                      "firstWeekday", "localeIdentifier")
+WEEK_NAMES_HOMES = {IOS_WEEK_FILE: len(WEEK_NAMES_IN_HOME)}
 
 
 def week_name_problems(r: str, code: str, shipped: bool) -> list:
@@ -2959,6 +2963,12 @@ def week_name_problems(r: str, code: str, shipped: bool) -> list:
         return []
     found = list(WEEK_NAMES.finditer(code))
     allowed = WEEK_NAMES_HOMES.get(r, 0)
+    if len(found) == allowed and r in WEEK_NAMES_HOMES:
+        named = tuple(sorted(m.group(0) for m in found))
+        if named == WEEK_NAMES_IN_HOME:
+            return []
+        return [f"{r}: Foundation's calendar and locale names here are not the week seam's ({', '.join(named)}; "
+                f"pinned: {', '.join(WEEK_NAMES_IN_HOME)}); an edit to the seam renews the pin (D-373)"]
     if len(found) == allowed:
         return []
     if len(found) < allowed:
