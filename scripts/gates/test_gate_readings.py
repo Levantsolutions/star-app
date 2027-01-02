@@ -7695,6 +7695,40 @@ class D338SessionStoreTest(unittest.TestCase):
                      "private val sessions: IosSessionRun = IosSessions.runFor { IosSecureStore.KeepsNothing },",
                      "the graph's session is its run's")
 
+    def test_the_seams_entries_and_main_thread_refusals_are_pinned(self):
+        # R3's L1 on #296: its three survivors, a doubled pin and a pin moved into a comment
+        rule = "the seam keeps its own store's listed entries alone, and refuses the main thread"
+        guard = "        guard !Thread.isMainThread, let listed = StarStoreEntry(rawValue: entry) else {\n"
+        for old, new in (("        default:\n            return []\n", "        default:\n            return StarStoreEntry.allCases\n"),
+                         (guard, "        guard let listed = StarStoreEntry(rawValue: entry) else {\n"),
+                         ("return StarSecureStore(store: kind).clear()", "return StarSecureStore(store: StarStoreName.lock).clear()"),
+                         ("            return [StarStoreEntry.pendingSignOut]\n",
+                          "            return [StarStoreEntry.pendingSignOut, StarStoreEntry.owner]\n"),
+                         ("        guard let kind, !Thread.isMainThread else {\n", "        guard let kind else {\n"),
+                         (guard, "        // " + guard.strip() + "\n        guard let listed = StarStoreEntry(rawValue: entry) else {\n")):
+            self.planted(self.SWIFT, old, new, rule)
+        files = self.files()
+        text = files[self.SWIFT]
+        known = text[text.index("    private func known("):text.index("    func read(entry:")]
+        files[self.SWIFT] = text.replace(known, known + known.replace("known(", "knownAgain("), 1)
+        self.assertIn(rule, self.found(files), "a doubled pin")
+        files = self.files()
+        text = files[self.SWIFT]
+        clear = text[text.index("    func clear() -> Bool {"):text.rindex("}")]
+        files[self.SWIFT] = text.replace(clear, clear + "\n" + clear, 1)
+        self.assertIn(rule, self.found(files), "the clear pin doubled")
+        files = self.files()
+        text = files[self.SWIFT]
+        entries = text[text.index("    static func entries("):text.index("    /// The store for one name")]
+        files[self.SWIFT] = text.replace(entries, entries + entries, 1)
+        self.assertIn(rule, self.found(files), "the entries pin doubled")
+        for old, new in (("        allowed = StarSessionEntries.entries(named)\n",
+                          "        allowed = StarSessionEntries.entries(named)\n        _ = StarSecureStore(store: StarStoreName.lock).clear()\n"),
+                         ("        return StarSecureStore(store: kind).delete(listed)", "        return StarSecureStore(store: StarStoreName.lock).delete(listed)"),
+                         ("        allowed = StarSessionEntries.entries(named)\n",
+                          "        allowed = StarSessionEntries.entries(named) + StarStoreEntry.allCases\n")):
+            self.planted(self.SWIFT, old, new, rule)
+
     def test_the_swift_seam_and_its_one_handover(self):
         self.planted(self.SWIFT, "import StarCore\n", "import StarCore\nimport Security\n", "calls StarSecureStore's own API alone")
         self.planted(self.SWIFT, "return StarSecureStore(store: kind).clear()",

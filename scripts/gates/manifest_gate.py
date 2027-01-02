@@ -2119,6 +2119,37 @@ IOS_SESSION_GRAPH = ("private val sessions: IosSessionRun = IosSessionRun.keepsN
                      "sessions.signOutCall { signOutSteps.onPlatform(s.token, s.me.role) }",
                      "override suspend fun awaitSignOutsSettled() = sessions.signOuts.awaitSettled()")
 IOS_SESSION_HANDOVER_TEXT = "demoStore: MemoryDemoProgressStore(), keychain: StarSessionEntries.stores)"
+# R3's L1 on #296 (children's-safety insurance): the seam's allowed entries and its main-thread refusals, as whole lines
+IOS_SESSION_SWIFT_PINS = (
+    ("    static func entries(_ kind: StarStoreName?) -> [StarStoreEntry] {",
+     "        switch kind {",
+     "        case StarStoreName.session:",
+     "            return [StarStoreEntry.sessions, StarStoreEntry.sessionKey, StarStoreEntry.lockInfo]",
+     "        case StarStoreName.pending:",
+     "            return [StarStoreEntry.pendingSignOut]",
+     "        default:",
+     "            return []",
+     "        }",
+     "    }"),
+    ("    private func known(_ entry: String) -> StarStoreEntry? {",
+     "        guard !Thread.isMainThread, let listed = StarStoreEntry(rawValue: entry) else {",
+     "            return nil",
+     "        }",
+     "        return allowed.contains(listed) ? listed : nil",
+     "    }"),
+    ("    func read(entry: String) -> String? {",
+     "        guard let kind, let listed = known(entry), case StarStoreRead.found(let words) = StarSecureStore(store: kind).read(listed) else {"),
+    ("    func put(entry: String, words: String) -> Bool {",
+     "        guard let kind, let listed = known(entry) else {"),
+    ("    func delete(entry: String) -> Bool {",
+     "        guard let kind, let listed = known(entry) else {"),
+    ("    func clear() -> Bool {",
+     "        guard let kind, !Thread.isMainThread else {",
+     "            return false",
+     "        }",
+     "        return StarSecureStore(store: kind).clear()",
+     "    }"),
+)
 IOS_SESSION_ENTRIES = re.compile(r'"(?:sessions|session-key|lock-info|pending-sign-out)"|(?<![\w$])(?:SESSIONS|SESSION_KEY|LOCK_INFO)(?![\w$])')
 
 
@@ -2168,6 +2199,15 @@ def ios_session_store_problems(files: dict) -> list:
         if re.search(r"\bimport\s+Security\b|\bSecItem|\bkSec|\bSecKey", seam) \
                 or "final class StarSessionEntries: NSObject, IosSecureStore {" not in seam:
             out.append(f"{IOS_SESSION_SWIFT}: the session's seam calls StarSecureStore's own API alone (D-338)")
+        # each pin once, as whole lines of code (a comment is blanked, so a pin moved into one is missing), every store
+        # the seam opens its own (`kind`), and no store's or entry's whole list
+        lines = seam.split("\n")
+        pinned = [sum(lines[i:i + len(pin)] == list(pin) for i in range(len(lines))) for pin in IOS_SESSION_SWIFT_PINS]
+        guards = [line for line in lines if "Thread.isMainThread" in line]
+        if any(n != 1 for n in pinned) or len(guards) != 2 or len(set(guards)) != 2 or seam.count("StarSecureStore(") != 4 \
+                or seam.count("StarSecureStore(store: kind)") != 4 or re.search(r"\ballCases\b", seam):
+            out.append(f"{IOS_SESSION_SWIFT}: the seam keeps its own store's listed entries alone, and refuses the main "
+                       f"thread (D-338)")
         handed = sum(t.count("keychain:") for t in swift.values())
         if handed != 1 or swift.get(IOS_SESSION_HANDOVER, "").count(IOS_SESSION_HANDOVER_TEXT) != 1:
             out.append(f"{IOS_SESSION_HANDOVER}: the Keychain's session entries are handed to IosApp once, where the app's "
