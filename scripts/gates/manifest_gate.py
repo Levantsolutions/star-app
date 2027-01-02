@@ -1079,6 +1079,8 @@ def main() -> None:
                                            if name.startswith("iosApp/") and name.endswith(".swift")})
     problems += ios_record_problems({name: read_text(path) for name, path in files.items() if name in IOS_RECORD_FILES})
     problems += lock_parity_problems({name: read_text(path) for name, path in files.items() if name in LOCK_PARITY_FILES})
+    problems += android_lock_active_problems({name: read_text(path) for name, path in files.items()
+                                              if name == ANDROID_LOCK_LAYER_FILE})
     problems += ios_session_lock_problems({name: read_text(path) for name, path in files.items()
                                            if (name.startswith("shared/src/ios") and name.endswith(".kt"))
                                            or (name.startswith("iosApp/") and name.endswith(".swift"))})
@@ -2573,6 +2575,36 @@ def lock_parity_problems(files: dict) -> list:
                 or "assertEquals(LOCK_PARITY.size, ran" not in text:
             out.append(f"{name}: runs every row of the lock parity table, listed by id, and counts them (D-400)")
     return out
+
+
+# D-402: Android's lock layer caches whether a wrapped data key is kept; active() is read without the layer's lock (the
+# main thread at a lock, AppLockStores.sealsSession), so a first read that raced a turn-on or turn-off is kept only through
+# the generation compare. Each line is pinned as exact text, and activeKnown is named nowhere else.
+ANDROID_LOCK_LAYER_FILE = "androidApp/src/main/java/com/starucation/app/platform/LockLayer.kt"
+ANDROID_LOCK_ACTIVE_PINS = (
+    "fun active(): Boolean { val seen = activeKnown.get() seen.active?.let { return it } val stored = "
+    "entries.read(WRAPPED) != null if (activeKnown.compareAndSet(seen, Known(seen.generation, stored))) return stored "
+    "return activeKnown.get().active ?: stored } private fun knownNow(active: Boolean) = "
+    "activeKnown.updateAndGet { Known(it.generation + 1, active) } ",
+    "stored = true } finally { if (!stored) key.fill(0) } knownNow(true) replaceKey(key) return true }",
+    "fun turnOff() { close() entries.delete(WRAPPED) knownNow(false) keys.delete() }",
+)
+ANDROID_LOCK_ACTIVE_NAMES = 5
+ANDROID_LOCK_KNOWN_NOW_NAMES = 3  # its declaration, turnOn's and turnOff's
+
+
+def android_lock_active_problems(files: dict) -> list:
+    """Android's cached lock flag (D-402). [files]: path to text for androidApp's LockLayer.kt."""
+    text = files.get(ANDROID_LOCK_LAYER_FILE)
+    if text is None:
+        return []
+    flat = " ".join(code_only(text).split())
+    if any(flat.count(pin) != 1 for pin in ANDROID_LOCK_ACTIVE_PINS) \
+            or len(re.findall(r"\bactiveKnown\b", flat)) != ANDROID_LOCK_ACTIVE_NAMES \
+            or len(re.findall(r"\bknownNow\b", flat)) != ANDROID_LOCK_KNOWN_NOW_NAMES:
+        return [f"{ANDROID_LOCK_LAYER_FILE}: the lock flag is kept only through the generation compare, moved by every "
+                f"turn-on and turn-off after its write or delete (D-402)"]
+    return []
 
 
 if __name__ == "__main__":

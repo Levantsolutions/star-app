@@ -2,7 +2,9 @@ package com.starucation.app.platform
 
 import org.junit.Test
 import java.security.KeyPairGenerator
+import java.util.concurrent.CountDownLatch
 import javax.crypto.Cipher
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -166,4 +168,53 @@ class LockLayerTest {
 
     @Test
     fun itNeverPrintsAKey() = assertEquals("LockLayer(open=false)", layer.toString())
+
+    /** Entries whose first read is held between what it saw and its answer, until the test lets it go (D-402). */
+    private class HeldFirstRead(private val inner: MapEntries) : LockEntries by inner {
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        @Volatile private var held = false
+
+        override fun read(name: String): String? {
+            val seen = inner.read(name)
+            if (!held) {
+                held = true
+                reading.countDown()
+                release.await()
+            }
+            return seen
+        }
+    }
+
+    @Test
+    fun aFirstReadThatRacedATurnOnIsNeverKept() {
+        // D-402: active() is read on the main thread at a lock without the layer's lock (AppLockStores.sealsSession);
+        // a background save's turn-on lands while that first read, which saw no wrapped key, is held
+        val entries = HeldFirstRead(MapEntries())
+        val layer = LockLayer(keys, entries)
+        var raced: Boolean? = null
+        val main = thread { raced = layer.active() }
+        entries.reading.await()
+        assertTrue(layer.turnOn())
+        entries.release.countDown()
+        main.join()
+        assertTrue(layer.active(), "on, with a wrapped key kept: the raced read of none is never kept")
+        assertEquals(true, raced, "the raced read answers with the turn-on's")
+    }
+
+    @Test
+    fun aFirstReadThatRacedATurnOffIsNeverKept() {
+        val kept = MapEntries()
+        assertTrue(LockLayer(keys, kept).turnOn())
+        val entries = HeldFirstRead(kept)
+        val layer = LockLayer(keys, entries)
+        var raced: Boolean? = null
+        val main = thread { raced = layer.active() }
+        entries.reading.await()
+        layer.turnOff()
+        entries.release.countDown()
+        main.join()
+        assertFalse(layer.active(), "off, with no wrapped key: the raced read of one is never kept")
+        assertEquals(false, raced, "the raced read answers with the turn-off's")
+    }
 }
