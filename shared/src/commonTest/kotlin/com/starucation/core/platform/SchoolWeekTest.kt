@@ -10,17 +10,47 @@ import kotlin.test.assertTrue
  * iOS simulator for a tag with a region, and the phone's for a tag with no language, as Android's Timetable reads it.
  */
 class SchoolWeekTest {
-    @Test
-    fun aTagWithARegionGivesItsCountrysWeek() {
-        // ISO: Monday 1 to Sunday 7. Each region's first day is CLDR's, the JDK's and Foundation's alike.
-        val vectors = mapOf(
-            "en-US" to 7, "en-CA" to 7, "en-GB" to 1, "fr-FR" to 1, "de-DE" to 1, "fr-CA" to 7,
-            "en-IE" to 1, "ar-SA" to 7, "ar-QA" to 6, "ar-EG" to 6, "ar-AE" to 6, "en-AE" to 6, "ar-MA" to 1,
-        )
+    // ISO: Monday 1 to Sunday 7. Each region's first day is CLDR's, the JDK's and Foundation's alike. One test per country
+    // (G13 attempt 1 on #300, a diagnostic split, as the liaison asked): Kotlin/Native's log names a failing test but
+    // prints no message, and run 53258543528 failed here without naming the tag. No vector is removed or changed.
+    private fun weekOf(vectors: Map<String, Int>) {
         for ((tag, first) in vectors) {
             assertEquals(first, schoolWeekStart(tag), "the first weekday for $tag")
         }
     }
+
+    @Test
+    fun theUnitedStatesStartsOnSunday() = weekOf(mapOf("en-US" to 7))
+
+    @Test
+    fun canadaStartsOnSunday() = weekOf(mapOf("en-CA" to 7, "fr-CA" to 7))
+
+    @Test
+    fun saudiArabiaStartsOnSunday() = weekOf(mapOf("ar-SA" to 7))
+
+    @Test
+    fun britainStartsOnMonday() = weekOf(mapOf("en-GB" to 1))
+
+    @Test
+    fun irelandStartsOnMonday() = weekOf(mapOf("en-IE" to 1))
+
+    @Test
+    fun franceStartsOnMonday() = weekOf(mapOf("fr-FR" to 1))
+
+    @Test
+    fun germanyStartsOnMonday() = weekOf(mapOf("de-DE" to 1))
+
+    @Test
+    fun moroccoStartsOnMonday() = weekOf(mapOf("ar-MA" to 1))
+
+    @Test
+    fun qatarStartsOnSaturday() = weekOf(mapOf("ar-QA" to 6))
+
+    @Test
+    fun egyptStartsOnSaturday() = weekOf(mapOf("ar-EG" to 6))
+
+    @Test
+    fun theEmiratesStartOnSaturday() = weekOf(mapOf("ar-AE" to 6, "en-AE" to 6))
 
     @Test
     fun aTagWithNoLanguageTakesThePhonesWeekAsNoTagDoes() {
