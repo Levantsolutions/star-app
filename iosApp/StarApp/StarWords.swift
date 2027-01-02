@@ -178,6 +178,26 @@ enum StarWordKey: String, CaseIterable {
     case twoStepUseAuthenticator = "two_step_use_authenticator"
     case twoStepVerify = "two_step_verify"
     case twoStepBody = "two_step_body"
+    // D-357: set-up, the recovery codes and the new password (AccountSetup.kt); their titles and bodies come through the frame
+    case setupTwoStepTitle = "setup_two_step_title"
+    case setupTwoStepBody = "setup_two_step_body"
+    case setupTwoStepShowKey = "setup_two_step_show_key"
+    case setupTwoStepKeyLabel = "setup_two_step_key_label"
+    case setupTwoStepKeyHint = "setup_two_step_key_hint"
+    case setupTwoStepTurnOn = "setup_two_step_turn_on"
+    case setupTwoStepNewKey = "setup_two_step_new_key"
+    case recoveryCodesTitle = "recovery_codes_title"
+    case recoveryCodesBody = "recovery_codes_body"
+    case recoveryCodesOnce = "recovery_codes_once"
+    case recoveryCodesSignInAgain = "recovery_codes_sign_in_again"
+    case recoveryCodesKept = "recovery_codes_kept"
+    case newPasswordTitle = "new_password_title"
+    case newPasswordBody = "new_password_body"
+    case newPasswordLabel = "new_password_label"
+    case newPasswordSave = "new_password_save"
+    case passwordRules = "password_rules"
+    case passwordRejectedWeak = "password_rejected_weak"
+    case passwordRejectedPersonal = "password_rejected_personal"
 }
 
 /// The app's one reader of the wording catalogue (D-346, the liaison's G8 terms): a key's words in the shown language
