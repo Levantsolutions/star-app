@@ -142,6 +142,8 @@ struct StarShellPage: View {
                     StarTodayView(shell: here, shown: words, tick: tick, onOpen: openModule)
                 case StarShellTab.noticesTab:
                     StarNotificationsView(shell: here, shown: words, tick: tick, onOpen: openModule)
+                case StarShellTab.announcementsTab:
+                    StarAnnouncementsView(shell: here, shown: words, tick: tick)
                 case StarShellTab.moreTab:
                     StarMoreView(shell: here, shown: words, onOpen: openModule, languageNote: StarShellPage.languageNote(hold, used, words)) {
                         tab = StarShellTab.languageTab
@@ -164,9 +166,9 @@ struct StarShellPage: View {
                                  chosen: tab == StarShellTab.homeTab) {
                     tab = StarShellTab.homeTab
                 }
-                // Android's Shell.kt:212: More stays chosen while its Language screen is open
+                // Android's Shell.kt:212: More stays chosen while a screen it opens is open (Language, Announcements)
                 StarShellBarItem(words: StarWords.phrase(StarWordKey.navMore, shown: words),
-                                 chosen: tab == StarShellTab.moreTab || tab == StarShellTab.languageTab) {
+                                 chosen: StarShellTab.choosesMore(tab)) {
                     tab = StarShellTab.moreTab
                 }
             }
@@ -193,12 +195,19 @@ struct StarShellPage: View {
     }
 }
 
-/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349), and More > Language (D-351).
+/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349), More > Language (D-351), and
+/// Announcements (D-372), which More and a notification's row open.
 enum StarShellTab {
     case homeTab
     case noticesTab
     case moreTab
     case languageTab
+    case announcementsTab
+
+    /// Whether More shows chosen in the bar: More itself and the screens it opens that are in no bar.
+    static func choosesMore(_ shownTab: StarShellTab) -> Bool {
+        shownTab == StarShellTab.moreTab || shownTab == StarShellTab.languageTab || shownTab == StarShellTab.announcementsTab
+    }
 
     /// The screen that shows [module], when the app has built it; none for any other (the hidden-module rule).
     static func of(_ module: Module, _ here: IosShell) -> StarShellTab? {
@@ -209,6 +218,9 @@ enum StarShellTab {
         }
         if module == Module.today {
             return StarShellTab.homeTab
+        }
+        if module == Module.announcements {
+            return StarShellTab.announcementsTab
         }
         return nil
     }

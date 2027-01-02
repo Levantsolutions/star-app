@@ -60,6 +60,8 @@ class TodayFrameTest {
         assertEquals(TodayPhase.READY, frame.todayPhase)
         assertEquals(listOf("home_need_sign", "home_need_pay", "home_need_fill"), frame.needs.map { it.lineWords.stringName })
         assertEquals(listOf("\u2068Title s1\u2069"), frame.needs[0].lineWords.args)
+        // R1's L1 on #298 (D-372): a title's own closing isolate and override are taken out inside its isolate
+        assertEquals("\u2068Title s1\u2069", isolate("Title\u2069\u202E s1"))
         assertEquals("today_due", frame.needs[0].lineDetail.single().stringName)
         assertEquals(listOf("29 Dec 2026"), frame.needs[0].lineDetail.single().args)
         assertEquals("\u2066QAR 1,250.00\u2069", frame.needs[1].lineDetail.single().args.single())
