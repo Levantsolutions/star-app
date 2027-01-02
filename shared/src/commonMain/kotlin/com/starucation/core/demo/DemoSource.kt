@@ -163,7 +163,8 @@ class DemoSource(
 
     override suspend fun capabilities(): ApiResult<CapabilityAnswer> {
         val features = school.modules.filter { roleMayUse(persona.role, it) }.associateWith { Access(read = true, write = true) }
-        return ApiResult.Ok(CapabilityAnswer(features, "demo", schoolName = school.name, schoolTimeZone = school.timeZone, schoolCurrency = school.currency))
+        return ApiResult.Ok(CapabilityAnswer(features, "demo", schoolName = school.name, schoolTimeZone = school.timeZone, schoolCurrency = school.currency,
+            schoolLocale = school.locale))
     }
 
     override suspend fun children(): ApiResult<List<Child>> = ApiResult.Ok(
