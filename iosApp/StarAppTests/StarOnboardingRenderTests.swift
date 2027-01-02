@@ -162,7 +162,7 @@ final class StarOnboardingRenderTests: XCTestCase {
     }
 
     /// D-357: placeholders only, made up for the pictures: never a real key or real codes.
-    private let madeUpKey = SignInFlowSetupKey(manualKey: "ABCDEFGHIJKLMNOP", otpauthUri: "otpauth://totp/demo")
+    private let madeUpKey = SignInFlow.SetupKey(manualKey: "ABCDEFGHIJKLMNOP", otpauthUri: "otpauth://totp/demo")
     private let madeUpCodes = ["1111-2222", "3333-4444", "5555-6666"]
 
     /// D-357: set-up before the key, with the key, and with the key while the screen is captured.
@@ -175,7 +175,7 @@ final class StarOnboardingRenderTests: XCTestCase {
 
     /// D-357: the codes, and the codes while the screen is captured.
     func testDrawTheRecoveryCodes() throws {
-        let codes = try frame(ScreenRecoveryCodes(codes: madeUpCodes, then: SignInFlowAfterCodes.signInAgain))
+        let codes = try frame(ScreenRecoveryCodes(codes: madeUpCodes, then: SignInFlow.AfterCodes.signInAgain))
         try draw("codes", codes)
         try draw("codes_captured", codes, captured: true)
     }
@@ -191,7 +191,7 @@ final class StarOnboardingRenderTests: XCTestCase {
         let open = try StarScreenPicture.draw(page(keyed), width: 390, height: 844, isDark: false)
         let hidden = try StarScreenPicture.draw(page(keyed, captured: true), width: 390, height: 844, isDark: false)
         XCTAssertNotEqual(try XCTUnwrap(open.pngData()), try XCTUnwrap(hidden.pngData()))
-        let codes = try frame(ScreenRecoveryCodes(codes: madeUpCodes, then: SignInFlowAfterCodes.signedIn))
+        let codes = try frame(ScreenRecoveryCodes(codes: madeUpCodes, then: SignInFlow.AfterCodes.signedIn))
         let shownCodes = try StarScreenPicture.draw(page(codes), width: 390, height: 844, isDark: false)
         let hiddenCodes = try StarScreenPicture.draw(page(codes, captured: true), width: 390, height: 844, isDark: false)
         XCTAssertNotEqual(try XCTUnwrap(shownCodes.pngData()), try XCTUnwrap(hiddenCodes.pngData()))
