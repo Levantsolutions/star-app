@@ -1134,6 +1134,9 @@ IOS_DEMO_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/DemoBundle.k
 # keeps public config only (no school or personal data), as Android's does. Its one home is IOS_CONFIG_HOME, once, and
 # every path it builds starts from that root (IOS_CONFIG_PATH_BASES), so it writes nowhere else.
 IOS_CONFIG_STORE_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/IosConfigStore.kt"
+# I10b (D-373, G13 attempt 2): the school's first weekday is the app's own CLDR 49 table, so Foundation's calendar and
+# locale have no home in the app's Kotlin; SchoolWeek.ios.kt is gone, and WEEK_NAMES below fails any use.
+IOS_WEEK_FILE = "shared/src/iosMain/kotlin/com/starucation/core/platform/SchoolWeek.ios.kt"
 IOS_PLATFORM_FILE_NAMES = {IOS_DEMO_FILE: frozenset({
     "Foundation.NSBundle", "Foundation.NSString", "Foundation.NSUTF8StringEncoding", "Foundation.stringWithContentsOfFile"}),
     IOS_CONFIG_STORE_FILE: frozenset({"Foundation.NSHomeDirectory", "Foundation.NSURL", "Foundation.NSURLIsExcludedFromBackupKey",
@@ -1475,6 +1478,11 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_CASE_ITERABLE = frozenset({"StarCountKey", "StarLanguage", "StarStoreEntry", "StarStoreName", "StarWordKey"})
 
 SWIFT_ALLOWED_API = frozenset({
+    # D-373: the timetable (I10b), the shared core's frame, the shell's two readings and Kotlin's Int as Swift sees it
+    "Int32", "asRefusal", "keptReading", "loadedTime", "mayRetry", "problemWords", "TimetableChildChip", "TimetableDayChip", "TimetableFrame", "TimetableFrameKt", "TimetableLessonLine",
+    "TimetableSlot", "childChips", "childId", "chosenChild", "chosenDay", "classText", "dayChips", "endText", "isBreak",
+    "barModules", "isPicked", "isoDay", "labelText", "nameIndex", "nameText", "noLessons", "periodHeading", "periodId", "published",
+    "periodSlots", "refreshTimetable", "startText", "termText", "timetable",
     # D-357: set-up, the recovery codes and the new password (I8b2b)
     "CodesParts", "NSCoder", "PasswordParts", "SetupParts", "UIView", "backStartsAgain", "codes", "codesKept", "codesParts", "groupedKey", "override", "passwordParts", "rejected", "required", "setupCodeReady", "setupParts", "signInAgain",
     # D-372: Announcements (I10a), the shared core's frame and the shell's two readings
@@ -1868,6 +1876,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
+    # D-373: the timetable (I10b)
+    "StarTimetable", "StarTimetableView",
     # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarCaptureProbe", "StarCaptureWatch", "StarNewPasswordPage", "StarRecoveryCodesPage", "StarSetUpTwoStepPage",
     # D-372: Announcements (I10a) and the kit's loading block
@@ -1900,6 +1910,8 @@ SWIFT_APP_TYPES = frozenset({
     "StarTodayView", "StarTone", "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "StarTimetableView": frozenset({"body", "chosenTheme", "pickedChild", "pickedDay", "region", "scheme", "shell", "shown", "tick",}),  # D-373: the timetable (I10b)
+    "StarTimetable": frozenset({"centred", "childChip", "dayChip", "dayName", "heading", "lessonPart", "slotPart",}),  # D-373: the timetable (I10b)
     "StarSetUpTwoStepPage": frozenset({"body", "captured", "chosenTheme", "code", "lead", "parts", "region", "scheme", "shown", "whenKey", "whenSent",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarRecoveryCodesPage": frozenset({"body", "captured", "chosenTheme", "lead", "parts", "region", "scheme", "shown", "whenKept",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
     "StarNewPasswordPage": frozenset({"body", "chosenTheme", "lead", "parts", "region", "scheme", "secret", "shown", "whenSent",}),  # D-357: set-up, the recovery codes and the new password (I8b2b)
@@ -2054,7 +2066,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "hold", "languageNote", "used",  # D-351: More > Language
         "app", "body", "region", "scheme", "shell", "shown", "tab", "tick",}),
     "StarShellState": frozenset({"ending", "shell", "tick",}),
-    "StarShellTab": frozenset({"announcementsTab", "choosesMore",  # D-372: Announcements, opened from More (I10a)
+    "StarShellTab": frozenset({"barTabs", "timetableTab",  # D-373: the timetable (I10b) and the bar from barModules()
+        "announcementsTab", "choosesMore",  # D-372: Announcements, opened from More (I10a)
         "languageTab",  # D-351: More > Language
         "homeTab", "moreTab", "noticesTab", "of",}),
     "StarShownLanguage": frozenset({"body", "shown",}),
@@ -2095,7 +2108,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
-    "StarWordKey": frozenset({"newPasswordBody", "newPasswordLabel", "newPasswordSave", "newPasswordTitle", "passwordRejectedPersonal", "passwordRejectedWeak", "passwordRules", "recoveryCodesBody", "recoveryCodesKept", "recoveryCodesOnce", "recoveryCodesSignInAgain", "recoveryCodesTitle", "setupTwoStepBody", "setupTwoStepKeyHint", "setupTwoStepKeyLabel", "setupTwoStepNewKey", "setupTwoStepShowKey", "setupTwoStepTitle", "setupTwoStepTurnOn",  # D-357: set-up, the recovery codes and the new password (I8b2b)
+    "StarWordKey": frozenset({"moduleTimetable", "timetableNoLessons", "timetableNone", "timetableTimes", "weekdaysLong0", "weekdaysLong1", "weekdaysLong2", "weekdaysLong3", "weekdaysLong4", "weekdaysLong5", "weekdaysLong6",  # D-373: the timetable (I10b)
+        "newPasswordBody", "newPasswordLabel", "newPasswordSave", "newPasswordTitle", "passwordRejectedPersonal", "passwordRejectedWeak", "passwordRules", "recoveryCodesBody", "recoveryCodesKept", "recoveryCodesOnce", "recoveryCodesSignInAgain", "recoveryCodesTitle", "setupTwoStepBody", "setupTwoStepKeyHint", "setupTwoStepKeyLabel", "setupTwoStepNewKey", "setupTwoStepShowKey", "setupTwoStepTitle", "setupTwoStepTurnOn",  # D-357: set-up, the recovery codes and the new password (I8b2b)
         "twoStepBody", "twoStepCodeLabel", "twoStepRecoveryLabel", "twoStepUseAuthenticator", "twoStepUseRecovery", "twoStepVerify",  # D-356: Sign in and the two-step code wired, behind the hold (I8b2b)
         "announcementsNone", "announcementsPinned", "familyPageMissing", "keptNote", "moduleAnnouncements", "moduleScreenPending",  # D-372: Announcements (I10a)
         "poweredBy", "signInAgainBody", "signInAgainTitle", "signInButton", "signInCheckDetails", "signInEmailLabel", "signInHidePassword", "signInPasswordLabel", "signInShowPassword", "signInTitle", "signInWrong",  # D-355: Sign in, drawn and inert (I8b2b)
@@ -2124,6 +2138,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
         "answer", "countPattern", "inLanguage", "own", "phrase", "resolve", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
+    # D-373: the timetable (I10b)
+    "barHeld", "chip", "lesson", "shownChip", "shownLesson", "shownSlot", "tabs", "term", "times", "week",
     # D-357: set-up, the recovery codes and the new password (I8b2b)
     "broke", "captured", "changing", "coder", "fresh", "givenCapture", "keyed", "keying", "onCodesKept", "onShowKey", "onSubmitPassword", "onTurnOn", "ownPage", "told", "uiView", "watching", "whenChanged", "whenKept", "whenKey", "whenSent",
     # D-372: Announcements (I10a)
@@ -2969,6 +2985,23 @@ def named_zone_problems(r: str, plain: str, shipped: bool) -> list:
     return _closed_homes(r, plain, NAMED_ZONE, {NAMED_ZONE_HOME: 1}, "a school zone named outside the rule (Named)")
 
 
+# I10b (D-373): every name of Foundation's calendar and locale (the types, the Gregorian identifier, the phone's
+# locale, a locale from a tag, the first weekday), members and initialiser labels included, which no import shows,
+# fails anywhere in the app's shipped Kotlin: the week is the app's own table (G13 attempt 2, the liaison's ruling), so
+# the names have no home (read with comments out and strings kept, so a string that names one fails closed).
+WEEK_NAMES = re.compile(r"(?<![\w$])(?:NSCalendar\w*|NSLocale\w*|currentLocale|autoupdatingCurrentLocale|systemLocale|"
+                        r"firstWeekday|localeIdentifier|localeWithLocaleIdentifier|calendarIdentifier)(?![\w$])")
+WEEK_NAMES_HOMES: dict = {}
+
+
+def week_name_problems(r: str, code: str, shipped: bool) -> list:
+    """[r]'s names of Foundation's calendar and locale ([code]: comments out, strings kept): none, anywhere (D-373)."""
+    if not shipped:
+        return []
+    return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: Foundation's calendar or locale ({m.group(0)}) in the app's "
+            f"Kotlin: the school's week is the app's own table, schoolWeekStart (D-373)" for m in WEEK_NAMES.finditer(code)]
+
+
 def swift_zone_problems(r: str, code: str, shipped: bool) -> list:
     """The app's Swift [r] ([code]: comments and strings' text blanked) looks up no zone by its text (D-371)."""
     if not shipped:
@@ -3123,6 +3156,7 @@ def main() -> None:
                 problems += test_clock_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += zone_lookup_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += named_zone_problems(r, plain, shipped_source(r, modules))
+                problems += week_name_problems(r, unwrap_names(code_only(source))[0], shipped_source(r, modules))
                 problems += ios_clock_zone_pin_problems(r, plain)
                 problems += ios_clock_source_problems(r, unwrap_names(code_only(source))[0])
                 if CONFINED_MAIN_SET.match(r):

@@ -101,7 +101,7 @@ def build():
         meta["ui"] = UI.get(key, meta["ui"])
         x = EXTRA[meta["data"]]
         data["schools"].append({"id": key, "name": meta["name"], "language": meta["ui"], "dataLanguage": meta["data"],
-                                "rtl": meta["ui"] == "ar", "timeZone": meta["timeZone"], "currency": meta["currency"],
+                                "rtl": meta["ui"] == "ar", "timeZone": meta["timeZone"], "locale": meta["locale"], "currency": meta["currency"],
                                 "theme": THEME[key], "modules": ALL_MODULES})
         names = {t["id"]: t["name"] for t in p["teachers"]}
         names[p["principal"]["id"]] = p["principal"]["name"]

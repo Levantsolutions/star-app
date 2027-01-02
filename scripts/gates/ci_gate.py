@@ -403,6 +403,9 @@ IOS_CI_SCRIPT_SOURCE = (
     '    # D-372: Announcements for a guardian of each of two schools, in the school language on the same fixed clock\n'
     '    "announcements_river-guardian_light", "announcements_river-guardian_dark",\n'
     '    "announcements_arabic-guardian_light", "announcements_arabic-guardian_dark",\n'
+    '    # D-373: the timetable for a student and a guardian of the River school and a guardian of the Arabic one, likewise\n'
+    '    "timetable_river-student_light", "timetable_river-student_dark", "timetable_river-guardian_light",\n'
+    '    "timetable_river-guardian_dark", "timetable_arabic-guardian_light", "timetable_arabic-guardian_dark",\n'
     '}\n'
     'clock_dependent = {\n'
     '    # images the wall clock draws, only noted: none since the demo shell runs on a fixed clock (D-350); the `*()` keeps\n'
@@ -554,7 +557,10 @@ IOS_CI_PAIR_LISTS = {
         "demo_shell_arabic-guardian_light", "demo_shell_arabic-guardian_dark",
         # D-372: Announcements for a guardian of each of two schools, in the school language on the same fixed clock
         "announcements_river-guardian_light", "announcements_river-guardian_dark",
-        "announcements_arabic-guardian_light", "announcements_arabic-guardian_dark"}),
+        "announcements_arabic-guardian_light", "announcements_arabic-guardian_dark",
+        # D-373: the timetable for a student and a guardian of the River school and a guardian of the Arabic one, likewise
+        "timetable_river-student_light", "timetable_river-student_dark", "timetable_river-guardian_light",
+        "timetable_river-guardian_dark", "timetable_arabic-guardian_light", "timetable_arabic-guardian_dark"}),
     # D-350: none since the demo shell runs on a fixed clock; the rule stays for an image the wall clock draws
     "clock_dependent": frozenset(),
     "no_language": frozenset(),

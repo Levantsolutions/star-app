@@ -144,6 +144,8 @@ struct StarShellPage: View {
                     StarNotificationsView(shell: here, shown: words, tick: tick, onOpen: openModule)
                 case StarShellTab.announcementsTab:
                     StarAnnouncementsView(shell: here, shown: words, tick: tick)
+                case StarShellTab.timetableTab:
+                    StarTimetableView(shell: here, shown: words, tick: tick)
                 case StarShellTab.moreTab:
                     StarMoreView(shell: here, shown: words, onOpen: openModule, languageNote: StarShellPage.languageNote(hold, used, words)) {
                         tab = StarShellTab.languageTab
@@ -160,15 +162,19 @@ struct StarShellPage: View {
             Rectangle()
                 .fill(colors.line)
                 .frame(height: 1)
-            // The bar holds the modules the app has built, then More (D-349): Today and More until the next modules.
+            // The bar holds the role's modules the app has built, in RoleNavigation's order, then More (D-349; D-373:
+            // driven by barModules(), as Android's bar is by RoleNavigation): Today, and the timetable for a student.
+            let barHeld: [StarShellTab] = StarShellTab.barTabs(here)
             HStack(spacing: 0) {
-                StarShellBarItem(words: StarWords.phrase(StarWordKey.moduleToday, shown: words),
-                                 chosen: tab == StarShellTab.homeTab) {
-                    tab = StarShellTab.homeTab
+                ForEach(here.barModules(), id: \.self) { module in
+                    StarShellBarItem(words: StarShellNames.moduleName(module, words),
+                                     chosen: StarShellTab.of(module, here) == tab) {
+                        openModule(module)
+                    }
                 }
-                // Android's Shell.kt:212: More stays chosen while a screen it opens is open (Language, Announcements)
+                // Android's Shell.kt:212: More stays chosen while a screen it opens is open, one in no bar item
                 StarShellBarItem(words: StarWords.phrase(StarWordKey.navMore, shown: words),
-                                 chosen: StarShellTab.choosesMore(tab)) {
+                                 chosen: StarShellTab.choosesMore(tab, barHeld)) {
                     tab = StarShellTab.moreTab
                 }
             }
@@ -195,18 +201,35 @@ struct StarShellPage: View {
     }
 }
 
-/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349), More > Language (D-351), and
-/// Announcements (D-372), which More and a notification's row open.
+/// The shell's screens: Today, Notifications and More, the ones the app has built (D-349), More > Language (D-351),
+/// Announcements (D-372), which More and a notification's row open, and the timetable (D-373), which More and Today's
+/// lessons open.
 enum StarShellTab {
     case homeTab
     case noticesTab
     case moreTab
     case languageTab
     case announcementsTab
+    case timetableTab
 
-    /// Whether More shows chosen in the bar: More itself and the screens it opens that are in no bar.
-    static func choosesMore(_ shownTab: StarShellTab) -> Bool {
-        shownTab == StarShellTab.moreTab || shownTab == StarShellTab.languageTab || shownTab == StarShellTab.announcementsTab
+    /// Whether More shows chosen in the bar: More itself and the screens it opens, unless the screen is one of the
+    /// role's bar items ([held]), which then shows chosen itself (the timetable for a student, D-373).
+    static func choosesMore(_ shownTab: StarShellTab, _ held: [StarShellTab] = []) -> Bool {
+        guard !held.contains(shownTab) else { return false }
+        return shownTab == StarShellTab.moreTab || shownTab == StarShellTab.languageTab
+            || shownTab == StarShellTab.announcementsTab || shownTab == StarShellTab.timetableTab
+    }
+
+    /// The screens of the role's bar items, in the bar's order (barModules, D-373).
+    static func barTabs(_ here: IosShell) -> [StarShellTab] {
+        let shell: IosShell = here
+        var tabs: [StarShellTab] = []
+        for module in shell.barModules() {
+            if let shownTab = StarShellTab.of(module, shell) {
+                tabs.append(shownTab)
+            }
+        }
+        return tabs
     }
 
     /// The screen that shows [module], when the app has built it; none for any other (the hidden-module rule).
@@ -221,6 +244,9 @@ enum StarShellTab {
         }
         if module == Module.announcements {
             return StarShellTab.announcementsTab
+        }
+        if module == Module.timetable {
+            return StarShellTab.timetableTab
         }
         return nil
     }
